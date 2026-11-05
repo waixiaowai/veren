@@ -1,0 +1,36 @@
+sequenceDiagram
+  autonumber
+  actor O as 运维
+  participant UI as 安装引导
+  participant API as 安装接口
+  participant DB as 关系型数据库
+  participant FS as 配置目录
+
+  O->>API: 启动服务（未安装）
+  API->>FS: 生成一次性安装口令文件
+  API-->>O: 日志与文件暴露口令
+  O->>UI: 打开安装页
+  UI->>API: 查询安装状态
+  API-->>UI: 未安装，数据库类型与内建库标记
+  O->>UI: 填写站点、数据库与站长账号
+  UI->>API: 测试数据库连接
+  API->>DB: 连接并校验目标库为空
+  alt 非空或不可达
+    API-->>UI: 拒绝并说明原因
+  else 空库且可连通
+    API-->>UI: 可继续
+  end
+  UI->>API: 提交安装（含一次性口令）
+  API->>API: 校验口令、密码策略与未安装状态
+  API->>FS: 写入运行配置与标识密钥
+  API->>DB: 建表与执行版本化迁移
+  alt 迁移失败
+    API-->>UI: 失败，保留已写配置供重试
+  else 迁移成功
+    API->>DB: 写入种子（角色权限、节点、配置、等级、徽章、任务）
+    API->>DB: 创建站长账号并绑定站长角色
+    API->>DB: 生成欢迎话题
+    API->>FS: 写入已安装标记并删除一次性口令
+    API-->>UI: 安装成功
+    UI->>UI: 跳转登录页
+  end

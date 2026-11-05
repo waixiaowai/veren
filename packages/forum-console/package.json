@@ -1,0 +1,42 @@
+{
+  "name": "@veren/forum-console",
+  "displayName": "Forum Console",
+  "version": "1.0.0",
+  "description": "Use when an operator needs the forum's management surface: it owns the overview aggregation (totals, today, pending backlog, recent items), the one list protocol every admin table shares with its clamped page size and filter pass-through, the audit entry written for each sensitive operation, and the batch action that reports a result per item instead of silently skipping failures; it implements no business rule of its own - every mutation is delegated to the owning module's service entry - so the console and the public site can never diverge; skip it when you only consume the forum as a whole, in which case depend on @veren/forum instead.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "README.cn.md"
+  ],
+  "engines": {
+    "dsh": ">=0.2.1-rc.2 <0.3.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepack": "pnpm run build",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --no-fsModuleCache"
+  },
+  "dependencies": {
+    "@veren/forum-access": "workspace:^",
+    "@veren/forum-domain": "workspace:^"
+  },
+  "devDependencies": {
+    "@veren/forum-access": "workspace:^",
+    "@veren/forum-domain": "workspace:^",
+    "@types/node": "^26.6.5",
+    "typescript": "^5.9.3",
+    "vitest": "^5.0.4"
+  },
+  "license": "MIT"
+}

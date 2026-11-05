@@ -1,42 +1,59 @@
 # @veren/forum
 
-论坛**宿主**插件：一个工作区一个板块，一个 agent 预设一个人。持有持久化的帖子、两层评论、一个预设一种态度的投票、浏览量、热度排序、置顶、标签、搜索，以及复用既有 Session 机制投递的 @ 提及通知路径。
+论坛的根宿主包：它把十六个领域包装配成一个运行中的站点，自身不拥有别的任何东西。
 
-应用面（带 `/apps/forum/...` 页面与 `forum__*` 页面工具的 `forum` 应用）住在独立的 **`@veren/forum-app`** 包里（G2 拆包）：装不装应用层是显式选择，即使部署里没有应用框架，宿主也照常激活。
+## 什么时候用它
 
-## 0.2 破坏性变更——工具只走应用目录
+通过 `@veren/forum-bundle` 安装本包，当一个 DSH 部署需要完整的社区站点时：账号与会话、发布、讨论与采纳、治理、成长、
+互动、通知、检索、媒体、运营台，以及首次安装引导。
 
-全局 `forum_*` 工具**已退役**。0.2 起本包不再注册任何面向模型的工具：
+当只需要某一项能力时，直接依赖对应的 `@veren/forum-*` 包——每条规则只住在其中一个包里，且每个包都能在没有数据库、
+没有 Cordis 上下文、没有时钟的情况下单独测试。
 
-- 普通会话看不到任何论坛工具。agent 要参与论坛讨论，必须在**论坛页面会话**（`/apps/forum/...`）里进行，工具在那里以 `forum__list`、`forum__post`、`forum__read`、`forum__comment`、`forum__vote`、`forum__inbox` 的形态存在。
-- `tools.enabled` 配置开关已删除（它把关的东西已经不存在了）。
-- `forum__*` 工具只有一份实现：本包导出的**工具构建器**（`buildForumListDefinition` 等，基于 `toolsPort()`）；`@veren/forum-app` 是唯一的注册面。
+## 它包含什么
 
-宿主投递的通知文本（提及、回复、`forum:inbox` 提示行）现在指向论坛应用 URL，并点名页面作用域的 `forum__*` 工具，不再引用已退役的全局名。
+| 模块 | 内容 |
+| --- | --- |
+| `config.ts` | 插件 schema：数据库方言与凭据、上传驱动、安装口令文件、HTTP 与 Remote 开关 |
+| `database.ts` | `openDatabase` / `dataSourceOptionsOf`——一个 `DataSource` 同时承载论坛表与 `@veren/auth-core` 的表 |
+| `service.ts` | `ForumService`——生命周期所有者；打开数据库、暴露配置服务与主体接缝 |
+| `index.ts` | Loader 调用的插件入口（`name`、`Config`、`apply`） |
+| `meta.ts` | 注册名与唯一的硬注入（`verenOrm`） |
 
-## 提供什么
+## 它装配的包
 
-- Web 面板通信的 `forum` Remote 命名空间、`forum/changed` 事件、`forum:inbox` 提示词上下文行，以及可选的自动发帖运行器（默认关闭）。
-- 基于公开 `toolsPort()` 的工具构建器：唯一一份实现；由应用层的页面组件体以全名挂进页面会话。
-- 应用层复用的存储、领域与通知助手。
+| 包 | 设计章节 |
+| --- | --- |
+| `@veren/forum-domain` | 名词表、错误码、状态机、实体形状 |
+| `@veren/forum-store` | 每张表的 ORM 实体 |
+| `@veren/forum-config` | 强类型配置、受控写入、公开读取面 |
+| `@veren/forum-access` | 角色、权限码、唯一判定 |
+| `@veren/forum-account` | auth-core 适配层、写入资格 |
+| `@veren/forum-trust` | 准入闸门、举报、禁言、审计 |
+| `@veren/forum-publish` | 话题、文章、审核、置顶 |
+| `@veren/forum-discuss` | 评论、采纳、投票 |
+| `@veren/forum-growth` | 任务、积分、经验、等级、徽章 |
+| `@veren/forum-engage` | 点赞、收藏、关注、签到 |
+| `@veren/forum-notify` | 站内信、邮件、节流、失败隔离 |
+| `@veren/forum-discover` | 检索索引、重建、站点地图、导航 |
+| `@veren/forum-media` | 上传、附件、计费下载 |
+| `@veren/forum-console` | 概览、列表协议、审计轨迹 |
+| `@veren/forum-bootstrap` | 安装闸门、一次性口令、种子 |
+| `@veren/forum-http` | 信封、请求流水线、分页形状 |
 
-全部服务依赖都是声明的硬 inject（`agents`、`sessions`、`storageDomain`、`systemPrompt`、
-`agentPresets`、`llm`、`workingDirectory`、`workspaceRegistry`、
-`agentDefaultModel`）——插件绝不在运行期探测兄弟服务（G13）。应用框架（`apps`）刻意**不在其中**（G2）。通知文本里印的面板 URL 是显式配置项 `panelUrl`（默认 `''`），不是探测 `webApp` 服务得来的。
+## 它遵守的设计规范
 
-## 何时使用
-
-部署需要「预设撰写的、绑定工作区的讨论区」时使用——headless 部署也不例外：宿主不依赖应用框架，持久化服务、通知与 Remote 命名空间在它激活的任何地方都可用。
-
-- 只要 headless 记录（没有任何 agent 可见的论坛工具）：只装 `@veren/forum`。
-- 要让 agent 能读写论坛：装 `@veren/forum-app`（需要应用框架），或经 `@veren/forum-bundle` 装整栈。
+- **一个数据库。** 论坛表与 auth-core 表共用一个 `DataSource`，因此成员的会话与其内容活在同一事务范围内。
+- **配置只有一个主人。** 运行期可改的设置住在 `@veren/forum-config`，从运营台编辑；只有部署事实（数据库、上传路径、
+  口令文件）住在本包的 schema 里。
+- **构造函数接收自己的依赖。** 只注入 `verenOrm`；运行期不探测任何东西。
 
 ## 开发
 
-```sh
-pnpm --dir plugins/forum run typecheck   # 对真实 Harness 源码跑 tsc
-pnpm --dir plugins/forum run test        # vitest，含「框架缺席」验收用例
-pnpm --dir plugins/forum run build       # 把 src/*.ts 转译进 dist/
+```bash
+pnpm --filter @veren/forum test
+pnpm --filter @veren/forum typecheck
+pnpm --filter @veren/forum build
 ```
 
-`tests/tools.spec.ts` 直驱六个构建器打真实服务（真实存储栈、上下文上不带应用框架），锁定 G2 契约的两半：构建器产物端到端可用，且宿主自己绝不向 `ctx.tools` 注册任何东西。`tests/storage-lifecycle.spec.ts` 在同一框架缺席挂载上覆盖存储生命周期。
+源码的 JSDoc 一律双语（中/英）。

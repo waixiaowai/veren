@@ -1,0 +1,44 @@
+{
+  "name": "@veren/forum-bootstrap",
+  "displayName": "Forum Bootstrap",
+  "version": "1.0.0",
+  "description": "Use when a freshly deployed instance must become a site someone can sign into: it owns the install gate that answers HTTP 428 for every business route until installation finishes, the one-time setup token generated at first start and deleted the moment it is consumed, the empty-database precondition, the versioned migration marker that makes a retry start where the last attempt stopped, the seed data (owner role, permissions, default categories, levels, badges, tasks, configuration) and the welcome topic, and it refuses to write the installed marker until every one of those succeeded; skip it when you only consume the forum as a whole, in which case depend on @veren/forum instead.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "README.cn.md"
+  ],
+  "engines": {
+    "dsh": ">=0.2.1-rc.2 <0.3.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepack": "pnpm run build",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --no-fsModuleCache"
+  },
+  "dependencies": {
+    "@veren/forum-access": "workspace:^",
+    "@veren/forum-config": "workspace:^",
+    "@veren/forum-domain": "workspace:^"
+  },
+  "devDependencies": {
+    "@veren/forum-access": "workspace:^",
+    "@veren/forum-config": "workspace:^",
+    "@veren/forum-domain": "workspace:^",
+    "@types/node": "^26.6.5",
+    "typescript": "^5.9.3",
+    "vitest": "^5.0.4"
+  },
+  "license": "MIT"
+}

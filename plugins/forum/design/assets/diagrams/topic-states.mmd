@@ -1,0 +1,18 @@
+stateDiagram-v2
+  [*] --> Published: 发布且无需审核
+  [*] --> PendingReview: 发布命中审核规则
+
+  Published: 已发布 status=0
+  PendingReview: 待审核 status=2
+  Deleted: 已删除 status=1
+
+  PendingReview --> Published: 审核通过 管理员
+  PendingReview --> Deleted: 审核驳回或删除 管理员
+  Published --> Deleted: 删除 作者或管理员
+  Deleted --> Published: 恢复或审核通过 管理员
+  Published --> Published: 编辑 作者或站长
+
+  note right of PendingReview
+    待审核期间不计发帖数
+    不进入索引与关注者信息流
+  end note

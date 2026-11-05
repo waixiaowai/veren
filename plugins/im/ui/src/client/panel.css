@@ -928,6 +928,40 @@
 
 h3.im-heading { font-size: 14px; line-height: 20px; }
 
+/* ---- sidebar badge: the unread total the shell trails after the row label. ----
+ * The shell owns placement (the wide row's trailing edge, the rail icon's
+ * corner); this pill owns only its ink, size, and cap shape. It keeps the same
+ * metrics as the notification row's badge so the navigation reads as one
+ * system. The rail ring separates the pill from the icon it overlaps. */
+
+.im-nav-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--dsw-alias-label-primary);
+  color: var(--dsw-alias-label-primary-inverted);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.im-nav-badge-rail {
+  min-width: 14px;
+  height: 14px;
+  padding: 0 4px;
+  border-radius: 7px;
+  font-size: 10px;
+  line-height: 14px;
+  box-shadow: 0 0 0 2px var(--dsw-specific-sidebar-fill, transparent);
+}
+
 /* ---- unread badge, hover action, jump pill, skeletons, mentions ---- */
 
 .im-room-unread {

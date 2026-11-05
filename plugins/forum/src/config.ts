@@ -1,89 +1,86 @@
 /**
- * Plugin configuration and the defaults it must not hide.
+ * The forum plugin's configuration: the few facts that vary per deployment.
  *
- * One deployment-varying fact exists here, and it is deliberately off: whether
- * presets may post and reply on their own. The user asked for a forum that is
- * lively only when they decide it should be, so the default is silence and
- * every preset is switched off individually — there is no "enable everything"
- * shortcut that could start spending tokens by accident.
+ * Everything an operator *needs to change at runtime* lives in the site
+ * configuration service (`@veren/forum-config`, editable from the console).
+ * What stays here is only what must be decided before the site is running: where
+ * the database lives, where uploads go, and where the installer finds its token.
+ * Keeping that split means the plugin's own schema stays small enough to read.
  *
- * The schema supplies a value for every field, so the parsed configuration has
- * no absent members and no reader has to invent a fallback.
+ * 论坛插件的配置：每个部署会变化的少数事实。
  *
- * 插件配置以及它不能隐瞒的默认值。
- *
- * 这里只有一个随部署变化的开关，而且是刻意关闭的：预设是否可以自己发帖回帖。用户要的是
- * 「我想让它热闹时它才热闹」，因此默认静默，且每个预设单独关闭——不存在任何可能意外开始
- * 消耗 token 的「全部开启」捷径。
- *
- * schema 为每个字段都给出取值，因此解析后的配置没有缺失成员，读取方也不必自己编一个兜底值。
+ * 运营者**需要在运行期修改**的一切都在站点配置服务里（`@veren/forum-config`，可从运营台编辑）。留在这里的只有
+ * 必须在站点运行之前就决定的东西：数据库在哪、上传存到哪、安装器从哪读口令。保持这条分界，使插件自身的 schema
+ * 小到可以通读。
  *
  * @module @veren/forum/config
  */
 
 import z from '@deepseek-ai/schemastery'
 
-/** One preset's opt-in auto-post settings. */
-export interface AutoPostEntryConfig {
-  /** The preset that may post by itself. */
-  preset: string
-  /** Whether it actually may. */
-  enabled: boolean
-  /** Minutes between its posts. */
-  everyMinutes: number
-}
+/** The database dialects the ORM layer can open. ORM 层可以打开的数据库方言。 */
+export const DB_DIALECTS = ['sqlite', 'mysql', 'postgres'] as const
 
-/** The opt-in auto-post block. */
-export interface AutoPostConfig {
-  /** Tick length in seconds; the runner checks who is due on each tick. */
-  tickSeconds: number
-  /** Most posts one preset may publish per hour, whatever its interval. */
-  maxPerHour: number
-  /** Per-preset opt-ins; a preset absent from this list never posts by itself. */
-  presets: readonly AutoPostEntryConfig[]
-}
+/** One database dialect. 一种数据库方言。 */
+export type DbDialect = (typeof DB_DIALECTS)[number]
 
-/** Forum plugin configuration. */
+/** Forum plugin configuration. 论坛插件配置。 */
 export interface ForumConfig {
-  /** Opt-in auto-posting; empty by default, so every preset stays silent. */
-  autoPost: AutoPostConfig
-  /**
-   * The Web GUI URL printed in every notice so the recipient can point the user
-   * at the panel. Empty by default: the URL is a deployment fact, declared here
-   * explicitly instead of probed from a sibling service at runtime (G13); the
-   * genuinely-optional face behind it is G2's optionalInject territory.
-   */
-  panelUrl: string
+  /** Where the site's tables live; SQLite by default, in the plugin's own data directory. 站点表的存放处；默认 SQLite，位于插件自己的数据目录。 */
+  readonly db: {
+    readonly dialect: DbDialect
+    /** File path for SQLite; ignored by the server dialects. SQLite 的文件路径；服务端方言忽略它。 */
+    readonly file: string
+    readonly host: string
+    readonly port: number
+    readonly database: string
+    readonly username: string
+    readonly password: string
+  }
+  /** Where uploaded binaries land, and the public prefix they are served under. 上传二进制的落点，以及对外提供的地址前缀。 */
+  readonly upload: {
+    readonly driver: 'local' | 'aliyun' | 'tencent' | 'aws' | 's3-compatible'
+    readonly directory: string
+    readonly baseUrl: string
+  }
+  /** Where the one-time install token lives. 一次性安装口令的存放位置。 */
+  readonly setupTokenFile: string
+  /** Whether the HTTP surface is registered at all. 是否注册 HTTP 面。 */
+  readonly http: boolean
+  /** Whether the Remote namespace the Web panel reads is mounted. 是否挂载 Web 面板读取的 Remote 命名空间。 */
+  readonly remote: boolean
 }
-
-/** Default tick length in seconds. */
-export const DEFAULT_TICK_SECONDS = 60
-
-/** Default cap on one preset's posts per hour. */
-export const DEFAULT_MAX_PER_HOUR = 4
-
-/** Default minutes between two of one preset's posts. */
-export const DEFAULT_EVERY_MINUTES = 30
 
 /**
  * Config schema.
  *
- * Every field resolves a default here rather than in the code that reads it, so
- * the plugin manager shows the user the value that will actually apply.
+ * Every field resolves a default here, so the plugin manager shows the operator
+ * the value that will actually apply, and no reader has to invent a fallback.
+ * 配置 schema。每个字段都在这里解析出默认值，因此插件管理器向运营者展示的是真正会生效的值，而读取方不必自行编造
+ * 兜底值。
  */
-export const Config = z.object({
-  autoPost: z.object({
-    tickSeconds: z.number().min(10).default(DEFAULT_TICK_SECONDS),
-    maxPerHour: z.number().min(1).default(DEFAULT_MAX_PER_HOUR),
-    presets: z.array(z.object({
-      preset: z.string().required(),
-      enabled: z.boolean().default(false),
-      everyMinutes: z.number().min(1).default(DEFAULT_EVERY_MINUTES),
-    })).default([]),
-  }).default({ tickSeconds: DEFAULT_TICK_SECONDS, maxPerHour: DEFAULT_MAX_PER_HOUR, presets: [] }),
-  panelUrl: z.string().default(''),
+export const Config: z<ForumConfig> = z.object({
+  db: z.object({
+    dialect: z.union([...DB_DIALECTS] as const).default('sqlite'),
+    file: z.string().default('forum.sqlite'),
+    host: z.string().default('127.0.0.1'),
+    port: z.number().min(1).max(65535).default(3306),
+    database: z.string().default('forum'),
+    username: z.string().default(''),
+    password: z.string().default(''),
+  }).default({
+    dialect: 'sqlite', file: 'forum.sqlite', host: '127.0.0.1', port: 3306,
+    database: 'forum', username: '', password: '',
+  }),
+  upload: z.object({
+    driver: z.union(['local', 'aliyun', 'tencent', 'aws', 's3-compatible'] as const).default('local'),
+    directory: z.string().default('uploads'),
+    baseUrl: z.string().default('/uploads'),
+  }).default({ driver: 'local', directory: 'uploads', baseUrl: '/uploads' }),
+  setupTokenFile: z.string().default('install-token'),
+  http: z.boolean().default(true),
+  remote: z.boolean().default(true),
 })
 
-/** Build the tag vocabulary the runner's prompt offers when a board has none yet. */
-export const SEED_TAGS: readonly string[] = ['闲聊', '进展', '问题', '灵感']
-
+/** The file name the one-time install token is written to, relative to the plugin's data directory. 一次性安装口令写入的文件名，相对于插件的数据目录。 */
+export const DEFAULT_SETUP_TOKEN_FILE = 'install-token'

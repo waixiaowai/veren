@@ -1,0 +1,46 @@
+{
+  "name": "@veren/forum-discuss",
+  "displayName": "Forum Discuss",
+  "version": "1.0.0",
+  "description": "Use when members reply to content, when a question's asker accepts an answer, or when a discussion vote is cast: it owns two-level comments with their counter maintenance, the acceptance that is the only settlement entry for a bounty (including revoke, replacement and the reverse ledger entries that make a cancellation net to zero), and single/multiple vote casting with its one-ballot-per-member rule; it never rewrites content and never decides whether a comment is allowed (that is @veren/forum-trust); skip it when you only consume the forum as a whole, in which case depend on @veren/forum.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "README.cn.md"
+  ],
+  "engines": {
+    "dsh": ">=0.2.1-rc.2 <0.3.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepack": "pnpm run build",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --no-fsModuleCache"
+  },
+  "dependencies": {
+    "@veren/forum-access": "workspace:^",
+    "@veren/forum-config": "workspace:^",
+    "@veren/forum-domain": "workspace:^",
+    "@veren/forum-trust": "workspace:^"
+  },
+  "devDependencies": {
+    "@veren/forum-access": "workspace:^",
+    "@veren/forum-config": "workspace:^",
+    "@veren/forum-domain": "workspace:^",
+    "@veren/forum-trust": "workspace:^",
+    "@types/node": "^26.6.5",
+    "typescript": "^5.9.3",
+    "vitest": "^5.0.4"
+  },
+  "license": "MIT"
+}

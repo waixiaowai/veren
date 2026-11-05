@@ -1,0 +1,90 @@
+flowchart LR
+  subgraph L1["接入端"]
+    direction TB
+    WEB["社区前台"]
+    CON["运营台"]
+    INS["安装引导"]
+  end
+
+  subgraph L2["接入层"]
+    direction TB
+    HTTP["HTTP 接口"]
+    MW["身份解析"]
+  end
+
+  subgraph L3["应用层"]
+    direction TB
+    subgraph CORE["核心域"]
+      direction TB
+      ACCT["account 账号"]
+      PUB["publish 发布"]
+      DISC["discuss 讨论"]
+      TRUST["trust 治理"]
+    end
+    subgraph SUPT["支撑域"]
+      direction TB
+      ACC["access 权限"]
+      CFG["config 配置"]
+      MED["media 媒体"]
+      GROW["growth 成长"]
+      ENG["engage 互动"]
+      NTF["notify 通知"]
+      DSC["discover 检索"]
+      OPS["console 运营台"]
+      BST["bootstrap 安装"]
+    end
+  end
+
+  subgraph L4["基础设施"]
+    direction TB
+    DB[("数据库")]
+    IDX[("索引")]
+    OBJ[("对象存储")]
+    MAIL["邮件短信"]
+    IDP["身份提供方"]
+  end
+
+  WEB -->|"请求"| HTTP
+  CON -->|"管理"| HTTP
+  INS -->|"安装"| HTTP
+  HTTP -->|"安装闸门"| MW
+  MW -->|"主体"| ACCT
+  MW -->|"主体"| PUB
+  MW -->|"主体"| DISC
+  MW -->|"主体"| TRUST
+  MW -->|"管理主体"| OPS
+  MW -->|"口令"| BST
+
+  PUB -->|"准入"| TRUST
+  PUB -->|"索引"| DSC
+  PUB -->|"事件"| ENG
+  PUB -->|"事件"| GROW
+  DISC -->|"结算"| GROW
+  DISC -->|"事件"| NTF
+  GROW -->|"授予"| NTF
+  CFG -->|"策略"| MED
+  ACC -->|"权限码"| OPS
+
+  PUB -->|"写入"| DB
+  DISC -->|"写入"| DB
+  TRUST -->|"写入"| DB
+  GROW -->|"写入"| DB
+  ENG -->|"写入"| DB
+  OPS -->|"写入"| DB
+  CFG -->|"读写"| DB
+  BST -->|"建表"| DB
+  DSC -->|"读写"| IDX
+  MED -->|"读写"| OBJ
+  NTF -->|"邮件"| MAIL
+  ACCT -->|"授权"| IDP
+
+  classDef client fill:#87CEEB,stroke:#333,stroke-width:2px,color:#000000
+  classDef edge fill:#FFD700,stroke:#333,stroke-width:2px,color:#000000
+  classDef core fill:#90EE90,stroke:#333,stroke-width:2px,color:#003300
+  classDef support fill:#E6E6FA,stroke:#333,stroke-width:1px,color:#1a1a4d
+  classDef store fill:#FFB6C1,stroke:#333,stroke-width:2px,color:#000000
+  class WEB,CON,INS client
+  class HTTP,MW edge
+  class ACCT,PUB,DISC,TRUST core
+  class ACC,CFG,MED,GROW,ENG,NTF,DSC,OPS,BST support
+  class DB,IDX,OBJ,MAIL,IDP store

@@ -1,0 +1,42 @@
+{
+  "name": "@veren/forum-store",
+  "displayName": "Forum Store",
+  "version": "1.0.0",
+  "description": "Use when a forum module needs its table shapes or a ready-made DataSource rather than hand-written SQL: it declares every table the data dictionary names as @veren/orm entities (member profile, roles and permissions, categories, topics, articles, comments, votes, attachments, likes, favorites, follows, feeds, check-ins, tasks and their progress and ledger rows, badges, levels, score and experience ledgers, messages, reports, forbidden words, audit and e-mail logs, configuration, dictionaries, links and the migration marker), each carrying the unique constraint that gives the design its idempotency, and it registers them on the same DataSource that @veren/auth-core uses for user, account, session and verification so one database serves both; skip it when you only consume the forum as a whole, in which case depend on @veren/forum instead.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "README.cn.md"
+  ],
+  "engines": {
+    "dsh": ">=0.2.1-rc.2 <0.3.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepack": "pnpm run build",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --no-fsModuleCache"
+  },
+  "dependencies": {
+    "@veren/forum-domain": "workspace:^",
+    "@veren/orm": "workspace:^"
+  },
+  "devDependencies": {
+    "@veren/forum-domain": "workspace:^",
+    "@veren/orm": "workspace:^",
+    "@types/node": "^26.6.5",
+    "typescript": "^5.9.3",
+    "vitest": "^5.0.4"
+  },
+  "license": "MIT"
+}

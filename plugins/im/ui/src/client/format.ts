@@ -12,9 +12,35 @@
  */
 
 import type { ImKey } from './locales.ts'
+import type { UnreadCount } from './remote.ts'
 
 /** Milliseconds in one day. */
 const DAY_MS = 86_400_000
+
+/**
+ * The viewer's unread total across every room: the number the sidebar badge
+ * shows.
+ *
+ * 查看者在所有房间上的未读合计：侧栏角标展示的数字。
+ *
+ * @param counts - the per-room counts from the conversation namespace / 会话命名空间给出的逐房间计数
+ * @returns the total / 合计
+ */
+export function totalUnread(counts: readonly UnreadCount[]): number {
+  return counts.reduce((total, entry) => total + entry.unread, 0)
+}
+
+/**
+ * The digits a count badge shows: past two digits the pill stops growing.
+ *
+ * 计数角标展示的数字：超过两位后药丸不再变宽。
+ *
+ * @param count - how many items the badge counts / 角标统计的条目数
+ * @returns the digit text, capped at `99+` / 数字文本，超过两位封顶为 `99+`
+ */
+export function badgeCountText(count: number): string {
+  return count > 99 ? '99+' : String(count)
+}
 
 /** Midnight of the timestamp's local day, as a comparable number. */
 function startOfDay(timestamp: number): number {

@@ -29,6 +29,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
+import { ImBadge, type ImBadgeInjected } from './badge.tsx'
 import { NS, en, zh, type ImKey } from './locales.ts'
 import { ImPanel } from './panel.tsx'
 import { convRemote, imRemote, type ImPanelInjected, type ImRemoteApi } from './remote.ts'
@@ -87,13 +88,7 @@ const PanelPlugin = {
     const rooms = createRoomsSource(convApi, 'human:owner')
     const activity = createActivitySource(ctx.remote.imTurn)
     registerMainPanel(ctx, t, im, rooms, activity)
-    ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
-      name: 'sidebar.panellist',
-      id: PANEL_ID,
-      order: 22,
-      locale: NS,
-      label: () => t('panel'),
-    }, ImPanelIcon))
+    registerSidebarSlot(ctx, t, rooms)
   },
 } as const
 
@@ -140,6 +135,43 @@ function registerMainPanel(
       onInviteMembers: rooms.invite,
     }),
   }, ImPanel))
+}
+
+/**
+ * The sidebar slots: the panel's list entry and its label, plus the unread
+ * badge that trails the row while any room waits unread.
+ *
+ * Shells that do not declare `sidebar.panellist.badge` (older desktop builds)
+ * simply never activate the badge registration — `slots.inject` waits for the
+ * declaration, so the row keeps its plain geometry.
+ *
+ * 侧栏的两个座位：面板的列表条目与标题，以及仍有房间未读时跟在行尾的未读角标。
+ *
+ * 未声明 `sidebar.panellist.badge` 的外壳（较旧的桌面版本）不会激活角标注册——`slots.inject`
+ * 会等待声明，因此该行保持原本的几何。
+ *
+ * @param ctx - panel-scope context over the mounted namespaces / 挂载命名空间上的面板作用域上下文
+ * @param t - the panel's bound translate seat / 面板绑定的翻译座位
+ * @param rooms - the conversations observable, which the badge subscribes to / 会话可观察对象，角标订阅它
+ */
+function registerSidebarSlot(
+  ctx: Context,
+  t: (key: ImKey) => string,
+  rooms: ReturnType<typeof createRoomsSource>,
+): void {
+  ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+    name: 'sidebar.panellist',
+    id: PANEL_ID,
+    order: 22,
+    locale: NS,
+    label: () => t('panel'),
+  }, ImPanelIcon))
+  ctx.slots.inject('sidebar.panellist.badge', () => ctx.slots.register({
+    name: 'sidebar.panellist.badge',
+    id: PANEL_ID,
+    locale: NS,
+    inject: (): ImBadgeInjected => ({ hooks: { rooms: rooms.source } }),
+  }, ImBadge))
 }
 
 /**

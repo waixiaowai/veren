@@ -27,6 +27,9 @@ headless、ACP、SDK profile 跳过——`im_*` 工具已覆盖全部操作。
 | 人员 People | the address book: search across names, aliases, contacts, and notes; create a manual contact, edit every profile field (name, real name, aliases, contacts, bio, notes), and delete one with confirmation. A manual contact has no reachable address until a channel observes it and is marked "profile only" / 通讯录：按名字、别名、联系方式与备注搜索；手工新增联系人，编辑全部档案字段（名字、真名、别名、联系方式、简介、备注），删除前二次确认。手工联系人被渠道观察到之前没有可达地址，会被标注「仅档案」 |
 | 设置 Settings | the two 2.x surfaces kept out of the everyday path: stranger-intake audit and the CMS cloud directory / 从日常路径里退出的两个 2.x 面：陌生人采集审计与 CMS 云端目录 |
 
+The sidebar row carries the viewer's unread total as a badge — `99+` past two digits — and draws nothing while every room is read. The same five-second rooms poll feeds it, so the count stays live with the page closed; a shell without the `sidebar.panellist.badge` seat keeps the plain row.
+侧栏入口在行尾显示查看者的未读合计角标（超过两位显示 `99+`），所有房间都已读时不画任何东西。角标与面板共用同一次五秒轮询，因此页面关闭时计数依然新鲜；未声明 `sidebar.panellist.badge` 座位的外壳保持原本的行样式。
+
 ## Layout / 布局
 
 The page fills the panel box and never paints past it. The title, the refresh

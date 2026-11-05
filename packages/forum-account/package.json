@@ -1,0 +1,44 @@
+{
+  "name": "@veren/forum-account",
+  "displayName": "Forum Account",
+  "version": "1.0.0",
+  "description": "Use when the forum must answer who a request belongs to and whether that member may write right now: it owns registration, password sign-in with captcha, session token issue, expiry, revocation and resolution, the current-principal snapshot with roles and permission codes, profile and mailbox verification, the mute-versus-disable distinction, and the write-eligibility check that returns the site's fixed codes (1 not logged in, 1001 muted, 1002 disabled, 1003 observing); it never decides whether a role may open a console page and never decides whether content is public; skip it when you only consume the forum as a whole, in which case depend on @veren/forum instead.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "README.cn.md"
+  ],
+  "engines": {
+    "dsh": ">=0.2.1-rc.2 <0.3.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepack": "pnpm run build",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --no-fsModuleCache"
+  },
+  "dependencies": {
+    "@veren/forum-access": "workspace:^",
+    "@veren/forum-config": "workspace:^",
+    "@veren/forum-domain": "workspace:^"
+  },
+  "devDependencies": {
+    "@veren/forum-access": "workspace:^",
+    "@veren/forum-config": "workspace:^",
+    "@veren/forum-domain": "workspace:^",
+    "@types/node": "^26.6.5",
+    "typescript": "^5.9.3",
+    "vitest": "^5.0.4"
+  },
+  "license": "MIT"
+}

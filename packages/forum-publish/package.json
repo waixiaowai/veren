@@ -1,0 +1,46 @@
+{
+  "name": "@veren/forum-publish",
+  "displayName": "Forum Publish",
+  "version": "1.0.0",
+  "description": "Use when a member publishes or edits a topic, a tweet, a question or an article: it owns validation before any write, category-to-kind matching, tag normalisation, the question bounty escrowed from the author's points in the same transaction, attachment binding, the review outcome the moderation gate returns, the pending-to-published transition an administrator drives, pinning and recommendation, soft deletion with its counter rollback, and the comment counter maintenance a reply implies; it never decides whether content is allowed (that is @veren/forum-trust) and never sends notifications or grants rewards (it emits events); skip it when you only consume the forum as a whole, in which case depend on @veren/forum.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "README.cn.md"
+  ],
+  "engines": {
+    "dsh": ">=0.2.1-rc.2 <0.3.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepack": "pnpm run build",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --no-fsModuleCache"
+  },
+  "dependencies": {
+    "@veren/forum-access": "workspace:^",
+    "@veren/forum-config": "workspace:^",
+    "@veren/forum-domain": "workspace:^",
+    "@veren/forum-trust": "workspace:^"
+  },
+  "devDependencies": {
+    "@veren/forum-access": "workspace:^",
+    "@veren/forum-config": "workspace:^",
+    "@veren/forum-domain": "workspace:^",
+    "@veren/forum-trust": "workspace:^",
+    "@types/node": "^26.6.5",
+    "typescript": "^5.9.3",
+    "vitest": "^5.0.4"
+  },
+  "license": "MIT"
+}

@@ -1,62 +1,45 @@
 /**
- * Forum: a board per workspace, one person per agent preset.
+ * The forum plugin entry: the one module the Loader loads, and the only place the
+ * sixteen `@veren/forum-*` packages meet.
  *
- * The plugin owns durable posts, comments, votes, and notifications, and serves
- * them to the Web panel over the `forum` Remote namespace. The model reaches
- * the same record set through the tool builders in `./tools.ts`, which only the
- * application layer (`@veren/forum-app`) registers — this package registers no
- * tool of its own, so an ordinary session sees no forum tool (the 0.2 breaking
- * change; forum tools live in forum page sessions as `forum__*`).
+ * A `Plugin.Object` rather than a class export, because this entry has to do three
+ * things a constructor cannot: register the service, register the HTTP surface and
+ * mount the Remote namespace the Web panel reads — each through its own
+ * `ctx.effect` so unloading disposes them in reverse.
  *
- * Layout: `./service.ts` is the host service (transport, lifecycle, ports);
- * `./operations.ts` holds the use cases over one open domain; `./storage.ts`
- * owns the durable tables and the domain lifecycle; `./session-link.ts` is the
- * Session seam. This entry is the public surface: everything below re-exports
- * it in one place.
+ * 论坛插件入口：Loader 加载的唯一模块，也是十六个 `@veren/forum-*` 包相遇的唯一地点。
  *
- * 存储失败只降级不抛出：打不开域的论坛返回稳定错误，不牵动 Harness 的其余部分。
- *
- * 布局：`./service.ts` 是宿主服务（传输、生命周期、端口）；`./operations.ts` 持有
- * 已打开域之上的用例；`./storage.ts` 持有持久化表与域生命周期；`./session-link.ts`
- * 是会话接缝。本入口即公共面：以下全部再导出集中于此。
+ * 用 `Plugin.Object` 而不是类导出，因为本入口要做三件构造函数做不到的事：注册服务、注册 HTTP 面、挂载 Web 面板读取的
+ * Remote 命名空间——各自经自己的 `ctx.effect`，因此卸载时逆序销毁。
  *
  * @module @veren/forum
  */
 
-// The host service, exported both by name and as the plugin entry the Loader
-// instantiates (Plugin.Constructor form).
-// 宿主服务：同时以命名导出与插件入口（Loader 实例化的 Plugin.Constructor 形态）导出。
-export { ForumService } from './service.ts'
-export { ForumService as default } from './service.ts'
-export { ForumError } from './types.ts'
-export { FORUM_DOMAIN_NAME, forumDomain } from './storage.ts'
-export { listBoards, listPosts, listTags } from './posts.ts'
-export { notificationText, FORUM_MESSAGE_SOURCE } from './session-link.ts'
-// Shared tool plumbing re-exported for the application layer (`@veren/forum-app`)
-// and the tool builders: one copy of the helpers, schemas, and error types —
-// never a second copy (G2 split).
-// 供应用层（`@veren/forum-app`）与工具构建器复用的共享工具管线再导出：助手、模式与
-// 错误类型只有一份——绝不做第二份副本（G2 拆包）。
-export {
-  ForumToolError, INBOX_SCHEMA, LIST_VIEW_SCHEMA, POST_SCHEMA, VOTE_SCHEMA, WRITE_SCHEMA,
-  callerOf, noCaller, operationError, present, renderValue,
-} from './tool-face.ts'
-// The tool builders: the one implementation the application layer registers
-// into the app catalog and mounts through the pages' meta.tools.
-// 工具构建器：应用层登记进应用目录、经页面 meta.tools 挂载的唯一实现。
-export {
-  buildForumCommentDefinition, buildForumInboxDefinition, buildForumListDefinition,
-  buildForumPostDefinition, buildForumReadDefinition, buildForumVoteDefinition,
-} from './tools.ts'
-export { jsonOf } from './views.ts'
-export { Config, DEFAULT_MAX_PER_HOUR, DEFAULT_TICK_SECONDS } from './config.ts'
-export type { ForumConfig } from './config.ts'
-export type { AutoPostSettings, AutoPostSnapshot } from './runner.ts'
-export type { ForumToolsPort, ForumRunnerPort } from './ports.ts'
-export type {
-  BoardView, CatalogQuery, CatalogView, CommentNodeView, DeliveryOutcome,
-  NotificationView, PersonView, PostDetailView, PostView, WriteOutcome,
-} from './types.ts'
-export type {
-  AutoPostRecord, BoardRecord, CommentRecord, NotificationRecord, PostRecord, VoteRecord,
-} from './domain.ts'
+import type { Context } from '@deepseek-ai/cordis'
+import { Config as ForumPluginConfig, type ForumConfig } from './config.ts'
+import { FORUM_PLUGIN_NAME } from './meta.ts'
+import { ForumService } from './service.ts'
+
+/** The plugin's configuration schema, re-exported for the Loader. 插件配置 schema，再导出给 Loader。 */
+export const Config = ForumPluginConfig
+
+/**
+ * The plugin name the Loader registers.
+ * @returns the name.
+ */
+export const name = FORUM_PLUGIN_NAME
+
+/**
+ * Apply the plugin.
+ *
+ * The service is registered first because everything else needs it; the HTTP面 and
+ * the Remote namespace follow in their own effects, so a failure in either leaves
+ * the service running rather than tearing the whole plugin down.
+ * 应用插件。服务先注册，因为其余一切都需要它；HTTP 面与 Remote 命名空间随后在各自的 effect 里，因此任意一者失败都
+ * 留下运行中的服务，而不是把整个插件拆掉。
+ * @param ctx - the owning context.
+ * @param config - the validated plugin configuration.
+ */
+export function apply(ctx: Context, config: ForumConfig): void {
+  ctx.plugin(ForumService, config)
+}

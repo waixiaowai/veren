@@ -1,0 +1,44 @@
+{
+  "name": "@veren/forum-engage",
+  "displayName": "Forum Engage",
+  "version": "1.0.0",
+  "description": "Use when members react to content or to each other: it owns likes, favorites, follows with their mutual-follow status, daily check-ins with a consecutive-day streak, the follower feed as a rebuildable projection, and the counter maintenance those actions imply; every relationship carries the unique key that makes a repeated action a no-op rather than an error, because a front end must be able to retry safely, and counters move in the same transaction as the relationship so a count can never drift from the rows behind it; skip it when you only consume the forum as a whole, in which case depend on @veren/forum instead.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "README.cn.md"
+  ],
+  "engines": {
+    "dsh": ">=0.2.1-rc.2 <0.3.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepack": "pnpm run build",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --no-fsModuleCache"
+  },
+  "dependencies": {
+    "@veren/forum-access": "workspace:^",
+    "@veren/forum-config": "workspace:^",
+    "@veren/forum-domain": "workspace:^"
+  },
+  "devDependencies": {
+    "@veren/forum-access": "workspace:^",
+    "@veren/forum-config": "workspace:^",
+    "@veren/forum-domain": "workspace:^",
+    "@types/node": "^26.6.5",
+    "typescript": "^5.9.3",
+    "vitest": "^5.0.4"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,40 @@
+{
+  "name": "@veren/forum-access",
+  "displayName": "Forum Access",
+  "version": "1.0.0",
+  "description": "Use when a request of the forum must be answered with one verdict - may this principal do this - rather than with a scattered set of if statements: it owns permission codes (`dashboard.<resource>.<action>`), system and custom roles, the role-permission and member-role joins, the method-plus-path permission map, the owner short-circuit, the owned-resource rule, and fail-closed handling of admin paths nobody mapped; it holds no login state and performs no business action; skip it when you only consume the forum as a whole, in which case depend on @veren/forum instead.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "README.cn.md"
+  ],
+  "engines": {
+    "dsh": ">=0.2.1-rc.2 <0.3.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepack": "pnpm run build",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --no-fsModuleCache"
+  },
+  "dependencies": {
+    "@veren/forum-domain": "workspace:^"
+  },
+  "devDependencies": {
+    "@veren/forum-domain": "workspace:^",
+    "@types/node": "^26.6.5",
+    "typescript": "^5.9.3",
+    "vitest": "^5.0.4"
+  },
+  "license": "MIT"
+}

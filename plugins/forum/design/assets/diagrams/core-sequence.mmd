@@ -1,0 +1,42 @@
+sequenceDiagram
+  autonumber
+  actor M as 成员
+  participant API as 发布接口
+  participant TR as 治理判定
+  participant PUB as 发布服务
+  participant DB as 数据库
+  participant EV as 事件分发
+  participant GR as 成长引擎
+  participant NT as 通知服务
+  participant IDX as 检索索引
+
+  M->>API: 提交话题（类型、节点、标题、正文、悬赏、附件）
+  API->>API: 解析会话主体，拒绝未登录与禁言主体
+  API->>TR: 校验频控、违禁词与验证码
+  alt 命中拒绝规则
+    TR-->>API: 拒绝并给出本地化原因
+    API-->>M: 失败，不落库
+  else 通过或命中审核规则
+    TR-->>API: 通过，或标记待审核
+    API->>PUB: 校验类型开关、节点匹配、悬赏范围与余额
+    alt 校验失败
+      PUB-->>API: 参数或余额错误
+      API-->>M: 失败，不落库
+    else 校验通过
+      PUB->>DB: 事务写入话题、投票、标签、计数、附件绑定、悬赏扣减
+      alt 事务失败
+        DB-->>PUB: 回滚
+        PUB-->>API: 失败
+        API-->>M: 失败，无部分写入
+      else 事务提交
+        DB-->>PUB: 新话题编号
+        PUB->>IDX: 异步更新索引
+        PUB->>EV: 发送话题创建事件
+        PUB-->>API: 返回话题摘要
+        API-->>M: 成功，返回话题编号
+        EV->>GR: 累加任务进度并发放积分经验徽章
+        EV->>NT: 生成关注者信息流与站内信
+        NT-->>M: 站内信或邮件通知
+      end
+    end
+  end

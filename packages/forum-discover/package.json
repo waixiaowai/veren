@@ -1,0 +1,42 @@
+{
+  "name": "@veren/forum-discover",
+  "displayName": "Forum Discover",
+  "version": "1.0.0",
+  "description": "Use when content must be found again: it owns the full-text index over topics, articles and members, the asynchronous upsert and remove calls the content modules fire after their transactions commit, keyword search with category and time-range filters and cursor paging, the guarded full rebuild that refuses to start a second run while one is going, the sitemap shards written to storage rather than served from memory, and the navigation assets (category tree, tag list, links); every failure degrades to an empty result plus a log line rather than a server error, because the index is a projection and never the source of truth; skip it when you only consume the forum as a whole, in which case depend on @veren/forum instead.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "README.cn.md"
+  ],
+  "engines": {
+    "dsh": ">=0.2.1-rc.2 <0.3.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepack": "pnpm run build",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --no-fsModuleCache"
+  },
+  "dependencies": {
+    "@veren/forum-config": "workspace:^",
+    "@veren/forum-domain": "workspace:^"
+  },
+  "devDependencies": {
+    "@veren/forum-config": "workspace:^",
+    "@veren/forum-domain": "workspace:^",
+    "@types/node": "^26.6.5",
+    "typescript": "^5.9.3",
+    "vitest": "^5.0.4"
+  },
+  "license": "MIT"
+}

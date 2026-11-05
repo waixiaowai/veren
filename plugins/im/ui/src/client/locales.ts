@@ -70,6 +70,7 @@ export type ImKey =
   | 'tabAgents' | 'headingTeam' | 'headingAccounts' | 'headingPeople'
   | 'filterUnread' | 'agentRoleDefault' | 'agentRole' | 'agentRooms' | 'agentLastActive'
   | 'chatAction' | 'noAgents' | 'noAgentsHint' | 'summaryAgents' | 'summaryRooms' | 'summaryUnread'
+  | 'navUnread'
   | 'agentsHint' | 'accountsHint' | 'membersPick' | 'groupHint'
   | 'emptyTitle' | 'emptyHint' | 'dayToday' | 'dayYesterday' | 'composerHint'
 
@@ -150,6 +151,7 @@ export const zh: Record<ImKey, string> = {
   summaryAgents: "智能体 {n} 位",
   summaryRooms: "会话 {n} 个",
   summaryUnread: "未读 {n} 条",
+  navUnread: "{n} 条未读",
   tabCloud: "云端",
   cloudSubtitle: "登录 CMS 后查看该账号的全部 IM 信息（消息日志与人员目录归云）。",
   cloudOrigin: "CMS 地址",
@@ -365,6 +367,7 @@ export const en: Record<ImKey, string> = {
   summaryAgents: "{n} agents",
   summaryRooms: "{n} conversations",
   summaryUnread: "{n} unread",
+  navUnread: "{n} unread",
   tabCloud: "Cloud",
   cloudSubtitle: "Sign in to CMS to see all IM data of this account (message log and people live on the cloud).",
   cloudOrigin: "CMS origin",

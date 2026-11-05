@@ -1,0 +1,13 @@
+stateDiagram-v2
+  [*] --> Pending: 成员提交举报
+  Pending: 待处理 auditStatus=0
+  Confirmed: 已受理 auditStatus=1
+  Rejected: 已驳回 auditStatus=2
+  Pending --> Confirmed: 受理 管理员
+  Pending --> Rejected: 驳回 管理员
+  Confirmed --> Confirmed: 补充处置内容
+  Rejected --> Confirmed: 改判 管理员
+  note right of Confirmed
+    举报只驱动人工处置
+    不直接改写被举报内容状态
+  end note

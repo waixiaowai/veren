@@ -1,0 +1,42 @@
+{
+  "name": "@veren/forum-growth",
+  "displayName": "Forum Growth",
+  "version": "1.0.0",
+  "description": "Use when member behaviour must turn into progress, points, experience, levels and badges: it consumes domain events (topic published, comment written, like cast, check-in, accepted answer, daily visit) and advances task progress keyed by member, period and task, writes one completion record per period ordinal, then grants points, experience and the badge from that record inside the same transaction; levels are derived from experience against the level table rather than incremented, badges are granted once per member, and every ledger carries the unique constraint that makes a retried event harmless; skip it when you only consume the forum as a whole, in which case depend on @veren/forum instead.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "README.cn.md"
+  ],
+  "engines": {
+    "dsh": ">=0.2.1-rc.2 <0.3.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepack": "pnpm run build",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --no-fsModuleCache"
+  },
+  "dependencies": {
+    "@veren/forum-config": "workspace:^",
+    "@veren/forum-domain": "workspace:^"
+  },
+  "devDependencies": {
+    "@veren/forum-config": "workspace:^",
+    "@veren/forum-domain": "workspace:^",
+    "@types/node": "^26.6.5",
+    "typescript": "^5.9.3",
+    "vitest": "^5.0.4"
+  },
+  "license": "MIT"
+}
