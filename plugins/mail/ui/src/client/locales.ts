@@ -39,6 +39,7 @@ export type MailKey =
   | 'filterUnread'
   | 'filterArchived'
   | 'unread'
+  | 'navUnread'
   | 'read'
   | 'archived'
   | 'markRead'
@@ -112,6 +113,7 @@ export const zh: Record<MailKey, string> = {
   filterUnread: '未读',
   filterArchived: '已归档',
   unread: '未读',
+  navUnread: '{n} 条未读',
   read: '已读',
   archived: '已归档',
   markRead: '标记为已读',
@@ -186,6 +188,7 @@ export const en: Record<MailKey, string> = {
   filterUnread: 'Unread',
   filterArchived: 'Archived',
   unread: 'Unread',
+  navUnread: '{n} unread',
   read: 'Read',
   archived: 'Archived',
   markRead: 'Mark as read',

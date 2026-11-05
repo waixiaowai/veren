@@ -14,10 +14,15 @@ domain logic and no storage.
 - **Activity** — one row per execution chain: the workflow, the outcome, and
   each step's state with the reason a step was skipped.
 
-The catalog re-reads every 5 seconds while the page is open and stops when it
-closes. The stylesheet consumes only the shell's `--dsw-*` tokens, so the
-panel follows every theme; both baseline locales ship, and a missing
-translation is a compile error rather than a missing string at runtime.
+The sidebar row trails an unread count (`99+` past two digits) and shows no
+badge while the inbox is clear. Shells that do not declare the
+`sidebar.panellist.badge` slot keep the plain row.
+
+The catalog re-reads every 5 seconds while anything is subscribed — the open
+page or the sidebar badge — and stops when the last subscriber closes. The
+stylesheet consumes only the shell's `--dsw-*` tokens, so the panel follows
+every theme; both baseline locales ship, and a missing translation is a
+compile error rather than a missing string at runtime.
 
 ## Install
 

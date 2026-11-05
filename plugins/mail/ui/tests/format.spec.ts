@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
+  badgeCountText,
   channelKeyOf,
   deliveryBadgeOf,
   durationLabel,
@@ -147,6 +148,13 @@ describe('channel keys and templates', () => {
   it('模板占位符被计数替换 / the template placeholder is replaced by the count', () => {
     expect(fillCount('耗时 {n} 秒', 4)).toBe('耗时 4 秒')
     expect(fillCount('{n} 位收件人', 12)).toBe('12 位收件人')
+  })
+
+  it('角标超过两位封顶，其余原样 / the badge caps past two digits and keeps the rest verbatim', () => {
+    expect(badgeCountText(1)).toBe('1')
+    expect(badgeCountText(9)).toBe('9')
+    expect(badgeCountText(99)).toBe('99')
+    expect(badgeCountText(100)).toBe('99+')
   })
 })
 

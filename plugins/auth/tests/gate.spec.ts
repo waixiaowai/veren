@@ -82,7 +82,10 @@ async function signIn(auth: GateServices['auth'], email: string, password: strin
   return cookie!.split(';')[0]!
 }
 
-async function makeServices(authorizeResult = true): Promise<{ services: GateServices, auth: GateServices['auth'] }> {
+/** 记录每次 renderIndex 收到的 Peer（回归锚）。 / Records the Peer each renderIndex call received (the regression anchor). */
+const renderedPeers: unknown[] = []
+
+async function makeServices(authorizeResult = true): Promise<{ services: GateServices, auth: GateServices['auth'], renderedPeers: unknown[] }> {
   // 每个用例独立内存库：并发安全、互不共享状态。
   // Each case gets its own in-memory database: concurrency-safe, no shared state.
   const tables = getAuthTables({ rateLimitStorage: 'memory' })
@@ -105,8 +108,17 @@ async function makeServices(authorizeResult = true): Promise<{ services: GateSer
   return {
     auth,
     services: { auth, connection, webServer: {
-      renderIndex: (html: string) => html,
+      // 宿主签名是 renderIndex(html, peer)：漏传 peer 时宿主会 400，所以这里记录
+      // 客串参数供用例断言（2026-11-05 真机 400 的回归锚）。
+      // The host signature is renderIndex(html, peer): omitting the peer answers
+      // 400, so the stub records it for the case to assert on (the anchor for
+      // the 2026-11-05 live 400).
+      renderIndex: (html: string, peer?: unknown) => {
+        renderedPeers.push(peer)
+        return html
+      },
     }, distIndex: 'tests/fixture-dist/index.html' } as unknown as GateServices,
+    renderedPeers,
   }
 }
 
@@ -146,6 +158,7 @@ describe('entry gate | 入口门禁', () => {
   })
 
   it('authorizes through Connection and serves the rendered index | 经 Connection 授权后提供渲染的入口页', async () => {
+    renderedPeers.length = 0
     const { services, auth } = await makeServices()
     const cookie = await signIn(auth, 'admin@example.com', 'correct-horse-1')
     const { res, record } = fakeResponse()
@@ -153,6 +166,10 @@ describe('entry gate | 入口门禁', () => {
     expect(record.status).toBe(200)
     expect(record.headers['content-type']).toBe('text/html; charset=utf-8')
     expect(String(record.body)).toContain('<base href="./">')
+    // 宿主 renderIndex(html, peer)：Peer 必须转达，漏传在真机上就是 400。
+    // The host's renderIndex(html, peer): the Peer must be forwarded — omitting
+    // it is a live 400.
+    expect(renderedPeers).toEqual([services.connection.browserPeer])
   })
 
   it('serves the index directly once the dsh-auth cookie is exchanged | 已兑换 dsh-auth Cookie 时直接提供入口页', async () => {

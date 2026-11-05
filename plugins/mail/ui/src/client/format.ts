@@ -198,6 +198,18 @@ export function fillCount(template: string, n: number): string {
 }
 
 /**
+ * The digits a count badge shows: past two digits the pill stops growing.
+ *
+ * 计数角标展示的数字：超过两位后药丸不再变宽。
+ *
+ * @param count - how many items the badge counts / 角标统计的条目数
+ * @returns the digit text, capped at `99+` / 数字文本，超过两位封顶为 `99+`
+ */
+export function badgeCountText(count: number): string {
+  return count > 99 ? '99+' : String(count)
+}
+
+/**
  * The relative-time bucket of a timestamp, as a dictionary key plus count.
  * Reuses the shell's shared bucketing so every surface ages a row alike.
  *

@@ -32,6 +32,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
+import { MailBadge, type MailBadgeInjected } from './badge.tsx'
 import { NS, en, zh, type MailKey } from './locales.ts'
 import { MailPanel } from './panel.tsx'
 import { mailRemote, type MailPanelInjected, type MailRemoteApi } from './remote.ts'
@@ -87,7 +88,7 @@ const PanelPlugin = (deps: { sessions: ISessions; navigate: (target: SessionId) 
     // signal makes the recovery immediate.
     ctx.on('connection/reset', () => { void mail.refresh() })
     registerMainSlot(ctx, deps, mail)
-    registerSidebarSlot(ctx)
+    registerSidebarSlot(ctx, mail)
   },
 } as const)
 
@@ -110,8 +111,23 @@ function registerMainSlot(
   }, MailPanel))
 }
 
-/** The sidebar slot: the panel's list entry and its label. */
-function registerSidebarSlot(ctx: Context): void {
+/**
+ * The sidebar slots: the panel's list entry and its label, plus the unread
+ * badge that trails the row while notices remain unread.
+ *
+ * Shells that do not declare `sidebar.panellist.badge` (older desktop builds)
+ * simply never activate the badge registration — `slots.inject` waits for the
+ * declaration, so the row keeps its plain geometry.
+ *
+ * 侧栏的两个座位：面板的列表条目与标题，以及仍在未读时跟在行尾的未读角标。
+ *
+ * 未声明 `sidebar.panellist.badge` 的外壳（较旧的桌面版本）不会激活角标注册——`slots.inject`
+ * 会等待声明，因此该行保持原本的几何。
+ *
+ * @param ctx - panel-scope context over the mounted namespace / 挂载命名空间上的面板作用域上下文
+ * @param mail - the panel's observable, which the badge subscribes to / 面板的可观察对象，角标订阅它
+ */
+function registerSidebarSlot(ctx: Context, mail: ReturnType<typeof createMailSource>): void {
   const t = ctx.locale.bind(NS)
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
     name: 'sidebar.panellist',
@@ -120,6 +136,12 @@ function registerSidebarSlot(ctx: Context): void {
     locale: NS,
     label: () => t('panel'),
   }, MailPanelIcon))
+  ctx.slots.inject('sidebar.panellist.badge', () => ctx.slots.register({
+    name: 'sidebar.panellist.badge',
+    id: PANEL_ID,
+    locale: NS,
+    inject: (): MailBadgeInjected => ({ hooks: { mail: mail.source } }),
+  }, MailBadge))
 }
 
 /**

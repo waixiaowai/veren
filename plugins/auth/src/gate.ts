@@ -39,6 +39,14 @@ const NO_STORE = { 'cache-control': 'no-store' }
 export type GateWebServer = WebServer & {
   /** Root URL of the bound listener, e.g. `http://127.0.0.1:3080`. 监听器根 URL。 */
   getOrigin?: () => string
+  /**
+   * Render the index for one Peer. The published rc.2 type bundle still
+   * declares the one-argument form while the running host takes
+   * `(html, peer)` — the same source-level gap as `getOrigin`/`protocol`.
+   * 为某个 Peer 渲染入口页。已发布的 rc.2 类型包仍声明单参形态，而运行中宿主取
+   * `(html, peer)`——与 `getOrigin`/`protocol` 同一类源码级缺口。
+   */
+  renderIndex?: (html: string, peer?: unknown) => string
   /** The protocol the listener speaks, from TLS config only. 监听器协议，仅由 TLS 配置决定。 */
   readonly protocol?: 'http:' | 'https:'
   /** Listening port (present on every host build). 监听端口（所有宿主构建都有）。 */
@@ -164,9 +172,31 @@ export function handleLoginPage(res: ServerResponse, origin: string): void {
   res.end(renderLoginPage())
 }
 
-/** Serve the rendered SPA index after Connection authorized it. 在 Connection 授权后提供渲染好的 SPA 入口。 */
+/**
+ * Serve the rendered SPA index after Connection authorized it.
+ *
+ * The host's `renderIndex` takes the Peer the page speaks for; a browser
+ * admitted by the launch-token exchange is the owner's shared browser Peer,
+ * which is exactly how `frontend-static` calls it. Passing no Peer leaves the
+ * injection collector without a scope, and the host answers 400.
+ * 在 Connection 授权后提供渲染好的 SPA 入口。
+ *
+ * 宿主的 `renderIndex` 需要「这页所代表的 Peer」：经启动 token 兑换放行的浏览器
+ * 就是所有者的共享浏览器 Peer，官方 `frontend-static` 正是这样调用。不传 Peer
+ * 会让注入收集器失去作用域，宿主回 400。
+ */
 async function serveIndex(services: GateServices, res: ServerResponse): Promise<void> {
-  const html = services.webServer.renderIndex(await readFile(services.distIndex, 'utf8'))
+  // 成员调用，绝不解构：cordis 的服务包装靠 receiver 找到实例，`const f =
+  // webServer.renderIndex` 之后 `this` 就是 undefined（真机 500 的根因）。
+  // 类型面：宿主取 (html, peer)，已发布类型包仍只有单参形态。
+  // A member call, never destructured: cordis's service wrapper resolves the
+  // instance through the receiver, so `const f = webServer.renderIndex` leaves
+  // `this` undefined (the root cause of the live 500). The type face is the
+  // source-level (html, peer) pair; the published bundle still declares one.
+  const withPeer = services.webServer as GateWebServer & {
+    renderIndex: (html: string, peer?: unknown) => string
+  }
+  const html = withPeer.renderIndex(await readFile(services.distIndex, 'utf8'), services.connection.browserPeer)
   const body = html.replace(/<head(?:\s[^>]*)?>/i, (open: string) => `${open}<base href="./">`)
   res.writeHead(200, { ...NO_STORE, 'content-type': HTML_TYPE })
   res.end(body)

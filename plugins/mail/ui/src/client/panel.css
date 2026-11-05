@@ -558,6 +558,39 @@
   color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary, inherit));
 }
 
+/* ---- Sidebar badge: the unread count the shell trails after the row label. ----
+ * The shell owns placement (the wide row's trailing edge, the rail icon's
+ * corner); this pill owns only its ink, size, and cap shape. The rail ring
+ * separates the pill from the icon it overlaps. */
+
+.mail-nav-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: var(--dsw-alias-label-primary);
+  color: var(--dsw-alias-label-primary-inverted);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mail-nav-badge-rail {
+  min-width: 14px;
+  height: 14px;
+  padding: 0 4px;
+  border-radius: 7px;
+  font-size: 10px;
+  line-height: 14px;
+  box-shadow: 0 0 0 2px var(--dsw-specific-sidebar-fill, transparent);
+}
+
 /* ---- Reduced motion: the hover, switch, and press motions collapse. ---- */
 /* 降低动效：悬停、切换与按下的动效全部收敛。 */
 

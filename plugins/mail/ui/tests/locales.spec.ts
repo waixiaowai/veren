@@ -24,7 +24,7 @@ describe('mail-ui locales', () => {
   })
 
   it('names every tab and every state', () => {
-    const required: MailKey[] = ['panel', 'tabInbox', 'tabActivity', 'read', 'unread', 'archived']
+    const required: MailKey[] = ['panel', 'tabInbox', 'tabActivity', 'read', 'unread', 'navUnread', 'archived']
     for (const key of required) {
       expect(zh[key]).toBeTruthy()
       expect(en[key]).toBeTruthy()
