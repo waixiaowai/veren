@@ -18,7 +18,26 @@
 import { DataSource, type DataSourceOptions } from '@veren/orm'
 import { createAuthEntities, getAuthTables } from '@veren/auth-core'
 import { FORUM_ENTITIES } from '@veren/forum-store'
+import { isAbsolute, resolve } from 'node:path'
 import type { ForumConfig } from './config.ts'
+
+/**
+ * Resolve the SQLite file against the process directory.
+ *
+ * The ORM hands `filename` straight to the driver, which resolves it against
+ * `process.cwd()`. A configuration that says `forum.sqlite` therefore opens a different
+ * file depending on where the process started — which is how a probe and the running
+ * host ended up looking at two different databases. Making it absolute once, here,
+ * keeps "the site's database" a single stable thing.
+ * 相对文件名按进程目录解析。ORM 把 `filename` 直接交给驱动，而驱动按 `process.cwd()` 解析。因此写着 `forum.sqlite`
+ * 的配置会因为进程从哪里启动而打开不同的文件——探针与运行中的宿主就是这样看着两个不同的数据库。在这里一次性转成绝对路径，
+ * 让「站点的数据库」保持唯一且稳定。
+ * @param file - the configured path.
+ * @returns the absolute path.
+ */
+function resolveFile(file: string): string {
+  return isAbsolute(file) ? file : resolve(process.cwd(), file)
+}
 
 /**
  * Build the option object for one dialect.
@@ -39,7 +58,7 @@ export function dataSourceOptionsOf(config: ForumConfig['db']): DataSourceOption
     synchronize: config.dialect === 'sqlite',
     logging: false,
   } satisfies Partial<DataSourceOptions>
-  if (config.dialect === 'sqlite') return { ...common, type: 'sqlite', filename: config.file }
+  if (config.dialect === 'sqlite') return { ...common, type: 'sqlite', filename: resolveFile(config.file) }
   return {
     ...common,
     type: config.dialect,

@@ -1,54 +1,60 @@
-# Forum bundle: composes the Forum stack in one profile layer.
+# Forum bundle: composes the forum stack in one profile layer.
 # 论坛组合包：用一个 profile 层装好整个论坛技术栈。
 #
+# This bundle owns no runtime code. Every `insert` row resolves by package name
+# from the bundle's own dependencies (pnpm installs them into the profile alongside
+# this bundle), so the three @veren plugins travel together as one installable unit
+# and can be toggled as one from the plugin manager.
+# 本组合包没有运行时代码。每条 `insert` 行按包名从组合包自身的 dependencies 解析
+# （pnpm 会把它们和组合包一起装进 profile），因此三个 @veren 插件作为一个可安装单元随行，
+# 并可在插件管理器里作为一个开关整体启停。
+#
 # Framework rows are NOT inserted here. The application framework
-# (app-registry / page-registry / task-center / app-host) is owned exclusively
-# by `@veren/app-host-bundle`, which this bundle declares as a dependency: the
-# dsh plugin reconciliation adds every installed dependency that declares
-# `dsh.bundle.patch` as its own profile layer, so installing the forum bundle
-# pulls the framework in, and `app-host` is inserted exactly once no matter how
-# many application bundles are installed alongside it.
-# 这里不插框架行。应用框架（app-registry / page-registry / task-center /
-# app-host）由 `@veren/app-host-bundle` 独占插行，而本组合包把它声明为依赖：
-# dsh plugin 的 reconciliation 会把每个声明了 `dsh.bundle.patch` 的已装依赖
-# 自己变成一个 profile 层，所以装论坛组合包会连带装上框架，且无论同装多少个
-# 应用组合包，`app-host` 行都只被插入一次。
+# (app-registry / page-registry / task-center / app-host) is owned exclusively by
+# `@veren/app-host-bundle`, which this bundle declares as a dependency: the dsh
+# plugin reconciliation adds every installed dependency that declares
+# `dsh.bundle.patch` as its own profile layer, so installing the forum bundle pulls
+# the framework in, and `app-host` is inserted exactly once no matter how many
+# application bundles are installed alongside it.
+# 这里不插框架行。应用框架（app-registry / page-registry / task-center / app-host）
+# 由 `@veren/app-host-bundle` 独占插行，而本组合包把它声明为依赖：dsh plugin 的
+# reconciliation 会把每个声明了 `dsh.bundle.patch` 的已装依赖自己变成 profile 层，
+# 所以装论坛组合包会连带装上框架，且无论同装多少应用组合包，`app-host` 行都只插一次。
 #
-# The bundle carries zero runtime code. Each `insert` row resolves by package
-# name from the bundle's own dependencies (pnpm installs them into the profile
-# alongside this bundle), so the two @veren plugins travel together as one
-# installable unit and can be toggled as one from the plugin manager.
-# 组合包零运行时代码。每条 `insert` 行按包名从组合包自身的 dependencies 解析
-# （pnpm 会把它们和组合包一起装进 profile），两个 @veren 插件因此作为一个可
-# 安装单元随行，并在插件管理页作为一个开关整体启停。
-#
-# Row order matters: the Host first (it owns the storage domain, the `forum`
-# Remote namespace, the model-facing tools, and the notification delivery), then
-# the Web page, which talks to that namespace. The Host hard-injects `apps`, so
-# without the app-host-bundle layer its row stays pending — loudly visible in
-# the plugin page and boot logs — and never half-activates.
-# 行顺序有讲究：先装 Host（拥有存储域、`forum` 远端命名空间、面向模型的工具
-# 与通知投递），最后是 Web 页面——页面与该命名空间通信。Host 硬注入 `apps`，
-# 缺了 app-host-bundle 层时该行会保持 pending——在插件页与启动日志里响亮可见，
-# 绝不会半激活。
+# Row order is dependency order and must stay that way:
+#   1. forum      — the root host service: opens the database (through @veren/orm,
+#                   on the same DataSource as @veren/auth-core), owns the sixteen
+#                   domain packages and serves the HTTP surface and Remote namespace.
+#   2. forum-app  — the pages, which hard-inject `apps` and `forum`; it activates only
+#                   after the framework layer and the host service are both present.
+#   3. forum-ui   — the browser page, which reads the Remote namespace the host
+#                   mounts and renders in the host's slot, locale and theme system.
+# 行顺序即依赖顺序，必须保持：
+#   1. forum      — 根宿主服务：打开数据库（经 @veren/orm，与 @veren/auth-core 共用同一个
+#                   DataSource），拥有十六个领域包，并提供 HTTP 面与 Remote 命名空间。
+#   2. forum-app  — 页面，硬注入 `apps` 与 `forum`，只有在框架层与宿主服务都在位之后才激活。
+#   3. forum-ui   — 浏览器页面，读取宿主挂载的 Remote 命名空间，并渲染在宿主的槽位、语言与
+#                   主题体系里。
 - insert:
-    # The Host: durable boards, posts, comments, votes and notifications, the
-    # `forum_*` tools, and the opt-in auto-post runner (off by default). It no
-    # longer injects the application framework (G2): headless deployments can
-    # install @veren/forum alone.
-    # 宿主：持久化的板块、帖子、评论、投票与通知，`forum_*` 工具，以及可选
-    # 的自动发帖运行器（默认关闭）。它不再注入应用框架（G2）：headless 部署可以
-    # 只装 @veren/forum。
+    # The ORM service: `ctx.verenOrm`, the one database connection the forum opens.
+    # It owns the DataSource, so the forum's tables and @veren/auth-core's tables
+    # live in one database and one transaction scope. Its config names the site's
+    # database, and it registers the dialect that database needs from the same
+    # `type` — a separate driver row has nothing to activate and is exactly the kind
+    # of wiring that fails silently in a profile.
+    # ORM 服务：`ctx.verenOrm`，论坛打开的那一条数据库连接。它拥有 DataSource，因此论坛的表与
+    # @veren/auth-core 的表活在同一个数据库、同一个事务范围里。它的配置指明站点的数据库，并从同一个 `type`
+    # 注册该库所需的方言——单独的驱动行没有可激活的东西，正是那种在 profile 里静默失败的接线。
+    - id: veren-orm
+      name: '@veren/orm/cordis'
+      config:
+        options:
+          type: sqlite
+          filename: forum.sqlite
+          synchronize: true
     - id: forum
       name: '@veren/forum'
-    # The application layer: the forum as an app (catalog entry + detail page
-    # under /apps/forum with forum__* page tools). It hard-injects `apps` and
-    # the `forum` service, so it comes after the Host row.
-    # 应用层：作为应用的论坛（/apps/forum 下的目录入口页与详情页，带 forum__*
-    # 页面工具）。它硬注入 `apps` 与 `forum` 服务，因此排在 Host 行之后。
     - id: forum-app
       name: '@veren/forum-app'
-    # Web page: the "forum" sidebar entry and the board/post/comment page.
-    # Web 页面：侧栏「论坛」入口与板块/帖子/评论页面。
     - id: forum-ui
       name: '@veren/forum-ui'

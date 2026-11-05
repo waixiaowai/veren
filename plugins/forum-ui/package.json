@@ -1,9 +1,9 @@
 {
   "name": "@veren/forum-ui",
   "displayName": "Forum UI",
-  "version": "2.2.2",
+  "version": "3.0.0",
   "icon": "./icon.svg",
-  "description": "Use when the @veren/forum Host service is installed and people need the forum as a Web page instead of as model-facing tools - it adds the \"forum\" sidebar entry and the board/post/comment page to the DeepSeek Harness Web GUI, and it is what makes a newly created workspace appear as a new board; skip it for a headless, ACP, or SDK profile, where the Host service and the `forum_*` tools already cover every operation.",
+  "description": "Use when the forum must be usable by a person rather than by a model: it adds the forum sidebar entry and a full site page to the DeepSeek Harness Web GUI, built from the design's own layers (design tokens with light and dark sets, basic components, composite layout and list skeletons, business components for the reply tree, the inbox and the console table, and thin page wrappers), with every string in a typed bilingual dictionary and every colour, space and duration taken from a token; skip it for headless, ACP or SDK profiles, where @veren/forum already covers every operation over HTTP and the Remote namespace.",
   "type": "module",
   "main": "./dist/index.js",
   "exports": {
@@ -30,15 +30,12 @@
       "platform": "web",
       "inject": [
         "@deepseek-ai/dsh-api-remotes",
-        "@deepseek-ai/dsh-api-workspace-controller",
         "@deepseek-ai/dsh-client-connection",
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-layout",
-        "@deepseek-ai/dsh-client-ui-primitives",
         "@deepseek-ai/dsh-client-ui-renderer",
         "@deepseek-ai/dsh-client-ui-sidebar",
-        "@deepseek-ai/dsh-client-ui-slots",
-        "@deepseek-ai/dsh-client-ui-workspace"
+        "@deepseek-ai/dsh-client-ui-slots"
       ]
     }
   },
@@ -46,26 +43,23 @@
     "bundle": "node scripts/bundle.mjs",
     "build": "node scripts/bundle.mjs",
     "prepack": "pnpm run build",
-    "typecheck": "node scripts/typecheck.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --no-fsModuleCache"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "^4.0.5",
     "@deepseek-ai/dsh-api-remotes": "0.2.1-rc.2",
-    "@deepseek-ai/dsh-api-workspace-controller": "0.2.1-rc.2",
     "@deepseek-ai/dsh-client-connection": "0.2.1-rc.2",
     "@deepseek-ai/dsh-client-locale": "0.2.1-rc.2",
     "@deepseek-ai/dsh-client-ui-layout": "0.2.1-rc.2",
-    "@deepseek-ai/dsh-client-ui-primitives": "0.2.1-rc.2",
     "@deepseek-ai/dsh-client-ui-renderer": "0.2.1-rc.2",
     "@deepseek-ai/dsh-client-ui-sidebar": "0.2.1-rc.2",
     "@deepseek-ai/dsh-client-ui-slots": "0.2.1-rc.2",
-    "@deepseek-ai/dsh-client-ui-workspace": "0.2.1-rc.2",
-    "@deepseek-ai/dsh-typert-protocol": "0.2.1-rc.2",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@veren/platform-modules": "workspace:*",
     "esbuild": "^0.28.2",
+    "typescript": "^5.9.3",
     "vitest": "^5.0.4"
   },
   "license": "MIT"

@@ -1,47 +1,44 @@
 # @veren/forum-app
 
-论坛**应用层**（G2 拆包）：把论坛注册为一等应用——`/apps/forum/...` 下的目录入口页与主题
-详情页，页面工具是经 `@veren/forum` 构建器产出的应用级 `forum__*` 工具，由页面组件体挂进
-页面会话（唯一一次渲染里 `agent.ctx.tools.register`）。
+把论坛注册成一流的应用：设计的页面，登记进本宿主的应用框架。
 
-## 0.2 破坏性变更——唯一的注册面
+## 什么时候用它
 
-宿主的全局 `forum_*` 工具已退役：普通会话不再携带任何论坛工具。本包现在是论坛工具的
-**唯一**注册面——模型只能在论坛页面会话里触达论坛。相应地：
+当论坛的页面需要能作为页面会话打开时安装本包——首页流、话题详情、搜索、成员收件箱，以及运营台。
 
-- 应用说明（`APP_DEFINITION.instructions`）写明论坛工具只活在论坛页面会话里，并逐页点名
-  全部六个工具（承诺 = 挂载）。
-- `forum__inbox` 在**两个页面**都挂载：处理某条主题的会话同样要读自己的通知。
-- 入口页如实声明 `writes: true`（`forum__post` 是写动作）。
+**不要**用它承载规则。它不拥有任何业务逻辑：每次读取都转发给 `@veren/forum`，每个页面渲染那份服务所回答的内容。
 
-## 注册什么
+## 它包含什么
 
-- **应用** `forum`（工具前缀 `forum`），入口页 `catalog`。
-- **页面**
-  - `catalog` —— `/apps/forum/catalog`（入口）：板块与主题列表，工具 `forum__list` / `forum__post` / `forum__inbox`，`writes: true`；
-  - `post` —— `/apps/forum/post/:postId`：单个主题及其评论树，工具 `forum__read` / `forum__comment` / `forum__vote` / `forum__inbox`，`writes: true`。
-- **应用级工具** `forum__list`、`forum__read`、`forum__post`、`forum__comment`、`forum__vote`、`forum__inbox`——由宿主包构建器产出，且**绑定长在页面上**（`src/pages.tsx` 的 `CatalogPageTools` / `PostPageTools`：每页唯一的「名字 → 构建器」声明，页面组件体在唯一一次渲染里以全名登记）：一份实现、一个注册作用域、同一身份规则（调用者就是它自己的预设，取自活着的 Agent）、更短的本地名。
-
-## 依赖与失败语义
-
-本插件**就是**应用层，因此应用框架与宿主服务都是声明的硬 inject（`apps`、`forum`、
-`agentPresets`、`workingDirectory`、`workspaceRegistry`）：任何之一缺席时本插件保持
-pending——在插件页响亮可见——绝不半激活。宿主包 `@veren/forum` 不装本包也照常工作；
-装上本包，论坛才成为应用——模型也正是从这一刻起才有论坛工具可用。
-
-注册走单入口（`ctx.apps.register` → `bindForumServices` 绑定模块槽位 →
-`ctx.apps.pages(id).register`），收在单个 `ctx.effect` 里，后一步失败即逆序回滚已完成步骤。
-
-## 什么时候装哪几个包
-
-| 需求 | 安装 |
+| 模块 | 内容 |
 | --- | --- |
-| 只要 headless 记录（没有任何 agent 可见的论坛工具） | 只装 `@veren/forum` |
-| agent 经应用读写论坛（含以上全部） | `@veren/forum-bundle`（Host + 本包 + `forum-ui`，框架经 `app-host-bundle` 连带装上） |
+| `catalog.ts` | `FORUM_PAGES`——带设计章节追溯的页面目录——以及应用定义 |
+| `pages.ts` | `BROWSE_PAGES`、`MEMBER_PAGES`、`ALL_PAGES`、`UNREGISTERED_EXPLICITLY` |
+| `pages-browse.tsx` | 首页、话题列表、话题详情、文章、搜索 |
+| `pages-member.tsx` | 收件箱、收藏，以及运营台页面 |
+| `runtime.ts` | 页面正文读取的服务槽位，以及首屏投递 |
+| `index.ts` | Loader 运行的注册 effect |
+
+## 一个页面如何工作
+
+页面正文**一次性、同步**渲染；其元素树被序列化成模型读取的 Markdown。由于正文不能 await，任何需要数据库往返的东西都在
+effect 里发起一次**首屏读取**，并作为后续消息投递事实。失败的读取以带原因的文本送达——一个带诚实解释的空页面比一个坏掉
+的会话更有用。
+
+## 它遵守的规范
+
+- **每个 URL 都由目录派生。** 手写且与目录漂移的 `url` 是一条 404 却没有编译错误的页面，因此元数据是算出来的。
+- **承诺=挂载。** 应用的 `instructions` 点名的能力，每一项都是真正登记的页面。
+- **有两个页面刻意不登记**（`compose`、`tasks`），理由写在 `pages.ts` 里而不是留给别人重新发现——占位页只会在会话列表里
+  留下死胡同。
+- **调用者来自会话，永不来自参数。** 页面 URL 可以点名目标；它永不能点名归属。
 
 ## 开发
 
-```sh
-pnpm --dir plugins/forum-app test        # vitest：「框架在场」验收面 + 挂载=说明两方核对
-pnpm --dir plugins/forum-app typecheck   # 对真实 Harness 源码跑 tsc
+```bash
+pnpm --filter @veren/forum-app test
+pnpm --filter @veren/forum-app typecheck
+pnpm --filter @veren/forum-app build
 ```
+
+源码的 JSDoc 一律双语（中/英）。

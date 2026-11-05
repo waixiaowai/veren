@@ -89,11 +89,21 @@ declare module '@deepseek-ai/cordis' {
  * 插件入口：注册服务，并把数据源生命周期挂到当前 fiber。
  * Cordis 卸载时逆序释放：销毁数据源即关闭连接池与缓存。
  *
+ * 方言在这里注册，而不是靠一条单独的 loader 行：只注册方言的行没有可激活的东西，正是那种在 profile 里静默失败、
+ * 在命令行里却正常的接线。从数据源将要使用的同一个 `options.type` 推出方言，两者由构造保持一致。
+ *
  * Plugin entry: register the service and bind the data source lifecycle to the
  * current fiber. On unload, resources release in reverse order: destroying the
  * data source closes the pool and caches.
+ *
+ * The dialect is registered here rather than by a separate loader row, because a row
+ * that only registers a dialect has nothing to activate and is the kind of wiring
+ * that silently fails in a profile while working from a shell. Deriving the dialect
+ * from the same `options.type` the data source will use keeps the two in step by
+ * construction.
  */
-export const apply = (ctx: Context, config: Config): (() => Promise<void>) => {
+export const apply = async (ctx: Context, config: Config): Promise<(() => Promise<void>)> => {
+  await ensureDialect(config)
   const source = resolveDataSource(config)
   new OrmService(ctx, source)
   return ctx.effect(async () => {
@@ -102,6 +112,29 @@ export const apply = (ctx: Context, config: Config): (() => Promise<void>) => {
       await source.destroy()
     }
   }, 'verenOrm.dataSource')
+}
+
+/**
+ * 注册已配置数据源所需的方言。
+ * 现成的 `dataSource` 什么都不需要；`options.type` 指明要加载的方言模块。未知类型交给 `DataSource` 用它自己的
+ * 「无驱动」错误报告——比在这里猜一个更清楚。
+ * Register the dialect the configured data source needs. A ready-made `dataSource`
+ * needs nothing; `options.type` names the dialect module to load. An unknown type is
+ * left to `DataSource`, which reports it with its own "no driver" error — a clearer
+ * message than a guess made here.
+ */
+async function ensureDialect(config: Config): Promise<void> {
+  if (config.dataSource !== undefined) return
+  const type = config.options?.type
+  if (type === undefined) return
+  // 只有已实现的驱动才加载；未知类型留给 DataSource 报告。
+  // Only implemented drivers are loaded; an unknown type is left for DataSource to report.
+  if (!['sqlite', 'postgres', 'mysql', 'd1'].includes(type)) return
+  // 构建产物是 .js，源码是 .ts：以当前模块的扩展名为准，两种形态都能解析。
+  // The artifact is .js while the source is .ts: follow this module's own extension so
+  // both forms resolve.
+  const extension = import.meta.url.endsWith('.ts') ? '.ts' : '.js'
+  await import(`../driver/${type}${extension}`)
 }
 
 /** 解析现成数据源或按选项构造一个。 / Resolve a ready data source or construct one from options. */

@@ -1,21 +1,39 @@
 # @veren/forum-bundle
 
-Configuration-only bundle that installs and composes the whole Forum stack: the forum Host (`@veren/forum`, global `forum_*` tools and the `forum` Remote namespace), the application layer (`@veren/forum-app`, the `forum` app with its `/apps/forum` pages and `forum__*` tools), and the Web page (`@veren/forum-ui`).
+The one-step install: the host service, the application pages and the Web page, composed in dependency order.
 
-## When to use
+## When To Use It
 
-Use it when a DSH profile should get the forum — as an app, as `forum_*` tools, and as a Web page — with one install and one toggle in the plugin manager. Skip it when you want only parts of the stack, or prefer composing the rows yourself.
+Install this package when a DSH profile should get the whole forum stack at once. It is a **configuration-only** bundle — zero runtime code — whose patch inserts five loader rows:
 
-## How composition works
+| Row | Package | What it is |
+| --- | --- | --- |
+| `veren-orm-sqlite` | `@veren/orm/driver/sqlite` | Registers the `sqlite` dialect; the ORM core registers no dialect on its own |
+| `veren-orm` | `@veren/orm/cordis` | The `ctx.verenOrm` service — the one database connection the forum opens, shared with `@veren/auth-core`. It **throws from `apply()` without a `dataSource`**, so the row ships with one |
+| `forum` | `@veren/forum` | The root host service: owns the sixteen domain packages, opens the database, serves the HTTP surface and the Remote namespace |
+| `forum-app` | `@veren/forum-app` | The design's pages, registered into the application framework |
+| `forum-ui` | `@veren/forum-ui` | The sidebar entry and the site page in the Web GUI |
 
-The bundle declares `dsh.bundle.patch` pointing at `cordis.patch.yml`, which inserts the Host row first (it owns the storage domain, the `forum` Remote namespace, the model-facing tools, and notification delivery), then the application layer (which hard-injects `apps` and the `forum` service), then the Web page. Installing only `@veren/forum` gives a headless stack with no app face (G2 package split). It does **not** insert any application-framework row: `app-registry`, `page-registry`, `task-center`, and `app-host` are owned exclusively by `@veren/app-host-bundle`, which this bundle declares as a dependency. The dsh plugin reconciliation turns every installed dependency that declares `dsh.bundle.patch` into its own profile layer, so installing the forum bundle pulls the framework in, and `app-host` is inserted exactly once no matter how many application bundles are installed alongside it (G1 dedup contract).
+Skip it when you want only the host service, or prefer composing these rows in your own patch.
 
-If the framework layer is missing (for example, someone stripped the dependency), the application-layer row does not degrade silently: it hard-injects `apps`, stays pending, and shows up as a not-enabled plugin plus a boot-log warning. The Host row itself no longer injects the framework at all.
+## Why The Rows Are Ordered That Way
 
-Member plugins ship as plain dependencies without bundle declarations of their own. `tests/bundle.spec.ts` pins the patch declaration, the row order, the absence of framework rows, and the dependency list.
+The order is dependency order, not preference:
+- `forum-app` hard-injects `apps` and `forum`, so it activates only after the framework layer *and* the host service are present.
+- `forum-ui` reads the Remote namespace the host mounts and renders in the host's slot, locale and theme system.
+
+## The Framework Rows Are Not Here
+
+`app-registry` / `page-registry` / `task-center` / `app-host` are owned exclusively by `@veren/app-host-bundle`, which this bundle declares as a dependency. The dsh plugin reconciliation turns every installed dependency that declares `dsh.bundle.patch` into its own profile layer, so installing this bundle pulls the framework in and `app-host` is inserted exactly once no matter how many application bundles coexist. Re-inserting them here would double-insert the moment someone installs two application bundles.
+
+## What The Bundle Test Pins
+
+The most expensive mistake this stack can make is installing silently as a plain dependency: without `dsh.bundle.patch` the Loader never mounts the rows, and the install reports success while the forum simply does not exist. The test therefore asserts the declaration, the three rows, their order, their names, that every row stays enabled, that no framework row appears here, and that the dependency list names exactly the framework bundle plus the three members.
 
 ## Development
 
-```sh
-pnpm --dir plugins/forum-bundle test   # patch-shape and manifest specs
+```bash
+pnpm --filter @veren/forum-bundle test
 ```
+
+The bundle has no build step and no runtime code.

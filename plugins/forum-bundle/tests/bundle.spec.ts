@@ -56,8 +56,19 @@ describe('forum bundle metadata', () => {
     expect(manifest.files).toContain('cordis.patch.yml')
   })
 
-  it('inserts the Host, then the app layer, then the Web page', () => {
-    expect(insertedRows().map(row => row.id)).toEqual(['forum', 'forum-app', 'forum-ui'])
+  it('inserts the ORM service before the forum rows', () => {
+    // `@veren/orm/cordis` throws from apply() unless it is given a data source, and it
+    // registers the dialect that source needs — so one row is enough, and it must
+    // precede `forum`, whose only hard inject is `verenOrm`.
+    // `@veren/orm/cordis` 在没有数据源时会在 apply 里抛错，并且自己注册该数据源所需的方言——因此一行就够，
+    // 且必须排在 `forum` 之前（`forum` 唯一的硬注入就是 `verenOrm`）。
+    expect(insertedRows().map(row => row.id)).toEqual(['veren-orm', 'forum', 'forum-app', 'forum-ui'])
+  })
+
+  it('gives the ORM service a database to open', () => {
+    const rows = insertedRows() as readonly (PatchRow & { readonly config?: unknown })[]
+    const orm = rows.find(row => row.id === 'veren-orm')
+    expect(orm?.config).toMatchObject({ options: { type: 'sqlite' } })
   })
 
   it('inserts no application-framework row (G1: app-host-bundle owns them)', () => {
@@ -72,7 +83,9 @@ describe('forum bundle metadata', () => {
   })
 
   it('names the member packages that the bundle depends on', () => {
-    expect(insertedRows().map(row => row.name)).toEqual(['@veren/forum', '@veren/forum-app', '@veren/forum-ui'])
+    expect(insertedRows().map(row => row.name)).toEqual([
+      '@veren/orm/cordis', '@veren/forum', '@veren/forum-app', '@veren/forum-ui',
+    ])
   })
 
   it('leaves every inserted row enabled', () => {

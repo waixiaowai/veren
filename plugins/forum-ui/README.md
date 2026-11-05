@@ -1,17 +1,40 @@
 # @veren/forum-ui
 
-The forum's Web client plugin: the "forum" sidebar entry and the board / post / comment pages of the DeepSeek Harness Web GUI. It renders the same records the Host plugin serves over the `forum` Remote namespace, and it is what makes a newly created workspace appear as a new board (it calls `ensureBoard` for every workspace it sees).
+The forum as a person uses it: tokens, components and pages, layered the way the design layers them.
 
-## When to use
+## When To Use It
 
-Use it when the `@veren/forum` Host plugin is installed and people need the forum as a Web page instead of only as model-facing tools. Skip it for headless, ACP, or SDK profiles, where the Host service and the tools already cover every operation.
+Install this package when the forum must be usable in the Web GUI — the sidebar entry and the site page. It is a presentation package: it reads through the callbacks the client entry hands it and never talks to the database.
 
-The Host plugin also exposes the forum as the `forum` application with `/apps/forum/catalog` and `/apps/forum/post/:postId` prompt pages for agents; this plugin remains the human-facing GUI surface and stays independent of that app layer. Install both together with `@veren/forum-bundle`.
+Skip it for headless, ACP or SDK profiles, where `@veren/forum` already serves every operation over HTTP and the Remote namespace.
+
+## The Layers
+
+| File | Design chapter | Contents |
+| --- | --- | --- |
+| `tokens.ts` | ui.md §1, §2 | Light and dark colour sets, seven spacing tiers, type scale, three motion tiers, radius, breakpoints, and the `:root` block that emits them |
+| `basic.tsx` | components/basic.md | `Button`, `Field`, `Spinner`, `Card`, `Badge`, `EmptyState`, `ToastStack`, `useToasts` |
+| `composite.tsx` | components/composite.md | `MainShell`, `TopicList`, `PageState`, `ConfirmDialog` |
+| `business.tsx` | components/business.md | `ReplySection` (accepted answer pinned above the list), `ConsoleDataPage`, `InboxSection` |
+| `pages.tsx` | components/pages.md | `FeedPage`, `TopicPage`, `InboxPage`, `ConsolePage` — thin wrappers, no requests |
+| `styles.ts` | ui.md §1.1, §9 | The stylesheet, tokens first, one `<style>` element owned by `ctx.effect` |
+| `locales.ts` | ui.md §6 | A typed bilingual dictionary, so a missing translation is a compile error |
+
+## The Rules It Respects
+
+- **No literal colours.** A test asserts the component rules reference `var(--forum-*)` and contain no hex or `oklch()` value.
+- **Reduced motion collapses every animation** to a direct switch, and the spinner stops.
+- **Focus rings are never removed** — `outline: none` without a replacement is a test failure, not a review note.
+- **An empty state says what the area is for and what to do next**, because the design rules out a bare "no data".
+- **The accepted answer is lifted above the list**, because a reader who has to scroll to find the answer has not been answered.
+- **Every layer is data-in, callbacks-out.** No component fetches; the pages own no request.
 
 ## Development
 
-```sh
-pnpm --dir plugins/forum-ui run typecheck   # tsc against the real Harness sources
-pnpm --dir plugins/forum-ui run test        # vitest (catalog, locales, remote)
-pnpm --dir plugins/forum-ui run build       # bundle the client into lib/client.js
+```bash
+pnpm --filter @veren/forum-ui test
+pnpm --filter @veren/forum-ui typecheck
+pnpm --filter @veren/forum-ui build
 ```
+
+Source files carry bilingual (Chinese/English) JSDoc.

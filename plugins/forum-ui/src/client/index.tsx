@@ -1,204 +1,231 @@
 /**
- * Browser half of the forum plugin.
+ * The forum's browser half: one sidebar entry and one site page.
  *
- * The page is a global panel, reached from a sidebar entry. The entry plugin
- * mounts the `forum` Remote namespace itself — the shipped contributions are
- * generated inside the Harness checkout and this package lives outside it, so
- * `./remote.ts` builds the same contribution by hand — and an inner panel
- * plugin then injects the freshly mounted namespace, builds one catalog
- * observable over it, and writes through the same endpoints the model's
- * `forum_*` tools use, so the page and the tools always act on one record set.
+ * The page is a full site shell rendered inside the host's main panel. It reads from
+ * the site's own plain JSON API — never from a database, never from a service object
+ * it does not have — and it renders in the host's locale, theme and slot system, so it
+ * looks like the application it lives in rather than like a site bolted onto it.
  *
- * 论坛插件的浏览器半边。
+ * 论坛的浏览器半边：一个侧栏入口与一个站点页面。
  *
- * 页面是一个全局面板，从侧栏入口进入。入口插件自己挂载 `forum` 远端命名空间（随发行版交付的
- * contribution 在 Harness 检出仓库内生成，而本包在其之外，因此 `./remote.ts` 手工构造同样的
- * contribution），内层面板插件随后注入刚挂载的命名空间，基于它建立目录可观察对象，并通过与模型
- * `forum_*` 工具相同的端点写入，因此页面与工具始终操作同一份记录集合。
+ * 页面是渲染在宿主主面板里的完整站点外壳。它从站点自己的纯 JSON API 读取——从不直接访问数据库，也从不访问它并不拥有的
+ * 服务对象——并且渲染在宿主的语言、主题与槽位体系里，因此它看起来像它所处的那个应用，而不是一个被硬接上去的站点。
  *
  * @module @veren/forum-ui/client
  */
 
+import { useEffect, useState } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
-import type {} from '@deepseek-ai/dsh-client-connection/client'
-import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
-import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
-import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
-import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
-import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
-import { createForumCatalog } from './catalog.ts'
-import type { ForumCatalog } from './catalog.ts'
+// 类型-only 导入：只为拉取 ui-sidebar 的 SlotMap 合并（`sidebar.panellist` 的唯一合法位置定义在那里）。
+// Type-only import: pulls ui-sidebar's SlotMap merge, where `sidebar.panellist` is declared.
+import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import { en, NS, zh, type ForumKey } from './locales.ts'
-import { ForumPanel, type ForumPanelInjected } from './panel.tsx'
-import { forumRemote, type AutoPostSnapshot, type ForumRemoteApi, type PostDetailView } from './remote.ts'
-import { installPanelStyles } from './styles.ts'
+import { FeedPage, InboxPage, TopicPage } from './pages.tsx'
+import { installStyles } from './styles.ts'
+import { fetchFeed, type ApiTopicRow } from './api.ts'
+import type { ReplyItem } from './business.tsx'
+import type { TopicListItem } from './composite.tsx'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
-    /** Forum page copy. */
+    /** Forum page copy. 论坛页面文案。 */
     forum: ForumKey
   }
 }
 
-declare module '@deepseek-ai/dsh-typert-protocol' {
-  interface TypertRemoteNamespaceMap {
-    /** Forum reading and writing, mounted by this plugin's `apply`. */
-    forum: ForumRemoteApi
-  }
-}
-
-/** Sidebar and main-panel identity of the page. */
+/** Sidebar and main-panel identity of the page. 页面的侧栏与主面板身份。 */
 const PANEL_ID = 'forum' as MainPanelId
 
-/**
- * Build the panel's inject face over the mounted namespace: the two
- * observables plus one callback per write endpoint, each translating the
- * Remote result into the plain value or the thrown error the page expects.
- * Only plain data and callbacks return here — the apply-closure facts the slot
- * render fibers can never reach on their own.
- * 基于已挂载命名空间构建面板注入面：两个可观察对象，加每个写入端点一个回调——各自把
- * 远端结果翻译成页面期望的普通值或抛出的错误。这里只返回普通数据与回调——正是 slot 渲染
- * fiber 自己触达不到的 apply 闭包事实。
- * @param api - the mounted `remote.forum` namespace.
- * @param catalog - the page's catalog observable and refresh.
- * @param autoPost - the auto-post observable.
- * @returns the inject face the main-panel slot resolves.
- */
-function forumInjectFace(
-  api: ForumRemoteApi, catalog: ForumCatalog, autoPost: { readonly source: HostObservable<AutoPostSnapshot> },
-): ForumPanelInjected {
-  const openPost = async (postId: string): Promise<PostDetailView> => {
-    const r = await api.post({ postId })
-    if (!r.ok) throw new Error(r.error.message)
-    return r.value
+/** What the panel renders at any moment: one of the design's page shapes. 面板此刻渲染的形状：设计中的一种页面形状。 */
+export interface ForumPanelData {
+  readonly kind: 'feed' | 'topic' | 'inbox' | 'console'
+  readonly title: string
+  readonly topics: readonly TopicListItem[]
+  readonly topic?: {
+    readonly title: string
+    readonly author: string
+    readonly body: string
+    readonly tags: readonly string[]
+    readonly viewCount: number
+    readonly qaStatus: 'unsolved' | 'solved'
+    readonly replies: readonly ReplyItem[]
+  } | undefined
+  readonly inbox: {
+    readonly unread: number
+    readonly messages: readonly {
+      readonly id: string
+      readonly title: string
+      readonly status: 'unread' | 'read'
+    }[]
   }
-  return {
-    hooks: { catalog: catalog.source, autoPost: autoPost.source },
-    onRefresh: catalog.refresh,
-    onEnsureBoard: async (workspaceId: string, path: string) => {
-      const r = await api.ensureBoard({ workspaceId, path })
-      if (!r.ok) throw new Error(r.error.message)
-    },
-    onOpenPost: openPost,
-    onPublish: async (input) => { const r = await api.publish(input); if (!r.ok) throw new Error(r.error.message) },
-    onComment: async (input) => { const r = await api.comment(input); if (!r.ok) throw new Error(r.error.message) },
-    onVote: async (input) => { const r = await api.vote(input); if (!r.ok) throw new Error(r.error.message) },
-    onPin: async (input) => { const r = await api.pin(input); if (!r.ok) throw new Error(r.error.message) },
-    onReadInbox: async (recipient: string) => {
-      const r = await api.inbox({ recipient })
-      if (!r.ok) throw new Error(r.error.message)
-      return r.value
-    },
-    onMarkAllRead: async (recipient: string) => { const r = await api.markRead({ recipient, all: true }); if (!r.ok) throw new Error(r.error.message) },
-    onSaveAutoPost: async (settings) => { const r = await api.autoPost({ settings }); if (!r.ok) throw new Error(r.error.message) },
-  }
+  readonly loading: boolean
+  readonly hasMore: boolean
+  readonly errorText?: string
+}
+
+/** The inject face the slot render fibre receives: plain data and callbacks only. 槽位渲染 fiber 收到的注入面：只有普通数据与回调。 */
+export interface ForumPanelInjected {
+  readonly data: ForumPanelData
+  readonly canReply: boolean
+  readonly onSubmitReply: (body: string) => Promise<void>
+  readonly onMarkAllRead: () => Promise<void>
+  readonly onLoadMore: () => void
+  readonly onOpenTopic: (id: string) => void
+  readonly onRetry: () => void
 }
 
 /**
- * Client services of the entry plugin. `remote.forum` must NOT be declared
- * here: this plugin is the namespace's only mounter, so depending on it would
- * make the loader wait for a service that does not exist until apply runs.
- * 入口插件的服务依赖。`remote.forum` 绝不能写在这里：本插件是该命名空间唯一的挂载者，声明
- * 依赖会让 Loader 等待一个 apply 运行前尚不存在的服务。
- */
-export const inject = ['slots', 'locale', 'remote', 'uiWorkspace']
-
-/**
- * The inner panel plugin.
+ * The panel component: it renders, it never fetches.
  *
- * It injects the freshly mounted `remote.forum` namespace (inject resolution is
- * registry-based, so the sibling-mounted namespace resolves even though it is
- * not an ancestor of this fiber), then registers the page and its sidebar entry
- * from its own fiber. Every closure reads the namespace captured here, so slot
- * render fibers — which can never see the namespace through their inject chain —
- * still reach it.
- * 内层面板插件。它注入刚挂载的 `remote.forum` 命名空间（inject 解析走全局注册表，因此即便
- * 命名空间不是本 fiber 的祖先也能解析），然后在自身 fiber 上注册页面与侧栏入口。所有闭包都
- * 读取在这里捕获的命名空间对象，因此经由 inject 链永远看不到该命名空间的 slot 渲染 fiber
- * 也能触达它。
+ * The inject face's fields arrive at the top level of the props, not under an
+ * `injected` key — the slot system spreads them — so this signature names the ones it
+ * reads and lets the rest pass through.
+ * 面板组件：它只渲染，从不去取数。注入面的字段位于 props 顶层而不是 `injected` 键下——槽位系统会把它们摊平——因此本
+ * 签名点明它读取的那几个，其余原样通过。
+ * @param props - the inject face plus the bound translator.
+ * @returns the page.
  */
-const PanelPlugin = {
-  name: 'forum:panel',
-  inject: ['remote.forum'],
-  /** @param ctx - panel-scope context over the mounted namespace. */
-  apply(ctx: Context): void {
-    const api = ctx.remote.forum
-    ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'forum-ui:dictionaries')
-    installPanelStyles(ctx)
-    const t = ctx.locale.bind(NS)
-    const catalog = createForumCatalog(api)
-    const autoPost = createAutoPostSource(api)
-    ctx.slots.inject('main', () => ctx.slots.register({
-      name: 'main',
-      key: PANEL_ID,
-      locale: NS,
-      inject: () => forumInjectFace(api, catalog, autoPost),
-    }, ForumPanel))
-    ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
-      name: 'sidebar.panellist',
-      id: PANEL_ID,
-      order: 20,
-      locale: NS,
-      label: () => t('panel'),
-    }, ForumPanelIcon))
-  },
-} as const
-
-/** A tiny observable over the auto-post snapshot, read once per subscription. */
-function createAutoPostSource(api: ForumRemoteApi): {
-  readonly source: HostObservable<AutoPostSnapshot>
-} {
-  let snapshot: AutoPostSnapshot = {
-    running: false, tickSeconds: 60, maxPerHour: 4, settings: [], lastAt: {}, lastError: {}, tags: [],
+export function ForumPanel({ data, canReply, onSubmitReply, onMarkAllRead, onLoadMore, onOpenTopic, onRetry, t }: ForumPanelInjected & { readonly t: (key: ForumKey) => string }) {
+  if (data.kind === 'inbox') {
+    return <InboxPage unread={data.inbox.unread} messages={data.inbox.messages} onMarkAllRead={onMarkAllRead} />
   }
-  const listeners = new Set<() => void>()
-  let inflight: Promise<void> | undefined
-  const read = (): void => {
-    if (inflight !== undefined) return
-    inflight = api.autoPost({}).then((result) => {
-      if (result.ok) snapshot = result.value
-      for (const listener of [...listeners]) listener()
-    }, () => undefined).finally(() => { inflight = undefined })
+  if (data.kind === 'topic' && data.topic !== undefined) {
+    const topic = data.topic
+    return (
+      <TopicPage
+        title={topic.title}
+        author={topic.author}
+        body={topic.body}
+        tags={topic.tags}
+        viewCount={topic.viewCount}
+        qaStatus={topic.qaStatus}
+        replies={topic.replies}
+        loading={data.loading}
+        canReply={canReply}
+        submitting={false}
+        onSubmitReply={onSubmitReply}
+        onRetry={onRetry}
+      />
+    )
   }
-  return {
-    source: {
-      getSnapshot: () => snapshot,
-      subscribe(listener) {
-        listeners.add(listener)
-        if (listeners.size === 1) read()
-        return () => { listeners.delete(listener) }
-      },
-    },
-  }
+  return (
+    <FeedPage
+      title={data.title === '' ? t('site') : data.title}
+      topics={data.topics}
+      loading={data.loading}
+      hasMore={data.hasMore}
+      onLoadMore={onLoadMore}
+      onOpen={onOpenTopic}
+      onRetry={onRetry}
+    />
+  )
 }
 
-/**
- * Mount the Remote namespace, then start the inner panel plugin that waits on
- * it. Disposal unwinds in reverse: panel first, namespace last.
- * @param ctx - browser services these contributions read.
- * @returns disposer releasing the panel fiber and the mounted namespace.
- */
-export async function apply(ctx: Context): Promise<() => Promise<void>> {
-  const unmount = await ctx.remote.$mount(forumRemote)
-  const panel = ctx.plugin(PanelPlugin)
-  await panel
-  return async () => {
-    await panel.dispose()
-    await unmount()
-  }
-}
-
-/** The sidebar icon: a speech-bubble-with-lines glyph, drawn from theme tokens. */
-function ForumPanelIcon() {
+/** The sidebar icon: a speech bubble drawn with `currentColor`, so it follows the theme. 侧栏图标：用 `currentColor` 画的对话气泡，因此跟随主题。 */
+function ForumIcon() {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path
-        d="M2.5 3.5h11v8h-6l-3 2.5v-2.5h-2z"
-        stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round"
-      />
+      <path d="M2.5 3.5h11v8h-6l-3 2.5v-2.5h-2z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
       <path d="M5 6.5h6M5 9h4" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
     </svg>
   )
+}
+
+/**
+ * The services this plugin injects: the slot and locale faces.
+ * 本插件注入的服务：槽位与语言面。
+ */
+export const inject = ['slots', 'locale']
+
+/**
+ * The live face: a feed read from the site's own API.
+ *
+ * A hook rather than a plain factory, because the read is stateful across renders:
+ * `useState` holds "not loaded yet" (undefined) apart from "loaded and empty" ([]),
+ * which is exactly the difference between a spinner and an honest empty state.
+ * 活动面：从站点自己的 API 读到的首页流。
+ *
+ * 是 hook 而不是普通工厂，因为读取在多次渲染间有状态：`useState` 把「还没加载」（undefined）与「已加载但为空」（[]）
+ * 分开，而这正是转圈与诚实空态之间的差别。
+ * @param fetchImpl - the fetch implementation (injected so tests need no network).
+ * @returns the inject face the panel renders.
+ */
+function useLiveFeed(fetchImpl: typeof fetch): ForumPanelInjected {
+  const [rows, setRows] = useState<readonly TopicListItem[] | undefined>(undefined)
+  useEffect(() => {
+    const controller = new AbortController()
+    void fetchFeed({ fetchImpl, signal: controller.signal }).then(items => {
+      if (!controller.signal.aborted) setRows(items.map(toListItem))
+    })
+    return () => { controller.abort() }
+  }, [fetchImpl])
+  return {
+    data: {
+      kind: 'feed',
+      title: '',
+      topics: rows ?? [],
+      inbox: { unread: 0, messages: [] },
+      loading: rows === undefined,
+      hasMore: false,
+    },
+    canReply: false,
+    onSubmitReply: async () => undefined,
+    onMarkAllRead: async () => undefined,
+    onLoadMore: () => undefined,
+    onOpenTopic: () => undefined,
+    onRetry: () => undefined,
+  }
+}
+
+/**
+ * Project one API row onto the component's list item.
+ *
+ * Only the fields the component declares: the API carries more (kind, qaStatus,
+ * bounty, timestamps) and the list does not render them, so passing them through would
+ * be a prop the component never reads.
+ * 把一条 API 行投影成组件的列表项。只给组件声明过的字段：API 带得更多（kind、qaStatus、bounty、时间戳），而列表
+ * 并不渲染它们，透传只会得到一个组件从不读取的属性。
+ * @param row - the API row.
+ * @returns the list item.
+ */
+export function toListItem(row: ApiTopicRow): TopicListItem {
+  return {
+    id: row.id,
+    title: row.title,
+    author: row.author,
+    replyCount: row.replyCount,
+    viewCount: row.viewCount,
+    tags: row.tags,
+    pinned: row.pinned,
+  }
+}
+
+/**
+ * Apply the plugin.
+ *
+ * Styles first (a page that flashes unstyled is worse than one that waits), then the
+ * dictionaries, then the two registrations. Everything is held by `ctx.effect`, so
+ * a disposed plugin leaves no stylesheet and no sidebar entry behind.
+ * 先装样式（闪一下无样式的页面比等一会儿更糟），再装字典，然后是这两个注册。一切由 `ctx.effect` 持有，因此被销毁的
+ * 插件不会留下样式表或侧栏入口。
+ * @param ctx - browser services these contributions read.
+ */
+export function apply(ctx: Context): void {
+  installStyles(ctx)
+  ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'forum-ui:dictionaries')
+  const t = ctx.locale.bind(NS)
+  ctx.slots.inject('main', () => ctx.slots.register({
+    name: 'main',
+    key: PANEL_ID,
+    locale: NS,
+    inject: () => useLiveFeed(globalThis.fetch.bind(globalThis)),
+  }, ForumPanel))
+  ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+    name: 'sidebar.panellist',
+    id: PANEL_ID,
+    order: 20,
+    locale: NS,
+    label: () => t('site'),
+  }, ForumIcon))
 }

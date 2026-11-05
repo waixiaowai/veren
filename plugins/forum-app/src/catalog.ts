@@ -18,9 +18,10 @@
  * @module @veren/forum-app/catalog
  */
 
+import type { AppId, ApplicationDefinition, PageKey } from '@veren/app-registry'
+
 /** One page the forum application registers (api.md routes, one page each). 论坛应用登记的一个页面（对应 api.md 的一条路由）。 */
-export interface ForumPage {
-  /** The page key inside the application; also the last URL segment. 应用内的页面键；也是最后一段 URL。 */
+export interface ForumPage {  /** The page key inside the application; also the last URL segment. 应用内的页面键；也是最后一段 URL。 */
   readonly key: string
   /** The path after `/apps/forum`, with `:param` segments. `/apps/forum` 之后的路径，可含 `:param` 段。 */
   readonly path: string
@@ -73,16 +74,16 @@ export const FORUM_PAGES: readonly ForumPage[] = [
  * 应用目录渲染的应用定义。`instructions` 那行是 PAGE 块的应用级说明；它点名的每一项能力都是本包真正登记的页面，因为
  * 一条承诺了不存在的页面的说明比没有说明更糟。
  */
-export const FORUM_APP_DEFINITION = {
-  id: FORUM_APP_ID,
+export const FORUM_APP_DEFINITION: ApplicationDefinition = {
+  id: FORUM_APP_ID as AppId,
   name: '论坛',
   description: '一个可自托管的社区站点：话题、文章、问答、回复与采纳、点赞收藏关注签到、任务成长、站内信，'
     + '以及一个可审计的运营台。',
-  entry: FORUM_ENTRY_KEY,
+  entry: FORUM_ENTRY_KEY as PageKey,
   instructions: '论坛站点的页面与会话一一对应：首页与列表页负责浏览与发布，话题详情页负责阅读、回复、采纳与投票，'
     + '运营台的页面负责治理与配置。所有写入以当前会话的主体名义进行，主体只来自会话，永不来自页面参数。',
   toolPrefix: FORUM_APP_ID,
-} as const
+}
 
 /**
  * Find one page by its key.

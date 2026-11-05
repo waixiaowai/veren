@@ -1,21 +1,39 @@
 # @veren/forum-bundle
 
-纯配置型组合包：一次装好并组合整个论坛技术栈——论坛宿主（`@veren/forum`，全局 `forum_*` 工具与 `forum` 远端命名空间）、应用层（`@veren/forum-app`，带 `/apps/forum` 页面与 `forum__*` 工具的 `forum` 应用）以及 Web 页面（`@veren/forum-ui`）。
+一步安装：宿主服务、应用页面与 Web 页面，按依赖顺序组合。
 
-## 何时使用
+## 什么时候用它
 
-希望一个 DSH profile 通过一次安装、插件管理页里一个开关，同时获得「应用 + `forum_*` 工具 + Web 页面」的论坛时使用。只要栈的一部分、或想自己在 patch 里逐行组合时跳过。
+当一个 DSH profile 需要一次拿到整套论坛技术栈时安装本包。它是**纯配置**组合包——零运行时代码——其 patch 插入五条 loader 行：
 
-## 组合方式
+| 行 | 包 | 是什么 |
+| --- | --- | --- |
+| `veren-orm-sqlite` | `@veren/orm/driver/sqlite` | 注册 `sqlite` 方言；ORM 核心自己不会注册任何方言 |
+| `veren-orm` | `@veren/orm/cordis` | `ctx.verenOrm` 服务——论坛打开的那一条数据库连接，与 `@veren/auth-core` 共用。它**在没有 `dataSource` 时会在 `apply()` 里抛错**，因此该行自带一份配置 |
+| `forum` | `@veren/forum` | 根宿主服务：拥有十六个领域包，打开数据库，提供 HTTP 面与 Remote 命名空间 |
+| `forum-app` | `@veren/forum-app` | 设计的页面，登记进应用框架 |
+| `forum-ui` | `@veren/forum-ui` | Web 图形界面里的侧栏入口与站点页面 |
 
-组合包声明 `dsh.bundle.patch` 指向 `cordis.patch.yml`：先插 Host 行（拥有存储域、`forum` 远端命名空间、面向模型的工具与通知投递），再插应用层（它硬注入 `apps` 与 `forum` 服务），最后插 Web 页面。只装 `@veren/forum` 得到的是没有应用面的 headless 技术栈（G2 拆包）。它**不插任何应用框架行**：`app-registry`、`page-registry`、`task-center`、`app-host` 由 `@veren/app-host-bundle` 独占插行，而本组合包把它声明为依赖。dsh plugin 的 reconciliation 会把每个声明了 `dsh.bundle.patch` 的已装依赖自己变成一个 profile 层，所以装论坛组合包会连带装上框架，且无论同装多少个应用组合包，`app-host` 行都只被插入一次（G1 去重契约）。
+只要宿主服务，或偏好自己在 patch 里拼这些行时，跳过本包。
 
-如果框架层缺失（例如有人删掉了这个依赖），应用层行不会静默降级：它硬注入 `apps`，会保持 pending，在插件页显示为未启用，并在启动日志里留下告警。Host 行本身已不再注入框架。
+## 行顺序为什么是这样
 
-成员插件只作为普通依赖随行、不自带 bundle 声明。`tests/bundle.spec.ts` 钉住 patch 声明、行顺序、「无框架行」与依赖清单。
+顺序是依赖顺序，不是偏好：
+- `forum-app` 硬注入 `apps` 与 `forum`，因此只有在框架层**与**宿主服务都在位之后才激活。
+- `forum-ui` 读取宿主挂载的 Remote 命名空间，并渲染在宿主的槽位、语言与主题体系里。
+
+## 框架行不在这里
+
+`app-registry` / `page-registry` / `task-center` / `app-host` 由 `@veren/app-host-bundle` 独占，而本组合包把它声明为依赖。dsh plugin 的 reconciliation 会把每个声明了 `dsh.bundle.patch` 的已装依赖变成自己的 profile 层，因此装本组合包会连带装上框架，且无论同装多少应用组合包，`app-host` 行都只插一次。在这里重插会在有人装第二个应用组合包的那一刻变成双插。
+
+## 组合包用例钉住了什么
+
+这套技术栈代价最高的错误是「悄悄装成普通依赖」：缺少 `dsh.bundle.patch` 时 Loader 永远不挂载那些行，安装报告成功而论坛根本不存在。因此用例断言：该声明存在、三条行、它们的顺序与包名、每行都保持启用、框架行不在此处，以及依赖清单恰好是框架组合包加三个成员。
 
 ## 开发
 
-```sh
-pnpm --dir plugins/forum-bundle test   # patch 形状与清单测试
+```bash
+pnpm --filter @veren/forum-bundle test
 ```
+
+本组合包没有构建步骤，也没有运行时代码。

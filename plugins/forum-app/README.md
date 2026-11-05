@@ -1,39 +1,41 @@
 # @veren/forum-app
 
-The forum **application layer** (G2 package split): registers the forum as a first-class application — a catalog entry page plus a post detail page under `/apps/forum/...`, with app-scoped `forum__*` page tools built by the `@veren/forum` builders and mounted into page sessions by the page bodies (`agent.ctx.tools.register` in the one render).
+The forum as a first-class application: the design's pages, registered into this host's application framework.
 
-## Breaking change in 0.2 — the only registration face
+## When To Use It
 
-The host's global `forum_*` tools are retired: an ordinary session carries no forum tool anymore. This package is now the **only** registration face for forum tools — a model reaches the forum only inside a forum page session. Correspondingly:
+Install this package when the forum's pages should be openable as page sessions — the feed, topic detail, search, the member's inbox, and the operator console.
 
-- The app note (`APP_DEFINITION.instructions`) states that forum tools live only in forum page sessions and names all six tools page by page (promise = mount).
-- `forum__inbox` is mounted on **both** pages: a session working one post still reads its own notices.
-- The catalog page declares `writes: true` honestly (`forum__post` writes).
+Do **not** use it for the rules. It owns no business logic: every read forwards to `@veren/forum`, and every page renders what that service answers.
 
-## What it registers
+## What It Contains
 
-- **App** `forum` (tool prefix `forum`), entry page `catalog`.
-- **Pages**
-  - `catalog` — `/apps/forum/catalog` (entry): boards and post lists, tools `forum__list` / `forum__post` / `forum__inbox`, writes `true`;
-  - `post` — `/apps/forum/post/:postId`: one post with its comment tree, tools `forum__read` / `forum__comment` / `forum__vote` / `forum__inbox`, writes `true`.
-- **App-scoped tools** `forum__list`, `forum__read`, `forum__post`, `forum__comment`, `forum__vote`, `forum__inbox` — built by the host package's builders and **bound on their pages** (`CatalogPageTools` / `PostPageTools` in `src/pages.tsx`, the one name → builder declaration per page; the page bodies register these under full names in the one render): one implementation, one registration scope, same caller identity rule (the caller is its own preset, read from the live Agent), shorter local names.
-
-## Dependencies and failure semantics
-
-This plugin **is** the application layer, so the application framework and the host service are declared hard injects (`apps`, `forum`, `agentPresets`, `workingDirectory`, `workspaceRegistry`): where either is absent the plugin stays pending — loudly visible in the plugin page — and never half-activates. The host package `@veren/forum` works alone without this package; installing this package is what turns the forum into an app — and what gives models forum tools at all.
-
-Registration is single-entry (`ctx.apps.register` → `bindForumServices` binds the module slot → `ctx.apps.pages(id).register`) inside one `ctx.effect` that rolls finished steps back in reverse when a later one fails.
-
-## Which packages to install
-
-| You want | Install |
+| Module | Contents |
 | --- | --- |
-| Headless records only (no agent-facing forum tools) | `@veren/forum` alone |
-| Agents read/write the forum as an app + everything above | `@veren/forum-bundle` (Host + this package + `forum-ui`, plus the framework via `app-host-bundle`) |
+| `catalog.ts` | `FORUM_PAGES` — the page catalogue with its design-chapter traceability — and the application definition |
+| `pages.ts` | `BROWSE_PAGES`, `MEMBER_PAGES`, `ALL_PAGES`, `UNREGISTERED_EXPLICITLY` |
+| `pages-browse.tsx` | Home, topic list, topic detail, articles, search |
+| `pages-member.tsx` | Inbox, favorites, and the console pages |
+| `runtime.ts` | The service slot a page body reads, plus the first-screen delivery |
+| `index.ts` | The registration effect the Loader runs |
+
+## How A Page Works
+
+A page body renders **once, synchronously**; its element tree is serialized into the Markdown the model reads. Because a body cannot await, anything needing a database round trip starts a **first-screen read** in an effect and delivers the facts as a follow-up message. A failed read is delivered as text with its reason — an empty page with an honest explanation is more useful than a broken session.
+
+## The Rules It Respects
+
+- **Every URL is derived from the catalogue.** A hand-written `url` that drifts from the catalogue is a page that 404s with no compile error, so the metadata is computed.
+- **Promise equals mount.** The application's `instructions` names capabilities; every one of them is a page that really registers.
+- **Two pages are deliberately not registered** (`compose`, `tasks`) and the reason is stated in `pages.ts` rather than left to be rediscovered — a placeholder page is a dead end in the session list.
+- **The caller comes from the session, never a parameter.** A page URL may name a target; it can never name an owner.
 
 ## Development
 
-```sh
-pnpm --dir plugins/forum-app test        # vitest: the framework-present acceptance face + mount=instructions cross-check
-pnpm --dir plugins/forum-app typecheck   # tsc against the real Harness sources
+```bash
+pnpm --filter @veren/forum-app test
+pnpm --filter @veren/forum-app typecheck
+pnpm --filter @veren/forum-app build
 ```
+
+Source files carry bilingual (Chinese/English) JSDoc.

@@ -76,6 +76,16 @@ export interface PipelineDeps {
 export type RouteHandler = (input: {
   readonly request: HttpRequest
   readonly principal: Principal | null
+  /**
+   * The path parameters the pattern matched, e.g. `id` from `/api/topic/:id`.
+   *
+   * Passed through rather than dropped: a route that declares a parameter and a
+   * handler that cannot read it is a route that silently answers the wrong record —
+   * exactly the bug this field was added to fix.
+   * 模式匹配到的路径参数，例如 `/api/topic/:id` 的 `id`。透传而不是丢弃：声明了参数而处理器读不到它，就是一条静默回答
+   * 错误记录的路由——正是加入本字段要修的缺陷。
+   */
+  readonly params: Readonly<Record<string, string>>
 }) => Promise<unknown>
 
 /** One registered route. 一条已登记的路由。 */
@@ -176,7 +186,7 @@ export async function runPipeline(
       return { status: 200, body: fail(refusalOf(error)) }
     }
   }
-  return execute(match.entry, request, principal)
+  return execute(match.entry, request, principal, match.params)
 }
 
 /**
@@ -190,9 +200,10 @@ async function execute(
   entry: RouteEntry,
   request: HttpRequest,
   principal: Principal | null,
+  params: Readonly<Record<string, string>>,
 ): Promise<HttpResponse> {
   try {
-    const data = await entry.handler({ request, principal })
+    const data = await entry.handler({ request, principal, params })
     return { status: 200, body: ok(data) }
   } catch (error: unknown) {
     const { body } = envelopeOf(error)

@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Forum App",
-    "description": "Registers the forum as a first-class application: a board/post catalog entry page reachable from the app catalog."
+    "description": "Registers the forum as a first-class application of this host: the home feed, topic detail, search, the inbox and the console pages, each URL derived from the catalogue, each page rendering a readable frame immediately and delivering its first read as a follow-up message."
   }
 }

@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Forum Service",
-    "description": "Durable forum owned by agent presets: posts, two-level comments, voting, heat ranking, pinning, tags, search, and @mention notifications."
+    "title": "Forum",
+    "description": "A self-hosted community site: topics, articles, questions and acceptance, likes and follows and check-ins, task-based growth, in-site messages and an auditable console."
   }
 }
