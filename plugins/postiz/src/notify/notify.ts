@@ -8,7 +8,7 @@
  */
 import type { TaskCenterContract, TaskKind, TaskRecord } from '@veren/task-center'
 import type { PostRow } from '../store/rows.ts'
-import { DETAIL_PAGE_URL } from '../pages-urls.ts'
+import { CALENDAR_URL, DETAIL_PAGE_URL } from '../pages-urls.ts'
 
 /** detail 页目标（收件人一键直达）/ the detail-page target (a one-click jump for the recipient) */
 export function detailTarget(postId: string): TaskRecord['target'] {
@@ -65,6 +65,44 @@ export function notifyFailed(
 /** 正文预览 / the content preview */
 function previewOf(row: PostRow): string {
   return row.content.length === 0 ? '(纯媒体内容)' : row.content.slice(0, 40)
+}
+
+/**
+ * 需重连通知（SY7/C4）：令牌续期被拒或授权被撤回时，在发布时刻之前告知作者。
+ * 目标页是渠道治理入口（日历页），不指向某条内容。
+ * The reconnect notice (SY7 / C4): when a renewal is refused or the grant was
+ * revoked, tell the author before a publish moment arrives. The target is the
+ * channel-governance entry (the calendar page), not one post.
+ */
+export function notifyReconnectRequired(
+  taskCenter: Pick<TaskCenterContract, 'send'>,
+  channel: ReconnectSubject,
+  reason: string,
+): Promise<unknown> {
+  return taskCenter.send({
+    kind: 'postiz/channel-reconnect' as TaskRecord['kind'],
+    title: `渠道需重连：${channel.providerIdentifier}${channel.name === undefined ? '' : ` · ${channel.name}`}`,
+    body: `渠道授权已失效（${reason}），请重新连接该渠道；未重连前该渠道不参与投递。`,
+    target: calendarTarget(),
+    idempotencyKey: `postiz/reconnect/${channel.id}/${reason}`,
+  }) as unknown as Promise<TaskRecord>
+}
+
+/** 需重连通知的主体（渠道行或内容行都可满足）/ the reconnect subject (a channel row or a post row both fit) */
+export interface ReconnectSubject {
+  readonly id: string
+  readonly providerIdentifier: string
+  readonly name?: string
+}
+
+/** 日历页目标（渠道治理入口）/ the calendar-page target (the channel-governance entry) */
+function calendarTarget(): TaskRecord['target'] {
+  return {
+    url: CALENDAR_URL as TaskRecord['target']['url'],
+    appId: APP_ID_VALUE,
+    page: 'calendar',
+    params: {},
+  }
 }
 
 /** 依码给出下一步指引（与 errors.md 的文案规则一致）/ derives the next-step guidance by code (errors.md's copy rules) */

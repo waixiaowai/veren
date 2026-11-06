@@ -25,16 +25,17 @@ import type { PostizPayloadMap } from './scheduling/workflows.ts'
 import { sweep, SWEEP_INTERVAL_MS } from './delivery/compensate.ts'
 import { runDeliveryJob, type RunnerFaces } from './delivery/runner.ts'
 import type { DeliveryPayload } from './domain/inputs.ts'
-import { notifyFailed, notifyPublished } from './notify/notify.ts'
+import { notifyFailed, notifyPublished, notifyReconnectRequired } from './notify/notify.ts'
 import { advanceRepeat } from './scheduling/repeat.ts'
 import type { PostRow } from './store/rows.ts'
 import { PublishingStorage } from './store/store.ts'
-import { assembleFaces, type PostizFaces } from './runtime.ts'
+import { assembleFaces, DEFAULT_ORG, type PostizFaces } from './runtime.ts'
 import { suggestSlotOf } from './scheduling/when.ts'
 import { bindPostizRuntime } from './pages.ts'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import { createPostizReadTools, type ReadToolBindings } from './tools.ts'
 import { createPostizWriteTools, type WriteToolBindings } from './tools-write.ts'
+import { createPostizChannelTools, type ChannelToolBindings } from './tools-channel.ts'
 import type { PromptSlot } from './tools-shared.ts'
 
 /** SlotSuggestion → 工具规范值 / a SlotSuggestion → the tool's canonical value */
@@ -87,13 +88,37 @@ function resolveConfig(rawConfig: unknown): PostizConfig {
 async function assemble(ctx: Context, config: PostizConfig, storage: PublishingStorage, registry: ChannelRegistry): Promise<void> {
   const hold: QueueHolder = {}
   const workflows = createWorkflowRegistry(hold)
-  const faces = assembleFaces({ storage, registry, workflows })
+  const faces = assembleFaces({
+    storage,
+    registry,
+    workflows,
+    notifyReconnect: async (row, reason) => {
+      await notifyReconnectRequired(ctx.taskCenter, row, reason)
+    },
+  })
   const queue = await openDeliverQueue(storage.jobsTable(), (payload) => runJob(ctx, faces, hold, payload))
   hold.current = queue
   wireApp(ctx, faces)
   startKickCadence(ctx, queue)
   startSweep(ctx, config, storage, queue)
+  startChannelRenewal(ctx, faces)
   ctx.effect(() => async () => { await queue.drain() }, 'postiz:queue-drain')
+}
+
+/** 渠道续期节拍（5 分钟扫一次到期令牌，SY7/C4 的前置保障）/
+ * the channel-renewal cadence (scans expiring tokens every 5 minutes; SY7/C4's early warning) */
+const RENEWAL_TICK_MS = 5 * 60_000
+
+/** 续期节拍器：interval 挂 fiber effect，卸载自动清 / the renewal ticker: the interval hangs on a fiber effect, cleared at unload */
+function startChannelRenewal(ctx: Context, faces: PostizFaces): void {
+  ctx.effect(() => {
+    const handle = globalThis.setInterval(() => {
+      void faces.channelFaces.renew().catch((error: unknown) => {
+        ctx.logger.warn(`postiz: the token renewal scan failed: ${String(error)}`)
+      })
+    }, RENEWAL_TICK_MS)
+    return () => { globalThis.clearInterval(handle) }
+  }, 'postiz:channel-renewal')
 }
 
 /** 作业体接线：faces 组装 + Notify 绑定 + requeue 直通队列 / the job body's wiring: the faces assembly, the notify binding, the requeue straight to the queue */
@@ -110,6 +135,7 @@ function runnerFacesOf(ctx: Context, faces: PostizFaces, hold: QueueHolder): Run
     notifyFailed: async (row, code, message) => { await notifyFailed(ctx.taskCenter, row, code, message) },
     advanceRepeat: async (root) => await advanceRepeatOf(faces, root),
     requeue: async (next) => { await holdQueueOf(hold).enqueue('deliver', next.rootPostId, next) },
+    refreshIntegration: (integration) => faces.channelFaces.refreshForRetry(integration),
     nowUtc: () => new Date().toISOString(),
   }
 }
@@ -150,7 +176,7 @@ function wireApp(ctx: Context, faces: PostizFaces): void {
   }, 'postiz:app')
 }
 
-/** 工具绑定：读 + 写，全部换全名 / the tool bindings: reads plus writes, all renamed to full names */
+/** 工具绑定：读 + 写 + 渠道治理，全部换全名 / the tool bindings: reads, writes and channel governance, all renamed to full names */
 function fullTools(faces: PostizFaces): ToolDefinition[] {
   const read: ReadToolBindings = {
     store: faces.storage,
@@ -163,7 +189,19 @@ function fullTools(faces: PostizFaces): ToolDefinition[] {
     deletePost: (organizationId, rootPostId) => faces.deleteBound(organizationId, rootPostId),
     providerOf: (integrationId, organizationId) => faces.providerOf(integrationId, organizationId),
   }
-  return [...createPostizReadTools(read), ...createPostizWriteTools(write)].map(renameToolFull)
+  const channel: ChannelToolBindings = {
+    organizationId: DEFAULT_ORG,
+    beginAuthorization: (providerIdentifier) => faces.channelFaces.beginAuthorization(DEFAULT_ORG, providerIdentifier),
+    completeAuthorization: (stateToken, code) => faces.channelFaces.completeAuthorization(DEFAULT_ORG, stateToken, code),
+    applyAction: (channelId, action) => faces.channelFaces.applyAction(DEFAULT_ORG, channelId, action),
+    renew: () => faces.channelFaces.renew(),
+    quota: () => faces.channelFaces.quotaOf(DEFAULT_ORG),
+  }
+  return [
+    ...createPostizReadTools(read),
+    ...createPostizWriteTools(write),
+    ...createPostizChannelTools(channel),
+  ].map(renameToolFull)
 }
 
 /** 全名改造（postiz__<本地名>）/ renames to the full name (`postiz__<localName>`) */

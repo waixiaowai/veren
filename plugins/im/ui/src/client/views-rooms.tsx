@@ -15,7 +15,6 @@
  * @module @veren/im-ui/client/views-rooms
  */
 
-import { useEffect, useRef, useState } from 'react'
 import { EmptyState } from './empty-state.tsx'
 import type { ImKey } from './locales.ts'
 import { PaneCollapseButton, PaneDivider } from './pane-controls.tsx'
@@ -26,21 +25,6 @@ import { RoomsMain } from './rooms-main.tsx'
 import { RoomsSide } from './rooms-side.tsx'
 import type { RoomActivity } from './turn-remote.ts'
 import { usePanes } from './use-pane-state.ts'
-
-/**
- * The width below which the stylesheet stacks the workspace into one column and
- * hides the rail. Mirrors the `@media (max-width: 768px)` block in panel.css.
- * 样式表把工作区塌成一栏并隐藏信息栏时的宽度阈值。对应 panel.css 的
- * `@media (max-width: 768px)` 块。
- */
-const STACK_BELOW = 768
-
-/**
- * How far the fold button sits past its pane's own edge, so it clears the
- * divider's pointer target instead of sitting under it.
- * 折叠按钮越过所在窗格边缘的距离，让它避开分隔条的指针热区而不是被压在下面。
- */
-const HANDLE_GAP = 28
 
 /** Props of {@link RoomsView}: the rooms snapshot plus the locale seat. */
 export interface RoomsViewProps {
@@ -87,13 +71,15 @@ function RoomsEmpty({ props }: { props: RoomsViewProps }): React.JSX.Element {
   )
 }
 
-/** The three-pane workspace: the room list, the chat area and the info rail. */
+/**
+ * The three-pane workspace: the room list, the chat area and the info rail.
+ * 三栏工作区：房间列表、聊天区与会话信息栏。
+ */
 function RoomsWorkspace({ props }: { props: RoomsViewProps }): React.JSX.Element {
   const panes = usePanes()
-  const stacked = useStacked(panes.boxRef)
   const room = props.state.rooms.find(candidate => candidate.id === props.state.openRoomId)
-  const sideOpen = panes.collapsed !== 'side'
-  const railOpen = room !== undefined && panes.collapsed !== 'rail' && !stacked
+  const sideOpen = !panes.sideFolded
+  const railOpen = room !== undefined && panes.railOpen
   return (
     <div
       ref={panes.boxRef}
@@ -133,7 +119,7 @@ function RoomsWorkspace({ props }: { props: RoomsViewProps }): React.JSX.Element
           />
         )}
       </div>
-      {!stacked && (
+      {!panes.stacked && (
         <WorkspaceEdges
           panes={panes}
           t={props.t}
@@ -147,11 +133,11 @@ function RoomsWorkspace({ props }: { props: RoomsViewProps }): React.JSX.Element
 }
 
 /**
- * The two draggable edges and the fold buttons that ride on them. They are
- * absolutely positioned on the workspace's own edges, so folding a pane never
- * moves the handle that brings it back.
- * 两条可拖动边以及长在边上的折叠按钮。它们绝对定位在工作区自己的边上，所以收起一个窗格
- * 时，把它叫回来的把手不会跟着挪走。
+ * The two draggable edges and the fold buttons that ride on them. The buttons
+ * sit centred on the pane seams, on top of the same seam the divider draws, so a
+ * handle never covers a title, a heading, or a message column.
+ * 两条可拖动边以及长在边上的折叠按钮。按钮居中压在窗格接缝上，与分隔条画的是同一条缝，因此
+ * 把手永远不会盖住标题、小标题或消息列。
  */
 function WorkspaceEdges(props: {
   readonly panes: ReturnType<typeof usePanes>
@@ -163,7 +149,6 @@ function WorkspaceEdges(props: {
   const { panes, t, sideOpen, railOpen, hasRoom } = props
   const side = panes.widths.side
   const rail = panes.widths.rail
-  const railCollapsed = panes.collapsed === 'rail'
   return (
     <>
       {sideOpen && (
@@ -180,8 +165,8 @@ function WorkspaceEdges(props: {
       <PaneCollapseButton
         label={sideOpen ? t('collapseSide') : t('expandSide')}
         collapsed={!sideOpen}
-        placement={{ left: sideOpen ? `${side - HANDLE_GAP}px` : '4px' }}
-        onClick={() => panes.toggle('side')}
+        placement={{ left: sideOpen ? `${side}px` : '0' }}
+        onClick={panes.toggleSide}
       />
       {hasRoom && (
         <>
@@ -197,36 +182,13 @@ function WorkspaceEdges(props: {
             />
           )}
           <PaneCollapseButton
-            label={railCollapsed ? t('expandRail') : t('collapseRail')}
-            collapsed={railCollapsed}
-            placement={{ right: railCollapsed ? '8px' : `${rail - HANDLE_GAP}px` }}
-            onClick={() => panes.toggle('rail')}
+            label={railOpen ? t('collapseRail') : t('expandRail')}
+            collapsed={!railOpen}
+            placement={{ left: railOpen ? `calc(100% - ${rail}px)` : '100%' }}
+            onClick={panes.toggleRail}
           />
         </>
       )}
     </>
   )
-}
-
-/**
- * Whether the workspace is too narrow to hold its three columns. The stylesheet
- * stacks below the same threshold; this hook lets the markup stop rendering the
- * rail (and its handles) instead of leaving them behind a hidden column.
- * 工作区是否窄到放不下三列。样式表在同一阈值处塌成一栏；本钩子让结构层直接不渲染信息栏
- * （及其把手），而不是把它们留在被隐藏的列里。
- */
-function useStacked(boxRef: React.RefObject<HTMLDivElement | null>): boolean {
-  const [stacked, setStacked] = useState(false)
-  useEffect(() => {
-    const element = boxRef.current
-    if (element === null) return
-    const measure = (): void => {
-      setStacked(element.clientWidth > 0 && element.clientWidth < STACK_BELOW)
-    }
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(element)
-    return () => { observer.disconnect() }
-  }, [boxRef])
-  return stacked
 }

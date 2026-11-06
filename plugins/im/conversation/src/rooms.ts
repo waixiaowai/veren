@@ -43,12 +43,15 @@ export class RoomService {
 
   /**
    * Ensure one channel-backed room exists (idempotent by its deterministic
-   * id) and seat every listed member. Seating is idempotent per member.
-   * 确保一个渠道背书的房间存在（按确定性 id 幂等），并让列出的每个成员入座。入座按成员幂等。
+   * id) and seat every listed member. Seating is idempotent per member; a
+   * `workspacePath` binds the room's agent turns to that workspace.
+   * 确保一个渠道背书的房间存在（按确定性 id 幂等），并让列出的每个成员入座。入座按成员幂等；
+   * `workspacePath` 把房间的智能体回合绑定到该工作区。
    */
   async ensureChannelRoom(input: {
     readonly roomId: string
     readonly title?: string
+    readonly workspacePath?: string
     readonly memberIds: readonly string[]
   }): Promise<Room> {
     return this.options.store.onRoomChain(input.roomId, async () => {
@@ -59,6 +62,7 @@ export class RoomService {
           id: input.roomId,
           kind: 'direct',
           ...(input.title === undefined ? {} : { title: input.title }),
+          ...(input.workspacePath === undefined ? {} : { workspace_path: input.workspacePath }),
           members: [],
           created_at: at,
           updated_at: at,
@@ -71,13 +75,17 @@ export class RoomService {
 
   /**
    * Create one internal room; callers that need idempotent creation pass their
-   * own `conv:` id, otherwise a fresh one is minted.
-   * 创建一个内部房间；需要幂等创建的调用方自带 `conv:` id，否则铸造全新 id。
+   * own `conv:` id, otherwise a fresh one is minted. An optional
+   * `workspacePath` binds the room's agent turns at creation time; an existing
+   * room keeps the binding it already has.
+   * 创建一个内部房间；需要幂等创建的调用方自带 `conv:` id，否则铸造全新 id。可选的
+   * `workspacePath` 在创建时绑定房间的智能体回合；既有房间保留它已有的绑定。
    */
   async createRoom(input: {
     readonly roomId?: string
     readonly kind: RoomKind
     readonly title?: string
+    readonly workspacePath?: string
     readonly memberIds: readonly string[]
   }): Promise<Room> {
     const roomId = input.roomId ?? `conv-${randomUUID()}`
@@ -88,6 +96,7 @@ export class RoomService {
           id: roomId,
           kind: input.kind,
           ...(input.title === undefined ? {} : { title: input.title }),
+          ...(input.workspacePath === undefined ? {} : { workspace_path: input.workspacePath }),
           members: [],
           created_at: at,
           updated_at: at,
@@ -174,6 +183,37 @@ export class RoomService {
     })
   }
 
+  /**
+   * Point one group room at a DSH workspace, or clear the binding (omit
+   * `workspacePath`) so its turns fall back to the deployment default. Only
+   * group rooms may switch — a direct room's two seats are the room, so its
+   * turns stay where they are. A same-value request is an idempotent no-op
+   * that writes nothing and does not bump `updated_at`; a real switch
+   * refreshes the projection and `updated_at`.
+   * 把一个群聊房间指向一个 DSH 工作区，或清除绑定（省略 `workspacePath`）让其回合回落到
+   * 部署默认。只有群聊能切换——私聊的两个座位就是房间，其回合留在原处。同值请求是幂等
+   * 无操作，不写、不动 `updated_at`；真正的切换会刷新投影与 `updated_at`。
+   */
+  async setWorkspace(input: {
+    readonly roomId: string
+    readonly actorId: string
+    readonly workspacePath?: string
+  }): Promise<Room> {
+    this.requireMembership(input.roomId, input.actorId)
+    return this.options.store.onRoomChain(input.roomId, async () => {
+      const room = this.room(input.roomId)
+      if (room === undefined) {
+        throw new ImError('CONVERSATION_NOT_FOUND', 'the conversation does not exist')
+      }
+      if (room.kind !== 'group') {
+        throw new ImError('STATE_CONFLICT', 'a direct conversation cannot switch workspaces')
+      }
+      if (room.workspacePath === input.workspacePath) return room
+      const fresh = await this.refreshProjection(input.roomId, row => withWorkspacePath(row, input.workspacePath))
+      return roomOf(fresh)
+    })
+  }
+
   /** Read one room; a non-existent room stays a non-existent room. */
   /** 读取一个房间；不存在的房间就保持不存在。 */
   room(roomId: string): Room | undefined {
@@ -231,18 +271,30 @@ export class RoomService {
     }
   }
 
-  /** Rewrite one room's member projection and updated_at; returns the fresh row. */
-  /** 重写一个房间的成员投影与 updated_at；返回新行。 */
-  private async refreshProjection(roomId: string): Promise<RoomRow> {
+  /**
+   * Rewrite one room's member projection and updated_at, applying an optional
+   * row change in the same write; returns the fresh row.
+   * 重写一个房间的成员投影与 updated_at，并在同一次写入里应用可选的行变更；返回新行。
+   */
+  private async refreshProjection(roomId: string, change: (row: RoomRow) => RoomRow = row => row): Promise<RoomRow> {
     const row = this.options.store.getRoom(roomId)
     if (row === undefined) throw new ImError('CONVERSATION_NOT_FOUND', 'the conversation does not exist')
     const members = this.options.store.membersOf(roomId)
       .sort((a, b) => a.ordinal - b.ordinal)
       .map(member => member.participant_id)
-    const fresh: RoomRow = { ...row, members, updated_at: this.now() }
+    const fresh: RoomRow = { ...change(row), members, updated_at: this.now() }
     await this.options.store.putRoom(fresh)
     return fresh
   }
+}
+
+/** Replace one room row's workspace binding; an absent path clears the column. */
+/** 替换一行房间的工作区绑定；无路径即清除该列。 */
+function withWorkspacePath(row: RoomRow, workspacePath: string | undefined): RoomRow {
+  const next: RoomRow = { ...row }
+  if (workspacePath === undefined) delete next.workspace_path
+  else next.workspace_path = workspacePath
+  return next
 }
 
 /** The fixed author of system rows (design: system rows are server-written). */

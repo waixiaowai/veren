@@ -48,8 +48,8 @@ describe('sqlite schema', () => {
       id: 'txn_1', business_key: 'quest:1:settle', kind: 'settle', reference_id: 'quest_1', create_time: now,
     })
     const legs: readonly EconomyEntryEntity[] = [
-      { id: 'entry_1', transaction_id: 'txn_1', account_id: 'acct_payer', direction: 'debit', amount: 30, create_time: now },
-      { id: 'entry_2', transaction_id: 'txn_1', account_id: 'acct_payee', direction: 'credit', amount: 30, create_time: now },
+      { id: 'entry_1', transaction_id: 'txn_1', account_id: 'acct_payer', direction: 'debit', bucket: 'available', amount: 30, create_time: now },
+      { id: 'entry_2', transaction_id: 'txn_1', account_id: 'acct_payee', direction: 'credit', bucket: 'available', amount: 30, create_time: now },
     ]
     await source.getRepository(EntrySchema).save([...legs])
     const entries = await source.getRepository(EntrySchema).find({ where: { transaction_id: 'txn_1' } })

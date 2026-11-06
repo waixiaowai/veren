@@ -33,9 +33,25 @@ export const SIDE_DEFAULT = 320
 
 /** Bounds of the info rail: the member rows need the width, the chat needs the rest. */
 /** 会话信息栏的上下限：成员行需要这个宽度，聊天区需要其余空间。 */
-export const RAIL_MIN = 200
-export const RAIL_MAX = 480
-export const RAIL_DEFAULT = 240
+export const RAIL_MIN = 240
+export const RAIL_MAX = 360
+export const RAIL_DEFAULT = 300
+
+/**
+ * The workspace width below which the stylesheet stacks the three columns into
+ * one (mirrors the `@media (max-width: 768px)` block in `panel.css`).
+ * 工作区窄到把三列塌成一栏的宽度（对应 `panel.css` 里的 `@media (max-width: 768px)` 块）。
+ */
+export const STACK_BELOW = 768
+
+/**
+ * The workspace width below which the info rail folds itself away on first
+ * paint: side pane plus rail plus a readable chat would no longer fit, so the
+ * chat keeps the room instead. A click on the seam handle still opens the rail.
+ * 工作区窄于这个宽度时信息栏在首屏自动收起：列表 + 信息栏 + 可读的聊天区已经装不下，让聊天区
+ * 独占空间。点接缝上的把手仍然可以把它叫回来。
+ */
+export const RAIL_AUTO_FOLD_BELOW = 1180
 
 /**
  * The narrowest the chat area may stay while a drag is in progress. Every pane

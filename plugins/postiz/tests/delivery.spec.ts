@@ -210,6 +210,43 @@ describe('delivery — comment chain', () => {
   })
 })
 
+describe('delivery — C6 runtime token refresh', () => {
+  it('refreshes once and retries once after an unauthorized response, publishing exactly once', async () => {
+    const rig = await rigOf({ mock: { unauthorizedOnce: true } })
+    await seedRoot(rig.storage)
+    const refreshed: string[] = []
+    /** 刷新面：把行换成新令牌并允许重试 / the refresh face: swap in a new token and allow the retry */
+    const withRefresh = {
+      ...rig.faces,
+      refreshIntegration: async (integration: typeof rig.storage extends never ? never : Parameters<NonNullable<RunnerFaces['refreshIntegration']>>[0]) => {
+        refreshed.push(integration.id)
+        return { integration: { ...integration, token: 'mock-access-refreshed' }, retryable: true }
+      },
+    } satisfies RunnerFaces
+    await runDeliveryJob(withRefresh, SEND)
+    expect(refreshed).toEqual(['int-a'])
+    const root = rig.storage.posts()[0]!
+    expect(root.state).toBe('PUBLISHED')
+    expect(rig.calls.published).toEqual(['p-root'])
+    expect(rig.storage.attempts().map((row) => row.outcome)).toEqual(['published'])
+  })
+
+  it('lands RECONNECT_REQUIRED when the refresh is refused (never a second delivery)', async () => {
+    const rig = await rigOf({ mock: { unauthorizedOnce: true } })
+    await seedRoot(rig.storage)
+    const withRefused = {
+      ...rig.faces,
+      refreshIntegration: async (integration: Parameters<NonNullable<RunnerFaces['refreshIntegration']>>[0]) => ({
+        integration: { ...integration, state: 'REFRESH_NEEDED' as const },
+        retryable: false,
+      }),
+    } satisfies RunnerFaces
+    await runDeliveryJob(withRefused, SEND)
+    expect(rig.calls.failed[0]?.code).toBe('RECONNECT_REQUIRED')
+    expect(rig.calls.published).toEqual([])
+  })
+})
+
 describe('delivery — attempt ledger guard', () => {
   it('a running ledger row is the redelivery evidence (never republish after acceptance)', async () => {
     const rig = await rigOf()

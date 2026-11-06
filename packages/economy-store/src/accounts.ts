@@ -82,8 +82,10 @@ export interface EconomyEntryEntity {
   id: string
   transaction_id: string
   account_id: string
-  /** `debit` takes money from the account; `credit` gives it. `debit` 取走资金；`credit` 给入。 */
+  /** `debit` takes money from the bucket; `credit` gives it. `debit` 从桶中取走；`credit` 给入。 */
   direction: string
+  /** Which bucket moves: `available` or `held`. 移动哪个桶：可用或冻结。 */
+  bucket: string
   amount: number
   create_time: number
 }
@@ -97,6 +99,7 @@ export const EntrySchema = new EntitySchema<EconomyEntryEntity>({
     transaction_id: code(64),
     account_id: code(64),
     direction: code(8),
+    bucket: code(16),
     amount: counter(),
     create_time: createdColumn(),
   },

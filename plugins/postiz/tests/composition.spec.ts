@@ -41,16 +41,20 @@ describe('postiz composition on a real host', () => {
     await fiber.dispose()
   })
 
-  it('binds exactly the seven model tools under the app prefix', async () => {
+  it('binds exactly the eleven model tools under the app prefix', async () => {
     host = await mountAppHost({ taskCenter: true })
     const fiber = await host.ctx.plugin(postiz)
     /** 工具矩阵在装配期绑定（页面渲染时逐条挂进会话作用域）；这里断言绑定的那份 */
     const names = requireRuntime().tools.map((tool) => tool.name).sort()
     expect(names).toEqual([
+      'postiz__channel_action',
+      'postiz__connect_channel',
       'postiz__delete_post',
+      'postiz__finish_channel_connect',
       'postiz__list_channels',
       'postiz__list_posts',
       'postiz__post_detail',
+      'postiz__renew_channels',
       'postiz__reschedule_post',
       'postiz__submit_post',
       'postiz__suggest_slot',

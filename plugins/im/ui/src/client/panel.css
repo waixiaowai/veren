@@ -322,12 +322,20 @@
  * Three columns whose two side panes are sized by CSS custom properties the
  * workspace writes from `use-pane-state.ts`. A folded pane drops out of the
  * grid entirely (`data-side` / `data-rail`), so the chat area takes the space
- * rather than leaving a gap. The two edge handles are absolutely positioned on
- * the workspace box, which is why the grid itself carries no gutters.
+ * rather than leaving a gap.
+ *
+ * The chat pane then owns one gutter system: 24px of pane padding on each side,
+ * and inside it a single reading column capped at `--im-chat-column` (920px)
+ * that the header, timeline and composer all share, so their edges line up and
+ * wide windows gain symmetric whitespace instead of 1000px message lines.
  *
  * 三列布局，两个侧栏的宽度由工作区从 `use-pane-state.ts` 写入的 CSS 自定义属性决定。
  * 收起的窗格整个退出网格（`data-side` / `data-rail`），聊天区因此直接接管空间，不留缝。
- * 两个边缘把手绝对定位在工作区盒子上，网格本身因此不需要额外的沟槽。 */
+ *
+ * 聊天窗格自己的一套沟槽：两侧各 24px 窗格内边距，里面一条上限 `--im-chat-column`（920px）
+ * 的阅读列，页头、时间线与输入区共用它，因此三者边缘对齐；宽窗口得到对称留白，而不是一千像素
+ * 宽的消息行。
+ */
 
 .im-rooms {
   position: relative;
@@ -337,7 +345,9 @@
   flex: 1;
   min-height: 0;
   --im-side-width: 320px;
-  --im-rail-width: 240px;
+  --im-rail-width: 300px;
+  --im-chat-column: 920px;
+  --im-chat-gutter: 24px;
 }
 
 .im-rooms[data-side='open'] {
@@ -397,25 +407,32 @@
   );
 }
 
-/* The fold button floats just inside its pane's inner edge. It fades in on
- * workspace hover so a quiet chat stays quiet, and the workspace places it past
- * the seam so it never covers the divider's grab area.
- * 折叠按钮浮在窗格内侧边略往里处。工作区悬停时才浮现，安静聊天保持安静；工作区把它放在
- * 接缝之外，因此它从不盖住分隔条的抓取区。 */
+/* The fold button rides the pane seam itself: 24x24, centred both ways on the
+ * divider, on a surface chip with a subtle shadow so it reads as sitting on top
+ * of the seam rather than floating over content. It stays hover/focus-only, and
+ * because it is centred on the seam it only ever enters a pane's own gutter —
+ * never a title, a heading, or a message column.
+ * 折叠按钮长在窗格接缝上：24x24，横竖都居中于分隔条，表面色小片加一层淡阴影，读起来是压
+ * 在缝上而不是浮在内容上。它只在悬停/聚焦时出现；因为居中于接缝，它只会进入窗格自己的沟槽——
+ * 永远不盖住标题、小标题或消息列。 */
 .im-rail-toggle {
   position: absolute;
-  top: 4px;
+  top: 50%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: 1px solid var(--im-border-soft);
   border-radius: 8px;
   background: var(--im-surface);
+  box-shadow: var(--dsw-shadow-lv1);
   color: var(--im-muted);
   cursor: pointer;
+  /* Centre the chip on the seam without an off-grid margin, so the 4px spacing
+     audit stays clean. / 用位移而不是离格 margin 把按钮居中到接缝上，4px 间距审计保持干净。 */
+  translate: -50% -50%;
   opacity: 0;
   transition: opacity 150ms ease, color 150ms ease, border-color 150ms ease;
   z-index: 2;
@@ -433,13 +450,17 @@
 .im-room-rail {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 16px;
   width: var(--im-rail-width);
   flex: none;
   min-width: 0;
-  padding-left: 20px;
+  padding: 20px 24px 24px;
   border-left: 1px solid var(--dsw-alias-border-l3);
   overflow-y: auto;
+  /* The rail owns the only scrollbar in this column; reserving its gutter keeps
+     the member rows from shifting when a long roster starts to scroll. */
+  /* 信息栏独占这一列的滚动条；预留沟槽让成员行在名册变长、开始滚动时不左右跳。 */
+  scrollbar-gutter: stable;
 }
 
 .im-row { display: flex; align-items: center; gap: 8px; }
@@ -488,7 +509,9 @@
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 8px;
+  /* Vertical breathing room: rows read as separate objects, not a table. */
+  /* 纵向留白：每一行读起来是独立的对象，而不是一张表。 */
+  padding: 12px 8px;
   border: 1px solid transparent;
   border-radius: 12px;
   background: transparent;
@@ -545,33 +568,65 @@
 .im-rooms-main {
   display: flex;
   flex-direction: column;
-  gap: 0;
   min-width: 0;
   min-height: 0;
+  padding: 0 var(--im-chat-gutter);
+}
+
+/* The one reading column: header, timeline and composer share this box, so
+   their left and right edges line up on every window width. */
+/* 唯一的阅读列：页头、时间线与输入区共用这个盒子，因此在任何窗口宽度下左右边缘都对齐。 */
+.im-chat-column {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  width: 100%;
+  max-width: var(--im-chat-column);
+  min-width: 0;
+  min-height: 0;
+  margin: 0 auto;
 }
 
 .im-room-head {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding-bottom: 12px;
+  gap: 8px;
+  padding: 8px 0 16px;
   border-bottom: 1px solid var(--im-border-soft);
 }
 
-.im-room-head-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.im-room-head-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 
-.im-room-members { color: var(--im-muted); font-size: 12px; line-height: 17px; }
+.im-room-head-sub { display: flex; align-items: center; gap: 12px; min-width: 0; }
+
+.im-room-members {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--im-muted);
+  font-size: 12px;
+  line-height: 17px;
+  /* One line, always: the roster ellipsizes and its full text lives in the
+     element's title. / 永远一行：名册省略，完整文本留在元素的 title 里。 */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 .im-timeline {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 20px;
   margin: 0;
-  padding: 16px 4px;
+  padding: 20px 0;
   list-style: none;
   overflow-y: auto;
   flex: 1;
   min-height: 0;
+  /* Reserve the scrollbar's lane so a long timeline never moves the column, and
+     bubbles never run under the bar. */
+  /* 预留滚动条通道，长时线不会让列左右跳，气泡也永远不钻到滚动条下面。 */
+  scrollbar-gutter: stable;
 }
 
 .im-day {
@@ -670,7 +725,7 @@
 
 /* ---- composer ---- */
 
-.im-composer { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--im-border-soft); }
+.im-composer { display: flex; flex-direction: column; gap: 8px; padding: 16px 0 8px; border-top: 1px solid var(--im-border-soft); }
 
 .im-composer-box {
   display: flex;
@@ -844,6 +899,7 @@
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: 240px minmax(0, 1fr);
     grid-template-areas: 'side' 'chat';
+    --im-chat-gutter: 16px;
   }
   .im-rooms[data-side='closed'] { grid-template-rows: minmax(0, 1fr); }
   .im-rooms-side { padding-right: 0; }
@@ -1009,19 +1065,40 @@
 /* The chat area and the info rail are laid out by the conversation-layout block
  * above, where they share the workspace's custom-property widths. */
 
-.im-info { display: flex; flex-direction: column; gap: 8px; margin: 0; }
-.im-info-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.im-info-row dt { color: var(--im-muted); font-size: 12px; line-height: 17px; }
-.im-info-row dd { margin: 0; font-size: 12px; line-height: 17px; }
+.im-info { display: flex; flex-direction: column; gap: 12px; margin: 0; }
+.im-info-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.im-info-row dt { flex: none; color: var(--im-muted); font-size: 12px; line-height: 17px; }
+.im-info-row dd {
+  margin: 0;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 17px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.im-info-row dd.im-info-path { font-family: ui-monospace, monospace; }
 
-.im-info-sub { margin: 8px 0 0; color: var(--im-secondary); font-size: 12px; line-height: 17px; font-weight: 600; }
+.im-info-sub { margin: 0; color: var(--im-secondary); font-size: 12px; line-height: 17px; font-weight: 600; }
 
 .im-member-list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.im-member { display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 20px; }
+/* Member rows breathe: the same 8px gap plus a hair of vertical padding so a
+   long roster stays scannable. / 成员行有呼吸感：8px 间距加一点纵向内边距，长名册仍好扫。 */
+.im-member { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: 13px; line-height: 20px; }
 
 /* ---- room rail: inviting people and agents into a group ---- */
 
-.im-invite { display: flex; flex-direction: column; gap: 8px; }
+.im-invite {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--im-border-soft);
+}
+
+/* The invite action closes the rail as a full-width secondary button. */
+/* 邀请动作以整行宽的次级按钮收尾侧栏。 */
+.im-invite > .im-button { width: 100%; }
 .im-invite-picker { display: flex; flex-direction: column; gap: 8px; }
 
 /* 成员行的移除按钮与确认块：默认隐藏，悬停行时出现 */

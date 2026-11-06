@@ -39,7 +39,10 @@ export interface RoomsMainProps {
   readonly onRefresh: () => void
 }
 
-/** The open room: header, timeline, composer. */
+/**
+ * The open room: header, timeline, composer, all inside one reading column.
+ * 打开的房间：页头、时间线与输入区，全部装在同一个阅读列里。
+ */
 export function RoomsMain(props: RoomsMainProps): React.JSX.Element {
   const { state, t } = props
   const open = state.rooms.find(room => room.id === state.openRoomId)
@@ -48,22 +51,31 @@ export function RoomsMain(props: RoomsMainProps): React.JSX.Element {
   }
   return (
     <section className="im-rooms-main">
-      <RoomHead room={open} props={props} />
-      <Timeline {...props} />
-      <Composer room={open} t={t} people={props.people} participants={props.participants} sending={state.sending} onSend={props.onSend} />
-      {state.status === 'error' && (
-        <div className="im-error-row">
-          <p className="im-error">{t('errorPrefix')}：{state.error}</p>
-          <button type="button" className="im-button" onClick={props.onRefresh}>{t('retry')}</button>
-        </div>
-      )}
+      <div className="im-chat-column">
+        <RoomHead room={open} props={props} />
+        <Timeline {...props} />
+        <Composer room={open} t={t} people={props.people} participants={props.participants} sending={state.sending} onSend={props.onSend} />
+        {state.status === 'error' && (
+          <div className="im-error-row">
+            <p className="im-error">{t('errorPrefix')}：{state.error}</p>
+            <button type="button" className="im-button" onClick={props.onRefresh}>{t('retry')}</button>
+          </div>
+        )}
+      </div>
     </section>
   )
 }
 
-/** The room header: title, the first four member avatars and the member line. */
+/**
+ * The room header: title and avatar stack on the first line, the workspace
+ * affordance and the member line on the second. The member line is a single
+ * ellipsized line; its `title` keeps the full roster readable on hover.
+ * 房间页头：第一行是标题与头像栈，第二行是工作区入口与成员行。成员行单行省略，`title` 保留
+ * 完整名册供悬停查看。
+ */
 function RoomHead({ room, props }: { room: { title?: string, members: readonly string[] }, props: RoomsMainProps }): React.JSX.Element {
   const { t } = props
+  const labels = room.members.map(id => participantLabel(id, props.people, t, props.participants))
   return (
     <header className="im-room-head">
       <div className="im-room-head-line">
@@ -79,9 +91,11 @@ function RoomHead({ room, props }: { room: { title?: string, members: readonly s
           ))}
         </span>
       </div>
-      <p className="im-room-members">
-        {t('membersLabel')}：{room.members.map(id => participantLabel(id, props.people, t, props.participants)).join('、')}
-      </p>
+      <div className="im-room-head-sub">
+        <p className="im-room-members" title={`${t('membersLabel')}：${labels.join('、')}`}>
+          {t('membersLabel')}：{labels.join('、')}
+        </p>
+      </div>
     </header>
   )
 }

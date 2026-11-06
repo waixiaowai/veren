@@ -23,6 +23,7 @@ export interface ConversationService {
   ensureChannelRoom(input: {
     readonly roomId: string
     readonly title?: string
+    readonly workspacePath?: string
     readonly memberIds: readonly string[]
   }): Promise<Room>
   /** Create an internal room (group or direct). */
@@ -31,6 +32,7 @@ export interface ConversationService {
     readonly roomId?: string
     readonly kind: 'direct' | 'group'
     readonly title?: string
+    readonly workspacePath?: string
     readonly memberIds: readonly string[]
   }): Promise<Room>
   /** Seat more members in one group room (idempotent per member). */
@@ -49,6 +51,18 @@ export interface ConversationService {
     readonly roomId: string
     readonly actorId: string
     readonly targetId: string
+  }): Promise<Room>
+  /**
+   * Bind a group room's agent turns to one DSH workspace, or clear the binding
+   * (omit `workspacePath`) so they fall back to the deployment default. A
+   * direct room refuses; a same-value request writes nothing.
+   * 把群聊房间的智能体回合绑定到一个 DSH 工作区，或清除绑定（省略 `workspacePath`）让它们
+   * 回落到部署默认。私聊拒绝；同值请求不写任何东西。
+   */
+  setWorkspace(input: {
+    readonly roomId: string
+    readonly actorId: string
+    readonly workspacePath?: string
   }): Promise<Room>
   /** Read one room. */
   /** 读取一个房间。 */
@@ -117,6 +131,10 @@ export class ConversationFacade implements ConversationService {
 
   removeMember(input: Parameters<RoomService['removeMember']>[0]): Promise<Room> {
     return this.roomHalf.removeMember(input)
+  }
+
+  setWorkspace(input: Parameters<RoomService['setWorkspace']>[0]): Promise<Room> {
+    return this.roomHalf.setWorkspace(input)
   }
 
   room(roomId: string): Room | undefined {

@@ -2,12 +2,13 @@
  * The authoritative `im_conversation` storage domain: one zod schema per
  * durable table, the domain definition, and the one-opened-domain type.
  *
- * Version stays 1 (same rule as the `im` domain): new tables read as empty in
- * files written before them, so a pre-conversation storage file still opens.
+ * Version stays 1 (same rule as the `im` domain): new columns read as absent in
+ * files written before them, so a pre-workspace-binding storage file still
+ * opens.
  * 权威的 `im_conversation` 存储域：每张持久表一个 zod schema、域定义，以及已打开域的类型。
  *
- * 版本保持 1（与 `im` 域同一规则）：更早写下的文件把新表读作空表，因此会话域之前的存储文件
- * 仍能打开。
+ * 版本保持 1（与 `im` 域同一规则）：更早写下的文件把新列读作缺省值，因此工作区绑定之前的
+ * 存储文件仍能打开。
  *
  * @module @veren/im-conversation/schema
  */
@@ -21,6 +22,7 @@ const roomSchema = z.object({
   id: z.string().min(1),
   kind: z.enum(['direct', 'group']),
   title: z.string().optional(),
+  workspace_path: z.string().optional(),
   members: z.array(z.string()),
   created_at: z.number(),
   updated_at: z.number(),

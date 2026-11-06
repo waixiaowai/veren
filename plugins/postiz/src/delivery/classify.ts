@@ -20,18 +20,24 @@ export interface ClassifiedFailure {
  * the delivery-side prefixes (the mock mints these errors; each real adapter replaces them) */
 const REJECTED_PREFIX = 'MOCK_REJECTED'
 const UNKNOWN_PREFIX = 'MOCK_TIMEOUT'
+const UNAUTHORIZED_PREFIX = 'MOCK_UNAUTHORIZED'
 
 /**
  * 分类一次投递异常。
+ * - `retry`：平台说不认识这个令牌 → 刷新一次再试一次（C6）；
  * - `rejected`：平台明确拒绝 → 失败落定，引用平台原因；
  * - `unknown`：超时不可判定 → 结果未确认，不再投递；
  * - 其余：未知异常 → 失败落定（不自动重试）。
- * Classifies one delivery error. `rejected` lands as a failure with the
- * platform reason; `unknown` marks the outcome unconfirmed and never
- * redelivers; anything else lands as a plain failure (no auto retry).
+ * Classifies one delivery error. `retry` means the platform did not accept the
+ * token, so the caller refreshes once and retries once (C6); `rejected` lands
+ * as a failure with the platform reason; `unknown` marks the outcome
+ * unconfirmed and never redelivers; anything else lands as a plain failure.
  */
 export function classifyDeliveryError(error: unknown): ClassifiedFailure {
   const text = errorTextOf(error)
+  if (text.startsWith(UNAUTHORIZED_PREFIX)) {
+    return { classification: 'retry', code: 'TOKEN_EXPIRED', message: '平台未接受当前令牌，已尝试刷新后重投' }
+  }
   if (text.startsWith(REJECTED_PREFIX)) {
     return {
       classification: 'rejected',

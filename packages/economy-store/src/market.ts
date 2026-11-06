@@ -31,6 +31,10 @@ export interface EconomyListingEntity {
   dependencies: readonly string[]
   /** The author's price in VC, excluding fees. 作者的 VC 报价，不含手续费。 */
   price: number
+  /** `permanent`, `uses` or `duration`: the license terms a buyer receives. 买方获得的授权方式。 */
+  license_mode: string
+  /** The use count a counted license grants; null for other modes. 次数型授权授予的次数；其他方式为空。 */
+  license_uses: number | null
   /** `visible`, `hidden` or `delisted`. 可见、隐藏或已下架。 */
   status: string
   current_version_id: string | null
@@ -51,6 +55,8 @@ export const ListingSchema = new EntitySchema<EconomyListingEntity>({
     summary: body(),
     dependencies: stringList(),
     price: counter(),
+    license_mode: code(16),
+    license_uses: optionalMoney(),
     status: code(16),
     current_version_id: optionalCode(64),
     ...auditColumns(),

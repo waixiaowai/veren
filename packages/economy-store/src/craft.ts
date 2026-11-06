@@ -34,6 +34,12 @@ export interface EconomyCraftEntity {
   status: string
   /** The non-refundable review fee, in VC. 不可退的 VC 审核费。 */
   review_fee: number
+  /** The price the author will sell the published product at. 作者发布后的售价。 */
+  price: number
+  /** The license terms buyers will receive. 买方获得的授权方式。 */
+  license_mode: string
+  /** The use count of a counted license. 次数型授权的次数。 */
+  license_uses: number | null
   /** The transaction that paid the fee. 支付审核费的交易。 */
   transaction_id: string | null
   reviewer_id: string | null
@@ -60,6 +66,9 @@ export const CraftSchema = new EntitySchema<EconomyCraftEntity>({
     test_evidence: stringList(),
     status: code(16),
     review_fee: counter(),
+    price: counter(),
+    license_mode: code(16),
+    license_uses: optionalMoney(),
     transaction_id: optionalCode(64),
     reviewer_id: optionalCode(64),
     version_id: optionalCode(64),
@@ -116,6 +125,8 @@ export interface EconomyNegotiationEntity {
   proposer_id: string
   proposer_controller: string
   body: string
+  /** The proposed new amount, when the negotiation is about a price. 议价提议的新金额。 */
+  amount: number | null
   /** `open`, `accepted` or `rejected`. 待定、已接受或已拒绝。 */
   status: string
   create_time: number
@@ -134,6 +145,7 @@ export const NegotiationSchema = new EntitySchema<EconomyNegotiationEntity>({
     proposer_id: code(64),
     proposer_controller: code(64),
     body: body(),
+    amount: optionalMoney(),
     status: code(16),
     create_time: money(),
     decided_at: optionalMoney(),

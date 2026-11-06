@@ -13,9 +13,14 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
+// 类型-only：拉取 ctx.workspaceRegistry 的 declaration merging（房间工作区绑定的候选来源）
+// / type-only: pulls the ctx.workspaceRegistry declaration merging (room workspace candidates)
+import type {} from '@deepseek-ai/dsh-workspace'
+import { ImError } from '@veren/im'
 import { getOrThrow } from '@veren/core'
 import { ConversationToken } from './service.ts'
 import type { ConversationService } from './service.ts'
+import type { RoomWorkspaceOption } from './types.ts'
 
 /**
  * The owner participant every web-panel write speaks as. The panel is the
@@ -25,15 +30,23 @@ import type { ConversationService } from './service.ts'
  */
 const OWNER_PARTICIPANT = 'human:owner'
 
+/** The workspace picker's options plus the deployment default they mark. */
+/** 工作区选择器的选项，以及它们所标记的部署默认。 */
+interface WorkspaceCatalog {
+  readonly options: RoomWorkspaceOption[]
+  readonly defaultPath?: string
+}
+
 /**
  * The web surface over the conversation facade. Injects the conversation
  * token: the same plugin's apply provided it a tick earlier, and cordis
- * resolves the token whenever it is ready (G13).
+ * resolves the token whenever it is ready (G13). The workspace registry is how
+ * a room's agent turns get bound to a DSH workspace.
  * 会话门面之上的 Web 面。注入会话令牌：同一插件的 apply 稍早提供了它，cordis 在就绪时
- * 解析令牌（G13）。
+ * 解析令牌（G13）。工作区注册表是房间智能体回合绑定到某个 DSH 工作区的来源。
  */
 export class ConversationRemoteService extends TypertRemoteService {
-  static inject = ['imConversation']
+  static inject = ['imConversation', 'workspaceRegistry']
 
   private readonly conversation: ConversationService
 
@@ -42,10 +55,23 @@ export class ConversationRemoteService extends TypertRemoteService {
     this.conversation = getOrThrow(ctx, ConversationToken)
   }
 
-  /** Every room, projection included. */
+  /**
+   * Every room, plus the workspaces a room may be bound to. `workspaces`
+   * carries `isDefault` for exactly the deployment default workspace
+   * `initializeDefault` resolves; a throwing resolver states that the default
+   * already exists and yields no path. An empty registry yields an empty list.
+   * 全部房间，外加房间可以绑定的工作区。`workspaces` 只为 `initializeDefault` 解析出的那个
+   * 部署默认工作区标记 `isDefault`；抛错的解析器只陈述「默认已存在」并不产出路径。空注册表
+   * 产出空列表。
+   */
   @Remote('rooms')
   async rooms() {
-    return { rooms: this.conversation.rooms() }
+    const catalog = await this.workspaceCatalog()
+    return {
+      rooms: this.conversation.rooms(),
+      workspaces: catalog.options,
+      ...(catalog.defaultPath === undefined ? {} : { defaultWorkspacePath: catalog.defaultPath }),
+    }
   }
 
   /** One room's memberships, roster order. */
@@ -88,19 +114,47 @@ export class ConversationRemoteService extends TypertRemoteService {
    * Create one internal room (group or direct) and seat its members. This is
    * the panel's "new conversation" entry: without it a room can only appear
    * from channel ingest, which leaves a host without a bound channel unusable.
+   * A request without `workspacePath` binds the deployment default; a supplied
+   * path must be one the registry lists.
    * 创建一个内部房间（群聊或私聊）并安排成员座位。这是面板的「新建会话」入口：没有它，
-   * 房间只能由渠道入站产生，未绑定渠道的宿主将无法使用。
+   * 房间只能由渠道入站产生，未绑定渠道的宿主将无法使用。未给 `workspacePath` 的请求绑定部署
+   * 默认；给出的路径必须是注册表列出的那一个。
    */
   @Remote('createRoom')
   async createRoom(request: {
     readonly kind: 'direct' | 'group'
     readonly title?: string
     readonly memberIds: readonly string[]
+    readonly workspacePath?: string
   }) {
+    const catalog = await this.workspaceCatalog()
+    if (request.workspacePath !== undefined) this.requireKnownPath(catalog, request.workspacePath)
+    const workspacePath = request.workspacePath ?? catalog.defaultPath
     const room = await this.conversation.createRoom({
       kind: request.kind,
       ...(request.title === undefined ? {} : { title: request.title }),
+      ...(workspacePath === undefined ? {} : { workspacePath }),
       memberIds: [...request.memberIds],
+    })
+    return { room }
+  }
+
+  /**
+   * Switch one group room onto a DSH workspace, acting as the workspace owner
+   * like every other panel write. The path must be one the registry lists;
+   * the domain refuses a direct room and treats a same-value request as a
+   * no-op.
+   * 把一个群聊房间切换到某个 DSH 工作区，行动方与其余面板写入一样是工作区所有者。路径必须
+   * 在注册表列表内；领域层拒绝私聊，并把同值请求当作无操作。
+   */
+  @Remote('setRoomWorkspace')
+  async setRoomWorkspace(request: { readonly roomId: string; readonly workspacePath: string }) {
+    const catalog = await this.workspaceCatalog()
+    this.requireKnownPath(catalog, request.workspacePath)
+    const room = await this.conversation.setWorkspace({
+      roomId: request.roomId,
+      actorId: OWNER_PARTICIPANT,
+      workspacePath: request.workspacePath,
     })
     return { room }
   }
@@ -158,5 +212,39 @@ export class ConversationRemoteService extends TypertRemoteService {
   async markRead(request: { readonly roomId: string; readonly participantId: string; readonly sequence: number }) {
     const cursor = await this.conversation.markRead(request.roomId, request.participantId, request.sequence)
     return { cursor }
+  }
+
+  /**
+   * Read the host's workspace registry as picker options. The deployment
+   * default is the workspace `initializeDefault` resolves; the thrown resolver
+   * is how the registry says the default already exists, so a rejection is the
+   * ordinary "default is set" answer, not a failure.
+   * 把宿主的工作区注册表读成选择项。部署默认就是 `initializeDefault` 解析出的工作区；抛错的
+   * 解析器是注册表表达「默认已存在」的方式，因此拒绝是「默认已设置」的常规答复，不是失败。
+   */
+  private async workspaceCatalog(): Promise<WorkspaceCatalog> {
+    const registry = this.ctx.workspaceRegistry
+    const workspaces = registry.list()
+    if (workspaces.length === 0) return { options: [] }
+    const preferred = await registry.initializeDefault(async () => {
+      throw new Error('im-conversation: the default workspace already exists; the resolver must not run')
+    }).catch(() => undefined)
+    const defaultPath = preferred?.path
+    return {
+      options: workspaces.map(workspace => ({
+        id: String(workspace.id),
+        title: workspace.title,
+        path: workspace.path,
+        isDefault: workspace.path === defaultPath,
+      })),
+      ...(defaultPath === undefined ? {} : { defaultPath }),
+    }
+  }
+
+  /** Reject a workspace path the registry does not list. */
+  /** 拒绝一个注册表未列出的工作区路径。 */
+  private requireKnownPath(catalog: WorkspaceCatalog, path: string): void {
+    if (catalog.options.some(option => option.path === path)) return
+    throw new ImError('INVALID_ARGUMENT', `unknown workspace path: ${path}`)
   }
 }

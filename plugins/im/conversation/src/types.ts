@@ -34,6 +34,14 @@ export interface Room {
   /** 人类可读标题；渠道房间缺省取 provider 会话标题。 */
   title?: string
   /**
+   * Canonical DSH workspace path this room's agent turns run in. Absent means
+   * the deployment default workspace — the same resolution a turn without a
+   * binding has always used.
+   * 本房间智能体回合运行的规范 DSH 工作区路径。缺省表示部署默认工作区——与没有绑定的回合
+   * 一直沿用的解析完全一致。
+   */
+  readonly workspacePath?: string
+  /**
    * Ordered member-id projection for listings. The membership table is the
    * truth; this array is a cache the service keeps in step.
    * 列表用的有序成员投影。成员关系表才是真值；这个数组只是服务随手维护的缓存。
@@ -41,6 +49,20 @@ export interface Room {
   readonly members: readonly string[]
   readonly createdAt: number
   readonly updatedAt: number
+}
+
+/**
+ * One selectable DSH workspace in the panel's room-binding picker: the
+ * registry id (a stable uuid, never the path), the display title, the
+ * canonical path a turn runs in, and whether this is the deployment default.
+ * 面板房间绑定选择器里的一个可选 DSH 工作区：注册表 id（稳定 uuid，绝非路径）、显示标题、
+ * 回合运行的规范路径，以及它是否是部署默认。
+ */
+export interface RoomWorkspaceOption {
+  readonly id: string
+  readonly title: string
+  readonly path: string
+  readonly isDefault: boolean
 }
 
 /** One room membership row: the permission truth (design: 投影不是权限依据). */

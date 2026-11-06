@@ -7,14 +7,26 @@
  * @module @veren/postiz/runtime
  */
 import type { ChannelRegistry } from './channel/registry.ts'
+import type { AuthGrant, ChannelCredential } from './domain/contract.ts'
 import type { ScheduleRequest, ScheduleResult, SubmitInput, SubmitResult, WorkflowRegistry } from './domain/inputs.ts'
-import type { PostRow } from './store/rows.ts'
+import type { IntegrationRow, PostRow } from './store/rows.ts'
 import type { PublishingStorage } from './store/store.ts'
 import type { SubmitFaces } from './authoring/submit.ts'
 import type { SchedulerFaces } from './scheduling/scheduler.ts'
+import type { ChannelAction } from './channel/governance.ts'
 
 /** 提交/排期都面向的组织 id / the organization every submission and schedule routes to */
 export const DEFAULT_ORG = 'main'
+
+/** 渠道治理面（授权 + 生命周期 + 配额）/ the channel-governance faces (authorization + lifecycle + quota) */
+export interface ChannelFaces {
+  readonly beginAuthorization: (organizationId: string, providerIdentifier: string) => Promise<AuthGrant>
+  readonly completeAuthorization: (organizationId: string, stateToken: string, code: string) => Promise<{ integration: IntegrationRow, updated: boolean }>
+  readonly applyAction: (organizationId: string, channelId: string, action: ChannelAction) => Promise<IntegrationRow>
+  readonly renew: () => Promise<string[]>
+  readonly refreshForRetry: (row: IntegrationRow) => Promise<{ integration: IntegrationRow, retryable: boolean }>
+  readonly quotaOf: (organizationId: string) => { plan: string, limit: number, used: number }
+}
 
 /** 装配出的全部面 / the assembled faces */
 export interface PostizFaces {
@@ -23,6 +35,8 @@ export interface PostizFaces {
   readonly workflows: WorkflowRegistry & { enqueueOccurrence: (rootPostId: string, occurrence: number, waitMs: number) => Promise<void> }
   readonly submitFaces: SubmitFaces
   readonly schedulerFaces: SchedulerFaces
+  /** 渠道治理面（授权/生命周期/续期/配额）/ the channel-governance faces */
+  readonly channelFaces: ChannelFaces
   /** 就地提交绑定（submit 的闭包）/ the bound submission (submit's closure) */
   readonly submitBound: (input: SubmitInput) => Promise<SubmitResult>
   /** 排期绑定（schedule 的闭包）/ the bound schedule (schedule's closure) */
@@ -49,8 +63,9 @@ export function assembleFaces(args: AssembleArgs): PostizFaces {
   const startWorkflows = (rootPostIds: readonly string[], publishAtUtc: string): Promise<boolean[]> => startWorkflowsOf(args, rootPostIds, publishAtUtc)
   const submitFaces = { store: storage, registry, startWorkflows, nowUtc }
   const schedulerFaces = { store: storage, workflows, nowUtc }
+  const channelFaces = assembleChannelFaces(args)
   return {
-    storage, registry, workflows, submitFaces, schedulerFaces,
+    storage, registry, workflows, submitFaces, schedulerFaces, channelFaces,
     submitBound: (input) => submit(submitFaces, input),
     scheduleBound: (request) => schedule(schedulerFaces, request),
     deleteBound: (organizationId, rootPostId) => deleteGroupOf(args, organizationId, rootPostId),
@@ -61,12 +76,41 @@ export function assembleFaces(args: AssembleArgs): PostizFaces {
   }
 }
 
+/** 渠道治理面的组装（授权、生命周期、续期、配额）/
+ * the channel-governance faces' assembly (authorization, lifecycle, renewal, quota) */
+function assembleChannelFaces(args: AssembleArgs): ChannelFaces {
+  const { storage, registry } = args
+  const nowMs = (): number => Date.now()
+  const faces = {
+    store: storage,
+    registry,
+    assertQuota: (organizationId: string, reauthorizing: boolean) =>
+      assertChannelQuota({ store: storage, planOf: () => DEFAULT_PLAN }, organizationId, reauthorizing),
+    notifyReconnect: async (row: IntegrationRow, reason: string) => { await args.notifyReconnect?.(row, reason) },
+    nowMs,
+    nowUtc: () => new Date(nowMs()).toISOString(),
+  }
+  return {
+    beginAuthorization: (organizationId, providerIdentifier) => beginAuthorization(faces, { organizationId, providerIdentifier }),
+    completeAuthorization: (organizationId, stateToken, code) => completeAuthorization(faces, { organizationId, stateToken, code }),
+    applyAction: (organizationId, channelId, action) => applyChannelAction(faces, { organizationId, channelId, action }),
+    renew: () => renewExpiring(faces),
+    refreshForRetry: (row) => refreshForRetry(faces, row),
+    quotaOf: (organizationId) => quotaSnapshot({ store: storage, planOf: () => DEFAULT_PLAN }, organizationId),
+  }
+}
+
 /** 装配实参 / the assembly args */
 export interface AssembleArgs {
   readonly storage: PublishingStorage
   readonly registry: ChannelRegistry
   readonly workflows: WorkflowRegistry & { enqueueOccurrence: (rootPostId: string, occurrence: number, waitMs: number) => Promise<void> }
+  /** 需重连通知（入口绑定任务中心）/ the reconnect notice (the entry binds the task center) */
+  readonly notifyReconnect?: (row: IntegrationRow, reason: string) => Promise<void>
 }
+
+/** 单组织部署的套餐档位（联网计费前的静态档位）/ the plan tier of a single-tenant deployment (static until billing wires in) */
+const DEFAULT_PLAN: PlanTier = 'STANDARD'
 
 /** 每渠道根各自登记一条作业 / registers one job per channel root */
 async function startWorkflowsOf(args: AssembleArgs, rootPostIds: readonly string[], publishAtUtc: string): Promise<boolean[]> {
@@ -78,10 +122,13 @@ async function startWorkflowsOf(args: AssembleArgs, rootPostIds: readonly string
   return started
 }
 
-/* 提交/排期直接 import 自己的领域模块（无环：submit/scheduler 不依赖本文件）/
-   The bindings import the domain modules directly (no cycle: neither submit nor scheduler depends on this file). */
+/* 提交/排期/渠道直接 import 自己的领域模块（无环：它们不依赖本文件）/
+   The bindings import the domain modules directly (no cycle: none of them depends on this file). */
 import { submit } from './authoring/submit.ts'
 import { schedule } from './scheduling/scheduler.ts'
+import { beginAuthorization, completeAuthorization } from './channel/authorization.ts'
+import { applyChannelAction, refreshForRetry, renewExpiring } from './channel/governance.ts'
+import { assertChannelQuota, quotaSnapshot, type PlanTier } from './billing/quota.ts'
 
 /** 提交绑定 / the submission binding */
 export async function submitBind(faces: PostizFaces, input: SubmitInput): Promise<SubmitResult> {

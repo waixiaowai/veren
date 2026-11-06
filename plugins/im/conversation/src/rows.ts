@@ -22,6 +22,9 @@ export interface RoomRow {
   id: string
   kind: RoomKind
   title?: string
+  /** Canonical DSH workspace path; absent = the deployment default. */
+  /** 规范 DSH 工作区路径；缺省 = 部署默认。 */
+  workspace_path?: string
   members: string[]
   created_at: number
   updated_at: number
@@ -103,6 +106,7 @@ export function roomOf(row: RoomRow): Room {
     id: row.id,
     kind: row.kind,
     ...(row.title === undefined ? {} : { title: row.title }),
+    ...(row.workspace_path === undefined ? {} : { workspacePath: row.workspace_path }),
     members: [...row.members],
     createdAt: row.created_at,
     updatedAt: row.updated_at,

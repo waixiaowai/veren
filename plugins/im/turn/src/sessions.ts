@@ -24,14 +24,12 @@ import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { Context } from '@deepseek-ai/cordis'
 import type { AgentOptions } from '@deepseek-ai/dsh-agent'
 import type { SessionId, SessionEvent } from '@deepseek-ai/dsh-session'
-// 类型-only：拉取 ctx.workspaceRegistry 的 declaration merging（会话 cwd 归属解析）
-// / type-only: pulls the ctx.workspaceRegistry declaration merging (session cwd membership)
-import type {} from '@deepseek-ai/dsh-workspace'
 // 类型-only：拉取 ctx.agentDefaultModel 的 declaration merging（部署默认模型）
 // / type-only: pulls the ctx.agentDefaultModel declaration merge (deployment default model)
 import type {} from '@deepseek-ai/dsh-agent-default-model'
 import { ImError } from '@veren/im'
 import { errorMessage } from './errors.ts'
+import { defaultWorkspacePath, sessionKey } from './session-workspace.ts'
 
 /**
  * The prompt-provenance source carried by every turn's user message (declared
@@ -95,6 +93,26 @@ export async function presetForParticipant(ctx: Context, agentId: string): Promi
 function agentOptionsOf(ctx: Context): { agentOptions: AgentOptions } {
   const selection = ctx.agentDefaultModel.currentSelection()
   return { agentOptions: { provider: selection.provider, model: selection.model } }
+}
+
+/**
+ * Resolve the default workspace path for new sessions — same shape as
+ * app-host's pageSessionWorkspace: the durable default when present, else the
+ * oldest workspace; no registry or empty registry falls back to process.cwd().
+ * 为新会话解析默认工作区路径——与 app-host 的 pageSessionWorkspace 同构：有持久默认用
+ * 默认，否则取最早创建的工作区；无 registry 或空 registry 退回进程 cwd。
+ */
+async function sessionWorkspace(ctx: Context): Promise<string> {
+  try {
+    const workspaces = ctx.workspaceRegistry.list()
+    if (workspaces.length === 0) return process.cwd()
+    const preferred = await ctx.workspaceRegistry.initializeDefault(async () => {
+      throw new Error('im-turn: the default workspace already exists; the resolver must not run')
+    }).catch(() => undefined)
+    return preferred?.path ?? workspaces[workspaces.length - 1]!.path
+  } catch {
+    return process.cwd()
+  }
 }
 
 /**

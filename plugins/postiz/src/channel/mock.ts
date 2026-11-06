@@ -52,13 +52,36 @@ const MOCK_DESCRIPTOR: ChannelDescriptor = {
  */
 export function createMockAdapter(options: MockOptions = {}): ChannelAdapter {
   const clock = options.now ?? (() => Date.now())
+  /** 一次性未授权：只在第一次投递时拒绝令牌（C6 的刷新重试路径）/
+   * a one-shot unauthorized: only the first submission rejects the token (C6's refresh-and-retry path) */
+  let unauthorizedLeft = options.unauthorizedOnce === true ? 1 : 0
+  const behaviors: MockOptions = options
+  const onceAware: MockOptions = {
+    ...behaviors,
+    get failure() {
+      if (unauthorizedLeft > 0) { unauthorizedLeft -= 1; return 'unauthorized' }
+      return behaviors.failure
+    },
+  }
   return {
     capability: MOCK_CAPABILITY,
     descriptor: MOCK_DESCRIPTOR,
-    publish: (item) => publishAttempt(item, clock, options),
-    comment: (parentPlatformId, item) => commentAttempt(parentPlatformId, item, clock, options),
-    checkStatus: (token, pendingToken) => checkPending(token, pendingToken, clock, options),
+    publish: (item) => publishAttempt(item, clock, onceAware),
+    comment: (parentPlatformId, item) => commentAttempt(parentPlatformId, item, clock, onceAware),
+    checkStatus: (token, pendingToken) => checkPending(token, pendingToken, clock, behaviors),
     finalize: async (token, pendingToken) => finalizePending(token, pendingToken, clock),
+    ...authorizationHooksOf(options, clock),
+  }
+}
+
+/** 授权三件（发起/换取/续期）：假流程也要遵守真语义——每次给新令牌、续期可被拒 /
+ * the three authorization hooks (begin/exchange/refresh): the fake flow keeps
+ * the real semantics — a fresh token per exchange, a renewal that can be refused */
+function authorizationHooksOf(options: MockOptions, clock: () => number): Pick<ChannelAdapter, 'beginAuthorization' | 'completeAuthorization' | 'refresh'> {
+  const expiresAt = (): string | undefined => options.tokenLifetimeSeconds === undefined
+    ? undefined
+    : new Date(clock() + options.tokenLifetimeSeconds * 1000).toISOString()
+  return {
     beginAuthorization: async (organizationId) => ({
       url: `https://mock.platform/oauth?org=${encodeURIComponent(organizationId)}`,
       stateToken: `mock-state-${clock()}`,
@@ -66,11 +89,10 @@ export function createMockAdapter(options: MockOptions = {}): ChannelAdapter {
     }),
     completeAuthorization: async (code) => ({
       internalId: code,
-      accessToken: `mock-access-${code}`,
-      refreshToken: options.refreshDenied === true ? undefined : `mock-refresh-${code}`,
-      expiresAtUtc: options.tokenLifetimeSeconds === undefined
-        ? undefined
-        : new Date(clock() + options.tokenLifetimeSeconds * 1000).toISOString(),
+      /** 每次换取都发新访问令牌（与真实平台一致）/ a fresh access token per exchange (as a real platform does) */
+      accessToken: `mock-access-${code}-${clock()}`,
+      refreshToken: `mock-refresh-${code}`,
+      expiresAtUtc: expiresAt(),
       profileName: `Mock ${code}`,
     }),
     refresh: async (refreshToken) => {
@@ -79,9 +101,7 @@ export function createMockAdapter(options: MockOptions = {}): ChannelAdapter {
         internalId: refreshToken.replace('mock-refresh-', ''),
         accessToken: `mock-access-refreshed-${clock()}`,
         refreshToken,
-        expiresAtUtc: options.tokenLifetimeSeconds === undefined
-          ? undefined
-          : new Date(clock() + options.tokenLifetimeSeconds * 1000).toISOString(),
+        expiresAtUtc: expiresAt(),
       }
     },
   }
@@ -96,6 +116,9 @@ export interface MockOptions {
   readonly failure?: 'reject' | 'timeout' | 'unauthorized'
   /** 平台拒绝时给回的原文 / the raw body returned on rejection */
   readonly rejectBody?: string
+  /** 一次性未授权：第一次投递被平台拒令牌，刷新后重投即成功（C6）/
+   * a one-shot unauthorized: the first submission rejects the token and the retry after a refresh succeeds (C6) */
+  readonly unauthorizedOnce?: boolean
   /** 续期被拒（C4：转"需重连"）/ a refused renewal (C4: becomes "reconnect needed") */
   readonly refreshDenied?: boolean
   /** 令牌寿命（秒；缺省=永久令牌）/ the token lifetime in seconds (absent = permanent) */
@@ -111,13 +134,15 @@ export interface MockOptions {
  * The opaque pending token: `p:<acceptedUnixMs>`; checkStatus counts pendingSeconds from acceptance.
  */
 function issueReceipt(item: PublishItem, clock: () => number, options: MockOptions): PlatformReceipt {
-  if (options.failure === 'reject') {
+  /** 只读一次 failure：它可能是一次性 getter（consumes the one-shot getter exactly once） */
+  const failure = options.failure
+  if (failure === 'reject') {
     throw new Error(`MOCK_REJECTED: ${options.rejectBody ?? 'platform said no'}`)
   }
-  if (options.failure === 'timeout') {
+  if (failure === 'timeout') {
     throw new Error('MOCK_TIMEOUT: the submission neither resolved nor failed within budget')
   }
-  if (options.failure === 'unauthorized') {
+  if (failure === 'unauthorized') {
     throw new Error('MOCK_UNAUTHORIZED: the access token was rejected at delivery time')
   }
   const now = clock()

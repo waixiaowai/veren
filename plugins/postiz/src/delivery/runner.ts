@@ -41,6 +41,12 @@ export interface RunnerFaces {
   readonly advanceRepeat: (root: PostRow, publishedAtUtc: string) => Promise<boolean>
   /** 载荷重入队（stage 步进的关键）/ the payload requeue (the key to stage stepping) */
   readonly requeue: Requeue
+  /**
+   * 令牌刷新（C6：投递时未授权 → 刷新一次再试一次）。缺席表示该部署不做运行时刷新。
+   * The token refresh (C6: refresh once and retry once on an unauthorized
+   * response). Absent means the deployment performs no runtime refresh.
+   */
+  readonly refreshIntegration?: (integration: IntegrationRow) => Promise<{ readonly integration: IntegrationRow; readonly retryable: boolean }>
   readonly nowUtc: () => string
 }
 
@@ -95,8 +101,10 @@ async function stageDeliver(faces: RunnerFaces, root: PostRow): Promise<void> {
 
 /**
  * 已到点的主帖投递：先账后投；回执 pending 就地转查询 stage。
+ * 命中未授权时刷新一次再试一次（C6）；刷新被拒即转"需重连"落定失败。
  * Delivers a due root: ledger first, delivery second; a pending receipt turns
- * into the polling stage inline.
+ * into the polling stage inline. An unauthorized response refreshes once and
+ * retries once (C6); a refused refresh lands as "reconnect needed".
  */
 async function deliverRoot(faces: RunnerFaces, root: PostRow, integration: IntegrationRow, adapter: import('../domain/contract.ts').ChannelAdapter): Promise<void> {
   const attempt = await beginAttempt(faces, root, 1)
@@ -104,8 +112,59 @@ async function deliverRoot(faces: RunnerFaces, root: PostRow, integration: Integ
     const receipt = await adapter.publish(publishItemOf(root), integration.token)
     await advance(faces, root, integration, attempt.attemptId, receipt, 0)
   } catch (error) {
-    await failAttempt(faces, root, integration, attempt.attemptId, error)
+    await retryAfterRefresh(faces, root, integration, adapter, attempt.attemptId, error)
   }
+}
+
+/** 分类后的重试决策：仅"未授权"刷新一次；其余直接落定 / the classified retry decision: only "unauthorized" refreshes once; anything else lands */
+async function retryAfterRefresh(
+  faces: RunnerFaces,
+  root: PostRow,
+  integration: IntegrationRow,
+  adapter: import('../domain/contract.ts').ChannelAdapter,
+  attemptId: string,
+  error: unknown,
+): Promise<void> {
+  const classified = classifyDeliveryError(error)
+  if (classified.classification !== 'retry' || faces.refreshIntegration === undefined) {
+    await failAttempt(faces, root, integration, attemptId, error)
+    return
+  }
+  const refreshed = await faces.refreshIntegration(integration)
+  if (!refreshed.retryable) {
+    await attemptUnauthorized(faces, root, refreshed.integration, attemptId, error)
+    return
+  }
+  await retryPublishOnce(faces, root, refreshed.integration, adapter, attemptId)
+}
+
+/** 刷新后的一次重投（唯一允许的自动重试）/ the single retry after a refresh (the only automatic retry) */
+async function retryPublishOnce(
+  faces: RunnerFaces,
+  root: PostRow,
+  integration: IntegrationRow,
+  adapter: import('../domain/contract.ts').ChannelAdapter,
+  attemptId: string,
+): Promise<void> {
+  try {
+    const receipt = await adapter.publish(publishItemOf(root), integration.token)
+    await advance(faces, root, integration, attemptId, receipt, 0)
+  } catch (error) {
+    await failAttempt(faces, root, integration, attemptId, error)
+  }
+}
+
+/** 刷新被拒：落定失败并明确要重连（不重投）/ a refused refresh: land a failure that names the reconnect, never redeliver */
+async function attemptUnauthorized(
+  faces: RunnerFaces,
+  root: PostRow,
+  integration: IntegrationRow,
+  attemptId: string,
+  error: unknown,
+): Promise<void> {
+  await writeErrorRow(faces, root, integration, classifyDeliveryError(error), error)
+  await settleAttempt(faces, root, attemptId, 'failed', undefined, undefined)
+  await landFailure(faces, root, 'RECONNECT_REQUIRED', '渠道授权已失效，请重新连接该渠道后重新排期')
 }
 
 /**
