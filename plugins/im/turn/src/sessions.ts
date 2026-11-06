@@ -1,6 +1,7 @@
 /**
  * Session provisioning for turns: one DSH session per agent participant per
- * room, resumed after restarts, preset-backed when the participant names one.
+ * room (per bound workspace when the room binds one), resumed after restarts,
+ * preset-backed when the participant names one.
  *
  * The agent IS a DSH preset (workspace decision): `agent:<presetId>` sessions
  * carry `meta.agentPreset`, the default agent's sessions run the deployment
@@ -8,8 +9,8 @@
  * `agentDefaultModel`, same selection path as app-host and the webhook
  * session creation.
  *
- * 回合的会话筹备：每个智能体参与者每个房间一个 DSH 会话，重启后恢复，参与者指名 preset
- * 时以 preset 为人格。
+ * 回合的会话筹备：每个智能体参与者每个房间一个 DSH 会话（房间绑定工作区时按工作区各一个），
+ * 重启后恢复，参与者指名 preset 时以 preset 为人格。
  *
  * 智能体就是 DSH preset（工作区裁定）：`agent:<presetId>` 的会话携带 `meta.agentPreset`；
  * 默认智能体的会话以部署人格运行。模型/provider 缺省来自部署的 `agentDefaultModel`，与
@@ -95,46 +96,6 @@ function agentOptionsOf(ctx: Context): { agentOptions: AgentOptions } {
   return { agentOptions: { provider: selection.provider, model: selection.model } }
 }
 
-/**
- * Resolve the default workspace path for new sessions — same shape as
- * app-host's pageSessionWorkspace: the durable default when present, else the
- * oldest workspace; no registry or empty registry falls back to process.cwd().
- * 为新会话解析默认工作区路径——与 app-host 的 pageSessionWorkspace 同构：有持久默认用
- * 默认，否则取最早创建的工作区；无 registry 或空 registry 退回进程 cwd。
- */
-async function sessionWorkspace(ctx: Context): Promise<string> {
-  try {
-    const workspaces = ctx.workspaceRegistry.list()
-    if (workspaces.length === 0) return process.cwd()
-    const preferred = await ctx.workspaceRegistry.initializeDefault(async () => {
-      throw new Error('im-turn: the default workspace already exists; the resolver must not run')
-    }).catch(() => undefined)
-    return preferred?.path ?? workspaces[workspaces.length - 1]!.path
-  } catch {
-    return process.cwd()
-  }
-}
-
-/**
- * Resolve the default workspace path for new sessions — same shape as
- * app-host's pageSessionWorkspace: the durable default when present, else the
- * oldest workspace; no registry or empty registry falls back to process.cwd().
- * 为新会话解析默认工作区路径——与 app-host 的 pageSessionWorkspace 同构：有持久默认用
- * 默认，否则取最早创建的工作区；无 registry 或空 registry 退回进程 cwd。
- */
-async function sessionWorkspace(ctx: Context): Promise<string> {
-  try {
-    const workspaces = ctx.workspaceRegistry.list()
-    if (workspaces.length === 0) return process.cwd()
-    const preferred = await ctx.workspaceRegistry.initializeDefault(async () => {
-      throw new Error('im-turn: the default workspace already exists; the resolver must not run')
-    }).catch(() => undefined)
-    return preferred?.path ?? workspaces[workspaces.length - 1]!.path
-  } catch {
-    return process.cwd()
-  }
-}
-
 /** Construction options. */
 /** 构造选项。 */
 export interface SessionsOptions {
@@ -147,8 +108,8 @@ export interface SessionsOptions {
   readonly remember: (key: string, sessionId: string) => Promise<void>
 }
 
-/** Session provisioning per agent+room, plus the per-session prompt capture. */
-/** 按智能体+房间的会话筹备，外加按会话的 prompt 捕获。 */
+/** Session provisioning per agent+room(+workspace), plus the per-session prompt capture. */
+/** 按智能体+房间（+工作区）的会话筹备，外加按会话的 prompt 捕获。 */
 export class Sessions {
   private readonly pending = new Map<string, {
     awaitingMessage: boolean
@@ -171,12 +132,20 @@ export class Sessions {
 
   /**
    * Ensure the session one agent uses in one room: resume the mapped one, or
-   * create a fresh one (preset-backed when applicable) and remember it.
+   * create a fresh one (preset-backed when applicable) and remember it. A room
+   * binding a workspace makes the map key workspace-scoped, so an explicit
+   * binding starts a fresh session once and switching back resumes the older
+   * one; an unbound room keeps the two-part key it always had.
    * 确保一个智能体在一个房间使用的会话：恢复已映射的，或新建（适用时以 preset 为人格）
-   * 并记住。
+   * 并记住。房间绑定工作区时映射键带上工作区范围，因此显式绑定会新建一次会话、切回时恢复旧
+   * 会话；未绑定的房间沿用一直以来的两段式键。
+   * @param agentId - the agent participant id. 智能体参与者 id。
+   * @param roomId - the room id. 房间 id。
+   * @param workspacePath - the room's bound workspace, when it has one. 房间绑定的工作区（有才有）。
+   * @returns the session id this turn drives. 本回合驱动的会话 id。
    */
-  async ensure(agentId: string, roomId: string): Promise<string> {
-    const key = `${agentId}\u0000${roomId}`
+  async ensure(agentId: string, roomId: string, workspacePath?: string): Promise<string> {
+    const key = sessionKey(agentId, roomId, workspacePath)
     const mapped = this.options.lookup(key)
     if (mapped !== undefined) {
       const live = await this.resume(mapped)
@@ -184,11 +153,12 @@ export class Sessions {
     }
     const preset = await presetForParticipant(this.options.ctx, agentId)
     const id = brandString<SessionId>(`session-${randomUUID()}`)
+    const cwd = workspacePath ?? await defaultWorkspacePath(this.options.ctx)
     try {
       await this.options.ctx.agents.create({
         sessionId: id,
         meta: {
-          cwd: await sessionWorkspace(this.options.ctx),
+          cwd,
           ...(preset === undefined ? {} : { agentPreset: preset }),
         },
         ...agentOptionsOf(this.options.ctx),

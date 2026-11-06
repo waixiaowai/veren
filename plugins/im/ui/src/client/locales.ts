@@ -65,6 +65,8 @@ export type ImKey =
   | 'participantOwner' | 'participantAssistant' | 'membersLabel'
   | 'searchPlaceholder' | 'filterAll' | 'filterDirect' | 'filterGroup' | 'noMatches'
   | 'roomInfo' | 'roomKindLabel' | 'roomCreatedLabel'
+  | 'workspaceLabel' | 'workspaceSwitch' | 'workspaceDefault' | 'workspacePathLabel'
+  | 'workspaceHint' | 'workspaceChoose'
   | 'resizeSide' | 'resizeRail' | 'collapseSide' | 'expandSide' | 'collapseRail' | 'expandRail'
   | 'inviteMembers' | 'invitePick' | 'inviteConfirm'
   | 'removeMember' | 'removeConfirmText' | 'removeConfirm' | 'removeCancel'
@@ -125,6 +127,12 @@ export const zh: Record<ImKey, string> = {
   composerHint: "回车发送 · Shift+回车换行",
   roomInfo: "会话信息",
   roomCreatedLabel: "创建于",
+  workspaceLabel: "工作区",
+  workspaceSwitch: "切换工作区",
+  workspaceDefault: "默认工作区",
+  workspacePathLabel: "路径",
+  workspaceHint: "所选工作区应用到这个房间的智能体回合。",
+  workspaceChoose: "选择工作区",
   resizeSide: "拖动调整会话列表宽度",
   resizeRail: "拖动调整会话信息宽度",
   collapseSide: "收起会话列表",
@@ -351,6 +359,12 @@ export const en: Record<ImKey, string> = {
   composerHint: "Enter sends · Shift+Enter breaks the line",
   roomInfo: "Conversation info",
   roomCreatedLabel: "Created",
+  workspaceLabel: "Workspace",
+  workspaceSwitch: "Switch workspace",
+  workspaceDefault: "Default workspace",
+  workspacePathLabel: "Path",
+  workspaceHint: "Applies to this room's agent turns.",
+  workspaceChoose: "Choose a workspace",
   resizeSide: "Drag to resize the conversation list",
   resizeRail: "Drag to resize the conversation info",
   collapseSide: "Collapse the conversation list",

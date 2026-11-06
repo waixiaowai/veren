@@ -41,9 +41,12 @@ export const MAX_GATE_ROUNDS = 3
  * {@link Sessions}。
  */
 export interface TurnEngine {
-  /** Ensure the session one agent uses in one room. */
-  /** 确保一个智能体在一个房间使用的会话。 */
-  ensure(agentId: string, roomId: string): Promise<string>
+  /**
+   * Ensure the session one agent uses in one room, in the room's bound
+   * workspace when it has one.
+   * 确保一个智能体在一个房间使用的会话；房间绑定了工作区就在该工作区。
+   */
+  ensure(agentId: string, roomId: string, workspacePath?: string): Promise<string>
   /** Deliver one prompt and wait for that turn's reply text. */
   /** 投递一条 prompt 并等待该回合的回复文本。 */
   ask(request: { sessionId: string; prompt: string; runId: string; timeoutMs: number }): Promise<string | undefined>
@@ -172,7 +175,7 @@ export class Runner {
       await this.end(run, 'failed', { error: 'the room vanished before the run' })
       return undefined
     }
-    const sessionId = await sessions.ensure(request.agentParticipantId, request.roomId)
+    const sessionId = await sessions.ensure(request.agentParticipantId, request.roomId, room.workspacePath)
     // 会话一旦存在就挂到活动条目上，后续的会话事件与流帧才找得到这个运行。
     // Attach the session as soon as it exists so later session events and
     // stream frames resolve back to this run.

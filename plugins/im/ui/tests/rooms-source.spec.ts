@@ -8,12 +8,27 @@
  */
 
 import { describe, expect, it, vi } from 'vitest'
-import type { ImConvApi, Message, Room } from '../src/client/remote.ts'
+import type { ImConvApi, Message, Room, RoomWorkspaceOption } from '../src/client/remote.ts'
 import { createRoomsSource } from '../src/client/rooms-source.ts'
 
+/** The fake host's workspace registry: one deployment default and one named. */
+const WORKSPACES: readonly RoomWorkspaceOption[] = [
+  { id: 'ws-default', title: '默认工作区', path: '/w/default', isDefault: true },
+  { id: 'ws-cms', title: 'cms', path: '/w/cms', isDefault: false },
+]
+const DEFAULT_PATH = '/w/default'
+
 /** One room as the fake host returns it. */
-function roomOf(id: string, title: string | undefined): Room {
-  return { id, kind: 'direct', ...(title === undefined ? {} : { title }), members: ['human:owner', 'agent:default'], createdAt: 1, updatedAt: 1 }
+function roomOf(id: string, title: string | undefined, workspacePath?: string): Room {
+  return {
+    id,
+    kind: 'direct',
+    ...(title === undefined ? {} : { title }),
+    ...(workspacePath === undefined ? {} : { workspacePath }),
+    members: ['human:owner', 'agent:default'],
+    createdAt: 1,
+    updatedAt: 1,
+  }
 }
 
 /** One message as the fake host returns it. */
@@ -26,7 +41,7 @@ function fakeApi(): ImConvApi & { roomsTable: Room[] } {
   const roomsTable: Room[] = []
   const api = {
     roomsTable,
-    rooms: async () => ({ ok: true, value: { rooms: roomsTable } }),
+    rooms: async () => ({ ok: true, value: { rooms: roomsTable, workspaces: WORKSPACES, defaultWorkspacePath: DEFAULT_PATH } }),
     roomMembers: async () => ({ ok: true, value: { members: [] } }),
     messages: async () => ({ ok: true, value: { messages: [] } }),
     post: async (request: { roomId: string; body: string }) => ({
@@ -45,6 +60,14 @@ function fakeApi(): ImConvApi & { roomsTable: Room[] } {
       if (at === -1) roomsTable.push(seated)
       else roomsTable[at] = seated
       return { ok: true as const, value: { room: seated } }
+    },
+    setRoomWorkspace: async (request: { roomId: string; workspacePath: string }) => {
+      const at = roomsTable.findIndex(item => item.id === request.roomId)
+      const room = roomsTable[at]
+      if (room === undefined) return { ok: false as const, error: { code: 'CONVERSATION_NOT_FOUND', message: 'not found' } }
+      const bound = { ...room, workspacePath: request.workspacePath }
+      roomsTable[at] = bound
+      return { ok: true as const, value: { room: bound } }
     },
     markRead: async () => ({ ok: true as const, value: { cursor: { lastReadSequence: 0 } } }),
     unreadCounts: async () => ({ ok: true as const, value: { counts: [] } }),
@@ -182,6 +205,56 @@ describe('createRoomsSource', () => {
       expect(removed).toBe(false)
       expect(source.source.getSnapshot().error).toBe('不能移除最后一名人类')
       expect(source.source.getSnapshot().rooms[0]?.members).toContain('agent:default')
+    } finally {
+      stop()
+    }
+  })
+
+  it('publishes the workspace registry and the deployment default with the rooms', async () => {
+    const api = fakeApi()
+    const source = createRoomsSource(api, 'human:owner')
+    const stop = source.source.subscribe(() => undefined)
+    try {
+      await vi.waitFor(() => { expect(source.source.getSnapshot().workspaces).toHaveLength(2) })
+      expect(source.source.getSnapshot().defaultWorkspacePath).toBe(DEFAULT_PATH)
+    } finally {
+      stop()
+    }
+  })
+
+  it('binds a room to a workspace and rereads the list at once', async () => {
+    const api = fakeApi()
+    const source = createRoomsSource(api, 'human:owner')
+    const stop = source.source.subscribe(() => undefined)
+    try {
+      source.createRoom({ kind: 'group', title: '项目群' })
+      await vi.waitFor(() => { expect(source.source.getSnapshot().openRoomId).toBe('conv-1') })
+      const bound = await source.setWorkspace('conv-1', '/w/cms')
+      expect(bound).toBe(true)
+      // 不等下一轮五秒轮询：绑定成功后房间列表立刻重读，页头标签与信息栏同步。
+      // No waiting for the next five-second poll: the list re-reads on success,
+      // so the header chip and the rail agree immediately.
+      expect(source.source.getSnapshot().rooms[0]?.workspacePath).toBe('/w/cms')
+    } finally {
+      stop()
+    }
+  })
+
+  it('keeps the room and the registry when the host refuses the binding', async () => {
+    const api = fakeApi()
+    const source = createRoomsSource({
+      ...api,
+      setRoomWorkspace: async () => ({ ok: false as const, error: { code: 'UNKNOWN_WORKSPACE', message: '没有这个工作区' } }),
+    }, 'human:owner')
+    const stop = source.source.subscribe(() => undefined)
+    try {
+      source.createRoom({ kind: 'group' })
+      await vi.waitFor(() => { expect(source.source.getSnapshot().openRoomId).toBe('conv-1') })
+      const bound = await source.setWorkspace('conv-1', '/w/nope')
+      expect(bound).toBe(false)
+      expect(source.source.getSnapshot().error).toBe('没有这个工作区')
+      expect(source.source.getSnapshot().rooms).toHaveLength(1)
+      expect(source.source.getSnapshot().workspaces).toHaveLength(2)
     } finally {
       stop()
     }

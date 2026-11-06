@@ -613,6 +613,162 @@
   white-space: nowrap;
 }
 
+/* ---- room header: the workspace affordance ----
+ *
+ * A group room gets a chip that opens the workspace picker; a direct room gets
+ * the same information as a read-only line. Both live on the header's second
+ * line, before the member line, and both ellipsize instead of pushing the line.
+ * 群聊得到一枚打开工作区选择器的标签；私聊把同样的信息渲染成只读一行。两者都在页头第二行、
+ * 成员行之前，且都靠省略收尾，不把这一行撑开。 */
+
+.im-room-workspace {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  min-width: 0;
+  max-width: 280px;
+  color: var(--im-secondary);
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.im-room-workspace-label { flex: none; color: var(--im-muted); white-space: nowrap; }
+
+.im-room-workspace-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.im-workspace { position: relative; display: inline-flex; flex: none; max-width: 280px; }
+
+.im-workspace-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--im-border-soft);
+  border-radius: 999px;
+  background: var(--im-surface-2);
+  color: var(--im-secondary);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 17px;
+  cursor: pointer;
+  transition: color 150ms ease, border-color 150ms ease, background 150ms ease;
+}
+
+.im-workspace-chip:hover:not(:disabled),
+.im-workspace-chip[aria-expanded='true'] {
+  border-color: var(--im-accent);
+  background: var(--im-accent-soft);
+  color: var(--im-sky-ink);
+}
+
+.im-workspace-chip:disabled { opacity: 0.6; cursor: progress; }
+
+.im-workspace-chip-label { flex: none; color: var(--im-muted); white-space: nowrap; }
+
+.im-workspace-chip-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.im-workspace-caret { flex: none; }
+
+/* The picker floats over the timeline (z-index above the message list) and
+   scrolls inside: a long registry never pushes the hint or the page.
+   选择器浮在时间线之上（z-index 高于消息列表）并在内部滚动：再长的注册表也不会把提示或
+   页面顶开。 */
+.im-workspace-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  width: 320px;
+  max-width: min(360px, calc(100vw - 48px));
+  max-height: 320px;
+  overflow: hidden;
+  border: 1px solid var(--im-border);
+  border-radius: 12px;
+  background: var(--im-surface);
+  box-shadow: var(--dsw-shadow-lv2, var(--dsw-shadow-lv1));
+}
+
+.im-workspace-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.im-workspace-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--im-text);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease;
+}
+
+.im-workspace-option:hover { background: var(--im-surface-2); border-color: var(--im-border-soft); }
+.im-workspace-option-on { background: var(--im-accent-soft); }
+
+.im-workspace-option-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+
+.im-workspace-option-title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.im-workspace-option-path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--im-muted);
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.im-workspace-tag { flex: none; }
+.im-workspace-check { flex: none; color: var(--im-accent); }
+
+.im-workspace-hint {
+  margin: 0;
+  padding: 8px 12px;
+  border-top: 1px solid var(--im-border-soft);
+  color: var(--im-muted);
+  font-size: 12px;
+  line-height: 17px;
+}
+
 .im-timeline {
   display: flex;
   flex-direction: column;

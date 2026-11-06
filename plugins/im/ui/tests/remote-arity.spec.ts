@@ -22,6 +22,8 @@ const CONV_ARITY: Readonly<Record<string, number>> = {
   createRoom: 1,
   addMembers: 1,
   removeMember: 1,
+  // One request object: `{ roomId, workspacePath }`. / 一个请求对象：`{ roomId, workspacePath }`。
+  setRoomWorkspace: 1,
   markRead: 1,
   unreadCounts: 1,
 }

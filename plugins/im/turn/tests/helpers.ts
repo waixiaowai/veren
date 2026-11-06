@@ -100,8 +100,10 @@ export class ScriptedEngine implements TurnEngine {
   private script: Array<string | undefined | Error> = []
   readonly sessions = new Map<string, string>()
 
-  ensure(agentId: string, roomId: string): Promise<string> {
-    const key = `${agentId}\u0000${roomId}`
+  ensure(agentId: string, roomId: string, workspacePath?: string): Promise<string> {
+    const key = workspacePath === undefined
+      ? `${agentId}\u0000${roomId}`
+      : `${agentId}\u0000${roomId}\u0000${workspacePath}`
     const known = this.sessions.get(key) ?? 'session-fake'
     this.sessions.set(key, known)
     return Promise.resolve(known)

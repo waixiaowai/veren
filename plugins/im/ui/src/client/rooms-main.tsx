@@ -22,9 +22,10 @@ import type { ImKey } from './locales.ts'
 import type { ImParticipant } from './remote.ts'
 import { MessageRow } from './message-row.tsx'
 import { participantLabel } from './participant-label.ts'
-import type { ImPersonView, RoomsSnapshot } from './remote.ts'
+import type { ImPersonView, Room, RoomsSnapshot } from './remote.ts'
 import { useStickToBottom } from './stick-to-bottom.ts'
 import type { RoomActivity } from './turn-remote.ts'
+import { WorkspaceChip } from './workspace-chip.tsx'
 
 /** Props of {@link RoomsMain}. */
 export interface RoomsMainProps {
@@ -37,6 +38,9 @@ export interface RoomsMainProps {
   readonly activities: readonly RoomActivity[]
   readonly onSend: (body: string) => Promise<boolean>
   readonly onRefresh: () => void
+  /** Bind the open group room to a DSH workspace; direct rooms never offer it. */
+  /** 把打开中的群聊绑定到某个 DSH 工作区；私聊不提供。 */
+  readonly onSetRoomWorkspace: (roomId: string, workspacePath: string) => Promise<boolean>
 }
 
 /**
@@ -73,30 +77,53 @@ export function RoomsMain(props: RoomsMainProps): React.JSX.Element {
  * 房间页头：第一行是标题与头像栈，第二行是工作区入口与成员行。成员行单行省略，`title` 保留
  * 完整名册供悬停查看。
  */
-function RoomHead({ room, props }: { room: { title?: string, members: readonly string[] }, props: RoomsMainProps }): React.JSX.Element {
-  const { t } = props
-  const labels = room.members.map(id => participantLabel(id, props.people, t, props.participants))
+function RoomHead({ room, props }: { room: Room, props: RoomsMainProps }): React.JSX.Element {
+  const { t, state } = props
   return (
     <header className="im-room-head">
       <div className="im-room-head-line">
         <h2 className="im-heading">{room.title ?? t('roomUntitled')}</h2>
-        <span className="im-stack">
-          {room.members.slice(0, 4).map(id => (
-            <Avatar
-              key={id}
-              name={participantLabel(id, props.people, t, props.participants)}
-              kind={id.startsWith('agent:') ? 'agent' : 'human'}
-              size="sm"
-            />
-          ))}
-        </span>
+        <MemberStack room={room} props={props} />
       </div>
       <div className="im-room-head-sub">
-        <p className="im-room-members" title={`${t('membersLabel')}：${labels.join('、')}`}>
-          {t('membersLabel')}：{labels.join('、')}
-        </p>
+        <WorkspaceChip
+          room={room}
+          t={t}
+          workspaces={state.workspaces}
+          defaultWorkspacePath={state.defaultWorkspacePath}
+          onPick={workspacePath => props.onSetRoomWorkspace(room.id, workspacePath)}
+        />
+        <MemberLine room={room} props={props} />
       </div>
     </header>
+  )
+}
+
+/** The first four seats as a stacked avatar row. / 前四个座位组成的头像栈。 */
+function MemberStack({ room, props }: { room: Room, props: RoomsMainProps }): React.JSX.Element {
+  return (
+    <span className="im-stack">
+      {room.members.slice(0, 4).map(id => (
+        <Avatar
+          key={id}
+          name={participantLabel(id, props.people, props.t, props.participants)}
+          kind={id.startsWith('agent:') ? 'agent' : 'human'}
+          size="sm"
+        />
+      ))}
+    </span>
+  )
+}
+
+/** The roster line: one ellipsized line whose title carries the full list. */
+/** 名册行：单行省略，完整名单留在 title 里。 */
+function MemberLine({ room, props }: { room: Room, props: RoomsMainProps }): React.JSX.Element {
+  const { t } = props
+  const labels = room.members.map(id => participantLabel(id, props.people, t, props.participants))
+  return (
+    <p className="im-room-members" title={`${t('membersLabel')}：${labels.join('、')}`}>
+      {t('membersLabel')}：{labels.join('、')}
+    </p>
   )
 }
 

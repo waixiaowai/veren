@@ -23,7 +23,7 @@
  * @module @veren/im-ui/client/use-pane-state
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import {
   fitToBox,
   PANE_STORAGE_KEY,
@@ -67,35 +67,80 @@ export interface PaneState {
  */
 export function usePanes(): PaneState {
   const boxRef = useRef<HTMLDivElement | null>(null)
-  const [widths, setWidths] = useState<PaneWidths>(readStored)
+  const store = useStoredWidths()
   const [sideFolded, setSideFolded] = useState(false)
   // 自动收起的例外：用户点过把手之后，这一枚记住他的选择（undefined = 还没表态）。
   // The auto-fold's exception: once the user clicks the handle, this remembers
   // the choice (undefined = no opinion yet).
   const [railPinned, setRailPinned] = useState<boolean | undefined>(undefined)
   const boxWidth = useBoxWidth(boxRef)
+  const setWidth = useSetWidth(boxRef, store.widthsRef, store.setWidths)
+  const stacked = useViewportWidth() <= STACK_BELOW
+  const railOpen = !stacked && (railPinned ?? !isNarrow(boxWidth))
+  const toggleSide = useCallback(() => { setSideFolded(folded => !folded) }, [])
+  // 记住的是「下一次」的意图：开着就收起，收着（含窄窗自动收起）就叫回来。
+  // The pin records the *next* intent: fold it while it is showing, bring it back
+  // while it is hidden (auto-fold included).
+  const toggleRail = useCallback(() => { setRailPinned(!railOpen) }, [railOpen])
+  return {
+    widths: store.widths,
+    sideFolded,
+    railOpen,
+    stacked,
+    boxRef,
+    setWidth,
+    toggleSide,
+    toggleRail,
+    cssVars: cssVarsOf(store.widths),
+  }
+}
+
+/** Width state paired with the ref the drag callback reads without re-binding. */
+/** 宽度状态，配一个拖动回调无需重绑就能读的 ref。 */
+interface StoredWidths {
+  readonly widths: PaneWidths
+  readonly widthsRef: RefObject<PaneWidths>
+  readonly setWidths: (next: PaneWidths) => void
+}
+
+/** Read the stored pair once, mirror every change back to storage, and keep a ref. */
+/** 读取一次已存宽度对，每次变化写回存储，并保留一个 ref。 */
+function useStoredWidths(): StoredWidths {
+  const [widths, setWidths] = useState<PaneWidths>(readStored)
   const widthsRef = useRef(widths)
   widthsRef.current = widths
   useEffect(() => { persist(widths) }, [widths])
+  return { widths, widthsRef, setWidths }
+}
 
-  const setWidth = useCallback((pane: PaneSide, clientX: number): void => {
+/** The drag callback: pointer x plus the pane being dragged becomes a stored pair. */
+/** 拖动回调：指针 x 与被拖的窗格一起变成存下的宽度对。 */
+function useSetWidth(
+  boxRef: RefObject<HTMLDivElement | null>,
+  widthsRef: RefObject<PaneWidths>,
+  update: (next: PaneWidths) => void,
+): (pane: PaneSide, clientX: number) => void {
+  return useCallback((pane: PaneSide, clientX: number): void => {
     const box = boxRef.current?.getBoundingClientRect()
     if (box === undefined || box.width === 0) return
     const next = fitToBox(draggedWidths(pane, clientX, box, widthsRef.current), box.width)
-    if (!sameWidths(next, widthsRef.current)) setWidths(next)
-  }, [])
+    if (!sameWidths(next, widthsRef.current)) update(next)
+  }, [boxRef, widthsRef, update])
+}
 
-  const stacked = boxWidth > 0 && boxWidth < STACK_BELOW
-  const narrow = boxWidth > 0 && boxWidth < RAIL_AUTO_FOLD_BELOW
-  const railOpen = !stacked && (railPinned ?? !narrow)
-  const toggleSide = useCallback(() => { setSideFolded(folded => !folded) }, [])
-  const toggleRail = useCallback(() => { setRailPinned(railOpen) }, [railOpen])
-  const cssVars = useMemo(() => ({
+/** Whether the workspace is narrow enough for the rail to fold itself away. */
+/** 工作区是否窄到信息栏该自动收起。 */
+function isNarrow(boxWidth: number): boolean {
+  return boxWidth > 0 && boxWidth < RAIL_AUTO_FOLD_BELOW
+}
+
+/** The two widths as the workspace's CSS custom properties. */
+/** 把两个宽度表示成工作区的 CSS 自定义属性。 */
+function cssVarsOf(widths: PaneWidths): React.CSSProperties {
+  return {
     '--im-side-width': `${widths.side}px`,
     '--im-rail-width': `${widths.rail}px`,
-  }) as React.CSSProperties, [widths])
-
-  return { widths, sideFolded, railOpen, stacked, boxRef, setWidth, toggleSide, toggleRail, cssVars }
+  } as React.CSSProperties
 }
 
 /** The width pair a drag would produce, before the box fit. / 一次拖动在适配盒子之前产生的宽度对。 */
@@ -105,8 +150,8 @@ function draggedWidths(pane: PaneSide, clientX: number, box: DOMRect, current: P
     : { side: current.side, rail: railWidthAt(clientX, box.right, current, box.width) }
 }
 
-/** Mirror the workspace's own width into state so the two breakpoints can react. */
-/** 把工作区自身宽度同步进状态，两个断点据此响应。 */
+/** Mirror the workspace's own width into state so the rail's auto-fold can react. */
+/** 把工作区自身宽度同步进状态，信息栏的自动收起据此响应。 */
 function useBoxWidth(boxRef: RefObject<HTMLDivElement | null>): number {
   const [width, setWidth] = useState(0)
   useEffect(() => {
@@ -118,6 +163,23 @@ function useBoxWidth(boxRef: RefObject<HTMLDivElement | null>): number {
     observer.observe(element)
     return () => { observer.disconnect() }
   }, [boxRef])
+  return width
+}
+
+/**
+ * The viewport width. The stacked shape is a stylesheet contract (the
+ * `@media (max-width: 768px)` block), so the markup has to read the same number
+ * the media query does, not the workspace's own width.
+ * 视口宽度。塌成一栏是样式表的契约（`@media (max-width: 768px)` 块），所以结构层必须读与
+ * 媒体查询相同的数字，而不是工作区自身宽度。
+ */
+function useViewportWidth(): number {
+  const [width, setWidth] = useState(() => window.innerWidth)
+  useEffect(() => {
+    const measure = (): void => { setWidth(window.innerWidth) }
+    window.addEventListener('resize', measure)
+    return () => { window.removeEventListener('resize', measure) }
+  }, [])
   return width
 }
 

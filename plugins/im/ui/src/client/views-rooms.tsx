@@ -25,6 +25,7 @@ import { RoomsMain } from './rooms-main.tsx'
 import { RoomsSide } from './rooms-side.tsx'
 import type { RoomActivity } from './turn-remote.ts'
 import { usePanes } from './use-pane-state.ts'
+import { roomWorkspaceOf } from './workspace-label.ts'
 
 /** Props of {@link RoomsView}: the rooms snapshot plus the locale seat. */
 export interface RoomsViewProps {
@@ -49,6 +50,9 @@ export interface RoomsViewProps {
   /** Unseat one member from the open group room. */
   /** 把一名成员移出打开中的群聊。 */
   readonly onRemoveMember: (roomId: string, memberId: string) => Promise<boolean>
+  /** Bind the open group room to a DSH workspace. */
+  /** 把打开中的群聊绑定到某个 DSH 工作区。 */
+  readonly onSetRoomWorkspace: (roomId: string, workspacePath: string) => Promise<boolean>
 }
 
 /** Render the workspace, or the empty state before the first room exists. */
@@ -107,6 +111,7 @@ function RoomsWorkspace({ props }: { props: RoomsViewProps }): React.JSX.Element
           activities={props.activities}
           onSend={props.onSend}
           onRefresh={props.onRefresh}
+          onSetRoomWorkspace={props.onSetRoomWorkspace}
         />
         {railOpen && room !== undefined && (
           <RoomInfo
@@ -114,6 +119,7 @@ function RoomsWorkspace({ props }: { props: RoomsViewProps }): React.JSX.Element
             t={props.t}
             people={props.people}
             participants={props.participants}
+            workspace={roomWorkspaceOf(room, props.state.workspaces, props.state.defaultWorkspacePath, props.t('workspaceDefault'))}
             onInvite={props.onInvite}
             onRemoveMember={props.onRemoveMember}
           />

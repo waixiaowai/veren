@@ -20,6 +20,7 @@ import { InviteMembers } from './invite-members.tsx'
 import type { ImKey } from './locales.ts'
 import type { ImParticipant, ImPersonView, Room } from './remote.ts'
 import { participantLabel } from './participant-label.ts'
+import type { RoomWorkspaceView } from './workspace-label.ts'
 
 /** Props of {@link RoomInfo}. */
 export interface RoomInfoProps {
@@ -27,6 +28,9 @@ export interface RoomInfoProps {
   readonly t: (key: ImKey) => string
   readonly people: readonly ImPersonView[]
   readonly participants: readonly ImParticipant[]
+  /** The room's workspace binding as the panel reads it; absent when unknown. */
+  /** 面板读出的房间工作区绑定；未知时缺省。 */
+  readonly workspace: RoomWorkspaceView | undefined
   /** Seat picked ids into this room; the rail only offers it for a group. */
   /** 让选中的 id 进入这个房间；侧栏只对群聊提供。 */
   readonly onInvite: (roomId: string, memberIds: readonly string[]) => Promise<boolean>
@@ -41,7 +45,7 @@ export function RoomInfo(props: RoomInfoProps): React.JSX.Element {
   return (
     <aside className="im-room-rail">
       <h3 className="im-heading">{t('roomInfo')}</h3>
-      <RoomFacts room={room} t={t} />
+      <RoomFacts room={room} workspace={props.workspace} t={t} />
       <h4 className="im-info-sub">{t('membersLabel')}</h4>
       <SeatedMembers room={room} t={t} people={people} participants={participants} onRemoveMember={props.onRemoveMember} />
       <InviteMembers
@@ -55,9 +59,19 @@ export function RoomInfo(props: RoomInfoProps): React.JSX.Element {
   )
 }
 
-/** The fact rows: the room kind and its creation stamp. */
-function RoomFacts(props: { readonly room: Room, readonly t: (key: ImKey) => string }): React.JSX.Element {
-  const { room, t } = props
+/**
+ * The fact rows: the room kind, its creation stamp, and the workspace its agent
+ * turns run in. The workspace row is read-only here — the switcher lives in the
+ * header, so the rail never duplicates the write.
+ * 事实行：房间类型、创建时间，以及智能体回合运行的工作区。工作区这一行在侧栏只读——切换器
+ * 在页头，侧栏因此不重复提供写入。
+ */
+function RoomFacts(props: {
+  readonly room: Room
+  readonly workspace: RoomWorkspaceView | undefined
+  readonly t: (key: ImKey) => string
+}): React.JSX.Element {
+  const { room, workspace, t } = props
   return (
     <dl className="im-info">
       <div className="im-info-row">
@@ -68,6 +82,20 @@ function RoomFacts(props: { readonly room: Room, readonly t: (key: ImKey) => str
         <dt>{t('roomCreatedLabel')}</dt>
         <dd>{roomStampOf(room.createdAt)}</dd>
       </div>
+      {workspace !== undefined && (
+        <>
+          <div className="im-info-row">
+            <dt>{t('workspaceLabel')}</dt>
+            <dd className="im-info-workspace" title={workspace.title}>{workspace.title}</dd>
+          </div>
+          {workspace.path !== undefined && (
+            <div className="im-info-row">
+              <dt>{t('workspacePathLabel')}</dt>
+              <dd className="im-info-path" title={workspace.path}>{workspace.path}</dd>
+            </div>
+          )}
+        </>
+      )}
     </dl>
   )
 }

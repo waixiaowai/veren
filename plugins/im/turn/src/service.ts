@@ -12,6 +12,7 @@ import { defineToken } from '@veren/core'
 import type { RunEventView, RunView } from './types.ts'
 import type { RunStore, AgentSessionRow } from './runs.ts'
 import type { ActivityBoard, ActivityView } from './activity.ts'
+import { placeOfKey } from './session-workspace.ts'
 
 /** Where one session lives: the agent participant and the room. */
 /** 一个会话的位置：智能体参与者与房间。 */
@@ -64,19 +65,15 @@ export class TurnService {
   /**
    * Reverse-lookup one session: which agent participant runs it, in which
    * room. This is how model tools attribute themselves (the calling agent's
-   * session resolves to its participant and room).
+   * session resolves to its participant and room). A workspace-scoped key's
+   * third segment is the directory the turn ran in, not part of the room id.
    * 反查一个会话：哪个智能体参与者在哪个房间里运行它。模型工具就是这样归属自己的
-   * （调用方的会话解析出其参与者与房间）。
+   * （调用方的会话解析出其参与者与房间）。工作区范围键的第三段是回合运行的目录，不是房间 id
+   * 的一部分。
    */
   sessionPlaceOf(sessionId: string): SessionPlace | undefined {
     const row = this.sessionRows().find(candidate => candidate.session_id === sessionId)
-    if (row === undefined) return undefined
-    const separator = row.key.indexOf('\u0000')
-    if (separator < 0) return undefined
-    return {
-      agentParticipantId: row.key.slice(0, separator),
-      roomId: row.key.slice(separator + 1),
-    }
+    return row === undefined ? undefined : placeOfKey(row.key)
   }
 }
 

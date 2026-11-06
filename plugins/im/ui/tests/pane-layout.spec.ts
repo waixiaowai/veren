@@ -15,6 +15,7 @@ import {
   clampWidths,
   fitToBox,
   limitByChat,
+  RAIL_AUTO_FOLD_BELOW,
   RAIL_DEFAULT,
   RAIL_MAX,
   RAIL_MIN,
@@ -24,6 +25,7 @@ import {
   SIDE_DEFAULT,
   SIDE_MAX,
   SIDE_MIN,
+  STACK_BELOW,
   sideWidthAt,
   writePaneWidths,
 } from '../src/client/pane-layout.ts'
@@ -31,6 +33,22 @@ import {
 const base = { side: SIDE_DEFAULT, rail: RAIL_DEFAULT }
 /** A workspace wide enough for both panes at their maximum and the chat floor. */
 const WIDE = SIDE_MAX + RAIL_MAX + CHAT_MIN + 400
+
+describe('pane constants', () => {
+  it('keeps the rail at the 300px default inside its own 240-360 bounds', () => {
+    expect(RAIL_DEFAULT).toBe(300)
+    expect(RAIL_MIN).toBe(240)
+    expect(RAIL_MAX).toBe(360)
+    expect(RAIL_MIN).toBeLessThan(RAIL_DEFAULT)
+    expect(RAIL_DEFAULT).toBeLessThan(RAIL_MAX)
+  })
+
+  it('orders the two breakpoints: stack first, then the rail auto-fold', () => {
+    expect(STACK_BELOW).toBe(768)
+    expect(RAIL_AUTO_FOLD_BELOW).toBe(1180)
+    expect(STACK_BELOW).toBeLessThan(RAIL_AUTO_FOLD_BELOW)
+  })
+})
 
 describe('clampWidths', () => {
   it('keeps each pane inside its own bounds', () => {

@@ -22,7 +22,9 @@ event timeline in the `im_turn` domain). Do not decide who wakes — that is
 - Session provisioning: one DSH session per agent × room, resumed after
   restarts, carrying `meta.agentPreset` when the participant names a preset.
   The default agent's sessions run the deployment persona; the model/provider
-  defaults come from `agentDefaultModel`.
+  defaults come from `agentDefaultModel`. A room that binds a DSH workspace
+  gets one session per agent × room × workspace, with that workspace as the
+  session cwd — see below.
 - The prompt envelope: room, roster (humans first), unread messages, and the
   reply contract (the model's turn text IS the room message; staying quiet is
   legitimate).
@@ -43,6 +45,19 @@ event timeline in the `im_turn` domain). Do not decide who wakes — that is
   drops an entry when the run settles or stops updating (a crashed run must not
   leave a permanent working row). The chat panel polls `imTurn.activity`; the
   reply itself is still one message posted at the end.
+
+## Room workspace binding
+
+A room may carry a canonical DSH workspace path (`Room.workspacePath`); the
+runner passes it to session provisioning, which makes the session-map key
+`<agent>\u0000<room>\u0000<workspace>` instead of the legacy `<agent>\u0000<room>`
+and uses the path as the session cwd. An unbound room keeps the legacy
+two-part key and the deployment default workspace, so sessions created before
+this feature keep resuming. The tradeoff is deliberate: an explicit binding
+starts a fresh session once (the agent gets a clean context in its new
+directory), and switching back resumes the session that always ran in the
+default workspace. `sessionPlaceOf` drops the workspace segment, so attribution
+still names the participant and the room.
 
 ## Events
 

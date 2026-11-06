@@ -39,7 +39,16 @@ async function readRooms(api: ImConvApi, state: RoomsState): Promise<void> {
     publish(state, { status: 'error', error: result.error.message })
     return
   }
-  publish(state, { rooms: result.value.rooms, status: 'ready', error: '' })
+  // 工作区列表随房间一起发布：切换器与信息栏读的是同一次读取，不会各自过期。
+  // The workspace list is published with the rooms: the switcher and the rail read
+  // one and the same read, so neither can go stale on its own.
+  publish(state, {
+    rooms: result.value.rooms,
+    workspaces: result.value.workspaces ?? [],
+    ...(result.value.defaultWorkspacePath === undefined ? {} : { defaultWorkspacePath: result.value.defaultWorkspacePath }),
+    status: 'ready',
+    error: '',
+  })
 }
 
 /** One unread read for the viewer; a failure keeps the previous counts. */
@@ -216,6 +225,30 @@ async function removeMember(
   return true
 }
 
+/**
+ * Bind one group room to a DSH workspace. The room list re-reads on success
+ * (the header, the chip and the rail all read the binding from it), and the open
+ * room re-reads its members and timeline. A refusal keeps the roster and the
+ * room exactly as they were and only surfaces the host's error line.
+ * 把一个群聊房间绑定到某个 DSH 工作区。成功后重读房间列表（页头、工作区标签与信息栏都从
+ * 那里读绑定），并重读打开房间的成员与时间线。失败时名册与房间原样保留，只上屏宿主错误行。
+ */
+async function setRoomWorkspace(
+  api: ImConvApi,
+  state: RoomsState,
+  roomId: string,
+  workspacePath: string,
+): Promise<boolean> {
+  const result = await api.setRoomWorkspace({ roomId, workspacePath })
+  if (!result.ok) {
+    publish(state, { status: 'error', error: result.error.message })
+    return false
+  }
+  await readRooms(api, state)
+  if (state.snapshot.openRoomId === roomId) await readRoom(api, state, roomId)
+  return true
+}
+
 /** Build the conversations tab's observable and its callbacks. */
 /** 构建会话页的可观察对象与回调。 */
 export function createRoomsSource(api: ImConvApi, viewerId: string): {
@@ -226,10 +259,11 @@ export function createRoomsSource(api: ImConvApi, viewerId: string): {
   readonly createRoom: (input: { readonly title?: string; readonly kind?: 'direct' | 'group'; readonly memberIds?: readonly string[] }) => void
   readonly invite: (roomId: string, memberIds: readonly string[]) => Promise<boolean>
   readonly removeMember: (roomId: string, memberId: string) => Promise<boolean>
+  readonly setWorkspace: (roomId: string, workspacePath: string) => Promise<boolean>
 } {
   const state: RoomsState = {
     snapshot: {
-      rooms: [], openRoomId: undefined, messages: [], members: [], unread: [],
+      rooms: [], workspaces: [], openRoomId: undefined, messages: [], members: [], unread: [],
       status: 'loading', error: '', sending: false,
     },
     timer: undefined,
@@ -251,5 +285,6 @@ export function createRoomsSource(api: ImConvApi, viewerId: string): {
     createRoom: input => { void createRoom(api, state, viewerId, input) },
     invite: (roomId, memberIds) => inviteMembers(api, state, roomId, memberIds),
     removeMember: (roomId, memberId) => removeMember(api, state, roomId, memberId),
+    setWorkspace: (roomId, workspacePath) => setRoomWorkspace(api, state, roomId, workspacePath),
   }
 }

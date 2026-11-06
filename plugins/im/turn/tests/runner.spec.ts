@@ -113,6 +113,23 @@ describe('turn runner', () => {
     expect(run?.error).toContain('session crashed mid-turn')
   })
 
+  it('drives the session in the workspace the room is bound to', async () => {
+    // Room workspace binding: the runner hands the room's binding to the
+    // engine, so the session is provisioned per (agent, room, workspace).
+    // 房间工作区绑定：执行器把房间的绑定交给引擎，会话因此按（智能体、房间、工作区）筹备。
+    const stack = build()
+    const room = await stack.rooms.createRoom({
+      kind: 'group',
+      workspacePath: 'C:/ws/alpha',
+      memberIds: [OWNER, ALICE],
+    })
+    const trigger = await postedBy(stack, room.id, OWNER, '在这个工作区干活')
+    stack.engine.feed('好')
+    await wakeAlice(stack, room.id, trigger.id)
+    expect([...stack.engine.sessions.keys()]).toEqual([`${ALICE}\u0000${room.id}\u0000C:/ws/alpha`])
+    expect(stack.runs.list()[0]?.status).toBe('completed')
+  })
+
   it('opens the prompt envelope with the agent identity so mentions bind to self', async () => {
     // The misrouting root cause: without an identity section the model read
     // "@bob 你好" as a bystander and answered "not about me".
