@@ -58,10 +58,17 @@ export function draftProblems(draft: ComposeDraft, t?: ((key: ForumKey) => strin
 }
 
 /**
- * Fold the form's draft into the request the publish route takes.
- * 把表单草稿折成发布路由接收的请求。
+ * Fold the form's draft into the request the publish action takes.
+ *
+ * The tags are the one field the reader types loosely — comma or space separated —
+ * so they are split here rather than on the wire, and the empty ones are dropped.
+ *
+ * 把表单草稿折成发布动作接收的请求。
+ *
+ * 标签是读者唯一写得松散的字段——逗号或空格分隔——因此在这里拆开而不是丢到网络上，并且空的那个被丢掉。
+ *
  * @param draft - what the reader typed.
- * @returns the request body.
+ * @returns the draft the publish action posts.
  */
 export function draftRequestOf(draft: ComposeDraft): TopicDraft {
   return {
@@ -70,9 +77,6 @@ export function draftRequestOf(draft: ComposeDraft): TopicDraft {
     title: draft.title.trim(),
     content: draft.content,
     tags: draft.tags.split(/[,，\s]+/u).map(tag => tag.trim()).filter(tag => tag !== ''),
-    ...draft.attachments.every(file => file.attachmentId !== undefined)
-      ? { attachmentIds: draft.attachments.map(file => file.attachmentId ?? '') }
-      : {},
   }
 }
 

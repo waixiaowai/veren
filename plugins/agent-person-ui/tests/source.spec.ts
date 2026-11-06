@@ -8,7 +8,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { createPersonsSource } from '../src/client/source.ts'
+import { configuredProfessions, createPersonsSource } from '../src/client/source.ts'
 import type { PersonRemoteApi } from '../src/client/remote.ts'
 import type { PersonView } from '../src/client/remote.ts'
 
@@ -18,7 +18,7 @@ function person(id: string, name: string): PersonView {
 }
 
 /** A Host stub whose list result is set per test (RemoteResult envelope). 每条用例设定 list 结果的宿主桩（RemoteResult 信封）。 */
-function apiOf(list: () => Promise<{ ok: true; value: readonly PersonView[] }>): PersonRemoteApi {
+function apiOf(list: () => Promise<{ ok: true; value: readonly PersonView[] } | { ok: false; error: { message: string } }>): PersonRemoteApi {
   return { list } as unknown as PersonRemoteApi
 }
 
@@ -65,8 +65,8 @@ describe('persons source publication | 人名册源的发布纪律', () => {
     expect(snapshot.error).toContain('offline')
   })
 
-  it('subscribe receives republishes and unsubscribe stops them | 订阅收到重发，退订后停止', async () => {
-    const source = createPersonsSource(apiOf(() => Promise.resolve([])))
+  it('subscribes to republishes and stops after unsubscribe | 订阅收到重发，退订后停止', async () => {
+    const source = createPersonsSource(apiOf(() => Promise.resolve({ ok: true as const, value: [] })))
     const seen: number[] = []
     const unsubscribe = source.source.subscribe(() => { seen.push(source.source.getSnapshot().persons.length) })
     await new Promise(resolve => setTimeout(resolve, 0))
@@ -74,5 +74,29 @@ describe('persons source publication | 人名册源的发布纪律', () => {
     unsubscribe()
     await source.refresh()
     expect(seen).toEqual([0])
+  })
+
+  it('publishes the deployment professions beside the roster | 把部署配置的职业与名册一起发布', async () => {
+    const source = createPersonsSource(
+      apiOf(() => Promise.resolve({ ok: true as const, value: [person('agent_ada', 'Ada')] })),
+      () => Promise.resolve(['standard', 'ptc']),
+    )
+    await new Promise(resolve => setTimeout(resolve, 0))
+    const snapshot = source.source.getSnapshot()
+    expect(snapshot.status).toBe('ready')
+    // 名册为空时也需要可选项：职业来自注册表而不是名册。
+    // Choices must exist on an empty roster too: professions come from the registry, not the roster.
+    expect(snapshot.configuredProfessions).toEqual(['standard', 'ptc'])
+  })
+
+  it('an unreadable profession registry narrows the choices without failing | 职业注册表不可读时只减少选项，不判失败', async () => {
+    const source = createPersonsSource(
+      apiOf(() => Promise.resolve({ ok: true as const, value: [] })),
+      () => configuredProfessions(() => Promise.reject(new Error('no registry'))),
+    )
+    await new Promise(resolve => setTimeout(resolve, 0))
+    const snapshot = source.source.getSnapshot()
+    expect(snapshot.status).toBe('ready')
+    expect(snapshot.configuredProfessions).toEqual([])
   })
 })

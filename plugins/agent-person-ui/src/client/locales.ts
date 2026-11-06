@@ -15,8 +15,9 @@ export const NS = 'agentPerson'
 export type PersonKey =
   | 'panel' | 'panelHint' | 'empty' | 'loadError'
   | 'nameLabel' | 'nicknameLabel' | 'ageLabel' | 'avatarLabel' | 'storyLabel' | 'professionsLabel'
+  | 'professionStandard'
   | 'createTitle' | 'createAction' | 'editAction' | 'departAction' | 'restoreAction'
-  | 'departedMark' | 'saveAction' | 'cancelAction' | 'primaryBadge'
+  | 'departedMark' | 'saveAction' | 'cancelAction' | 'primaryBadge' | 'closeAction'
 
 /** Chinese dictionary. */
 /** 中文文案。 */
@@ -31,6 +32,7 @@ export const zh: Record<PersonKey, string> = {
   avatarLabel: '头像 URL',
   storyLabel: '故事',
   professionsLabel: '职业',
+  professionStandard: '标准',
   createTitle: '新建人',
   createAction: '新建',
   editAction: '编辑',
@@ -40,6 +42,7 @@ export const zh: Record<PersonKey, string> = {
   saveAction: '保存',
   cancelAction: '取消',
   primaryBadge: '主职业',
+  closeAction: '关闭',
 }
 
 /** English copy. */
@@ -54,7 +57,8 @@ export const en: Record<PersonKey, string> = {
   ageLabel: 'Age',
   avatarLabel: 'Avatar URL',
   storyLabel: 'Story',
-  professionsLabel: 'Professions',
+  professionsLabel: 'Profession',
+  professionStandard: 'Standard',
   createTitle: 'New person',
   createAction: 'New',
   editAction: 'Edit',
@@ -64,4 +68,5 @@ export const en: Record<PersonKey, string> = {
   saveAction: 'Save',
   cancelAction: 'Cancel',
   primaryBadge: 'Primary',
+  closeAction: 'Close',
 }

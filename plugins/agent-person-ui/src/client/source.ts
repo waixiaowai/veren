@@ -25,28 +25,66 @@ export interface PersonsSource {
 }
 
 /**
+ * The configured professions, read from the Host's preset registry.
+ *
+ * A person's profession is an agent-preset id, so this is the same roster the
+ * rest of the product selects from. The read is optional: a deployment without
+ * the registry row returns no professions and the panel offers fewer options.
+ * 部署配置的职业，从宿主的 preset 注册表读取。
+ *
+ * 人的职业就是 agent-preset id，因此这就是产品别处选择的那份名册。读取是可选的：
+ * 没有该注册表行的部署返回空名册，面板的可选项相应减少。
+ * @param presetList - one remote list call; its value holds the presets.
+ * @returns the preset ids, default first, or an empty list when unreadable.
+ */
+export async function configuredProfessions(
+  presetList: () => Promise<{ readonly presets: readonly { readonly id: string }[] }>,
+): Promise<readonly string[]> {
+  try {
+    const roster = await presetList()
+    return roster.presets.map((row: { readonly id: string }) => row.id)
+  } catch {
+    // 注册表不可用只是可选项变少；名册与写入都不受影响。
+    // An unavailable registry only narrows the choices; the roster and writes are unaffected.
+    return []
+  }
+}
+
+/**
  * Build the source. The first read starts immediately; the snapshot identity
  * stays stable between changes (rule 5 of the observable discipline).
  * 构建源。首次读取立即开始；快照身份在变化之间保持稳定（可观察纪律第 5 条）。
  * @param api - the mounted namespace. 挂载的命名空间。
+ * @param configured - the deployment's professions; a read failure narrows the choices only.
+ *                     部署配置的职业；读取失败只是可选项变少。
+ * @returns the observable, plus the refresh the write path calls.
+ *          可观察对象，以及写入路径调用的刷新。
  */
-export function createPersonsSource(api: PersonRemoteApi): PersonsSource {
-  let snapshot: PersonPanelSnapshot = { persons: [], status: 'loading', error: '' }
+export function createPersonsSource(
+  api: PersonRemoteApi,
+  configured: () => Promise<readonly string[]> = () => Promise.resolve([]),
+): PersonsSource {
+  let snapshot: PersonPanelSnapshot = { persons: [], configuredProfessions: [], status: 'loading', error: '' }
   const listeners = new Set<() => void>()
   const publish = (next: PersonPanelSnapshot): void => {
     snapshot = next
     for (const listener of listeners) listener()
   }
   const refresh = async (): Promise<void> => {
-    try {
-      const settled = await api.list({})
-      const persons: readonly PersonView[] = settled.ok ? settled.value : []
-      publish(settled.ok
-        ? { persons, status: 'ready', error: '' }
-        : { persons, status: 'error', error: settled.error.message })
-    } catch (error: unknown) {
-      publish({ persons: [], status: 'error', error: String(error) })
-    }
+    // 两份读取并行：职业名册不是关键路径，失败也不能拖垮人名册。
+    // Both reads run together: the profession roster is not the critical path,
+    // and its failure must not take the person roster down.
+    const [settled, configuredProfessions] = await Promise.all([
+      api.list({ request: {} }).catch((error: unknown) => ({
+        ok: false as const,
+        error: { message: String(error) },
+      })),
+      configured(),
+    ])
+    const persons: readonly PersonView[] = settled.ok ? settled.value : []
+    publish(settled.ok
+      ? { persons, configuredProfessions, status: 'ready', error: '' }
+      : { persons, configuredProfessions, status: 'error', error: settled.error.message })
   }
   void refresh()
   return {

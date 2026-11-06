@@ -1,58 +1,133 @@
 /**
- * The person panel's stylesheet: token-driven, theme-aware, no hardcoded
- * colors. Classes are prefixed `person-` so the sheet is uniquely removable.
- * 人面板样式：令牌驱动、随主题、无硬编码颜色。类名以 `person-` 前缀，样式表可唯一
- * 识别与移除。
+ * The person panel's stylesheet — DSH design-system tokens only.
+ *
+ * Every value below comes from the shell's `--dsw-*` scale (ui-theme): semantic
+ * aliases for colour, the radius scale, the typography roles, and the elevation
+ * shadows. The previous sheet invented a `--dsh-space-*` / `--dsh-border` /
+ * `--dsh-surface` family that no theme defines, so every property silently fell
+ * back to its literal and the page rendered as an unstyled list; `ui-theme`
+ * owns these tokens and features must never mint their own.
+ *
+ * Two rules from `docs/web-styling.md` that shape the sheet: neutral borders draw
+ * at 0.5px, and hover styles live under `@media (hover: hover)`. Focus styles
+ * stay outside that query so keyboard users always see them.
+ *
+ * The page chrome (title, hint, form) is shared with the other Veren pages and
+ * lives in `page.css`; this sheet only owns the roster and the cards.
+ *
+ * 人面板样式表——只用 DSH 设计系统令牌。
+ *
+ * 以下每个值都来自外壳的 `--dsw-*` 尺度（ui-theme）：颜色走语义别名，外加圆角尺度、
+ * 字体角色与阴影。旧样式表自造了 `--dsh-space-*` / `--dsh-border` / `--dsh-surface`
+ * 一族主题从未定义的令牌，于是每条属性都退回到字面量，页面渲染成一张无样式的清单；
+ * 这些令牌归 `ui-theme` 所有，功能模块绝不自造。
+ *
+ * 两条来自 `docs/web-styling.md` 的规则决定了写法：中性描边画 0.5px，悬停样式放在
+ * `@media (hover: hover)` 里。焦点样式留在该查询之外，键盘用户永远看得见。
+ *
+ * 页面外壳（标题、说明、表单）与其它 Veren 页面共用，在 `page.css` 里；本表只负责名册与卡片。
  */
-.person-panel {
+
+/* Roster — 名册 */
+.person-list {
   display: flex;
   flex-direction: column;
-  gap: var(--dsh-space-3, 12px);
-  padding: var(--dsh-space-4, 16px);
-  height: 100%;
-  overflow-y: auto;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
-.person-hint { color: var(--dsh-text-secondary, inherit); font-size: 12px; margin: 0; }
-.person-error { color: var(--dsh-status-danger, crimson); font-size: 12px; }
-.person-empty { color: var(--dsh-text-secondary, inherit); font-size: 13px; }
-.person-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--dsh-space-2, 8px); }
+
+/* One person — 一个人 */
 .person-card {
-  display: flex; gap: var(--dsh-space-3, 12px); align-items: flex-start;
-  border: 1px solid var(--dsh-border, transparent);
-  border-radius: var(--dsh-radius-md, 8px);
-  padding: var(--dsh-space-3, 12px);
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsw-alias-bg-layer-1);
 }
-.person-card-departed { opacity: 0.55; }
+
+.person-card-departed {
+  opacity: 0.55;
+}
+
+@media (hover: hover) {
+  .person-card:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+/* Avatar: a photograph, or the initial tile standing in for one — 头像：照片，或代替它的首字母瓦片 */
 .person-avatar {
-  width: 40px; height: 40px; border-radius: 50%;
-  object-fit: cover; flex-shrink: 0;
-  display: inline-flex; align-items: center; justify-content: center;
-  background: var(--dsh-surface-raised, rgba(128, 128, 128, 0.15));
-  font-weight: 600;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  corner-shape: round;
+  object-fit: cover;
+  background: var(--dsw-alias-bg-module-platform);
+  color: var(--dsw-alias-label-secondary);
+  font: var(--dsw-font-xs-strong-13);
 }
-.person-card-body { flex: 1; min-width: 0; }
-.person-card-name { display: flex; gap: var(--dsh-space-2, 8px); align-items: baseline; }
-.person-realname { color: var(--dsh-text-secondary, inherit); font-size: 12px; }
-.person-badge {
-  display: inline-block; font-size: 11px; padding: 1px 6px;
-  border-radius: var(--dsh-radius-sm, 4px);
-  background: var(--dsh-surface-raised, rgba(128, 128, 128, 0.15));
-  margin-right: 4px;
+
+/* Card body — 卡片主体 */
+.person-card-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
 }
-.person-badge-primary { background: var(--dsh-accent, rgba(59, 130, 246, 0.2)); }
-.person-badge-departed { background: var(--dsh-status-danger, rgba(220, 38, 38, 0.2)); }
-.person-age { color: var(--dsh-text-secondary, inherit); font-size: 12px; }
-.person-story { font-size: 12px; margin: 4px 0 0; white-space: pre-wrap; }
-.person-card-actions { display: flex; flex-direction: column; gap: 4px; }
-.person-card-actions button { font-size: 12px; }
-.person-create { align-self: flex-start; }
-.person-form { display: flex; flex-direction: column; gap: var(--dsh-space-2, 8px); }
-.person-form label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
-.person-form input, .person-form textarea, .person-form select {
-  font: inherit; padding: 4px 8px;
-  border: 1px solid var(--dsh-border, transparent);
-  border-radius: var(--dsh-radius-sm, 4px);
-  background: var(--dsh-surface, transparent);
-  color: inherit;
+
+.person-card-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  font: var(--dsw-font-s-strong-14);
+  color: var(--dsw-alias-label-primary);
 }
-.person-form-actions { display: flex; gap: var(--dsh-space-2, 8px); }
+
+.person-realname {
+  font: var(--dsw-font-xxs-12);
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.person-card-professions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.person-age {
+  font: var(--dsw-font-xxs-12);
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.person-story {
+  margin: 0;
+  font: var(--dsw-font-xxs-12);
+  color: var(--dsw-alias-label-secondary);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* Card actions stay a quiet column so the card's own content keeps the width — 卡片动作保持安静的一列，正文占据宽度 */
+.person-card-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* The roster's last row is the create action — 名册最后一行是新建动作 */
+.person-create {
+  display: flex;
+  justify-content: center;
+}

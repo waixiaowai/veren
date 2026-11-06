@@ -1,0 +1,134 @@
+/**
+ * Shared page chrome for the Veren apps that render into a DSH main panel:
+ * the centered column, the page title, the hint and empty/error notices, and
+ * the dialog form's fields. DSH design-system tokens only — the same `--dsw-*`
+ * scale the panel sheet uses, so a re-themed shell moves this page with it.
+ *
+ * The shell's main slot gives a page the full panel width; a page that is a
+ * column of content centers that column instead of stretching rows across
+ * hundreds of pixels. The dialog body is laid out by the `Modal` primitive
+ * (padding, scroll, radius, elevation), so this sheet only styles the fields
+ * inside it.
+ *
+ * Exported as text and appended to the panel sheet by `scripts/bundle.mjs`, so
+ * a client plugin keeps one injected `<style>` element. DSH's own
+ * `@deepseek-ai/dsh-client-ui-primitives` primitives own the controls
+ * themselves (Button, Input, Tag, Modal); this file only places them.
+ *
+ * Veren 应用在 DSH 主面板里渲染时共用的页面外壳：居中列、页面标题、说明与空态/错误
+ * 提示，以及对话框表单的字段。只用 DSH 设计系统令牌——与面板样式表同一套 `--dsw-*`
+ * 尺度，外壳换主题时本页一起走。
+ *
+ * 外壳的主槽位把整块面板宽度交给页面；由内容组成的页面应居中这一列，而不是把每一行
+ * 拉宽到几百像素。对话框正文的气泡由 `Modal` 原语负责（内边距、滚动、圆角、阴影），
+ * 本表只给里面的字段定样式。
+ *
+ * 本文件以文本导出，由 `scripts/bundle.mjs` 追加进面板样式表，客户端插件因此只注入
+ * 一个 `<style>` 元素。控件本身归 DSH 的 `@deepseek-ai/dsh-client-ui-primitives`
+ * （Button、Input、Tag、Modal）；本文件只负责摆放。
+ */
+
+/* Centered page column — 居中的页面列 */
+.page {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 720px;
+  height: 100%;
+  margin: 0 auto;
+  padding: 32px 24px 48px;
+  overflow-y: auto;
+  font: var(--dsw-font-s-14);
+  color: var(--dsw-alias-label-primary);
+}
+
+/* Title row: the name on the left, the page's primary action on the right — 标题行：左侧名字，右侧本页主动作 */
+.page-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.page-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font: var(--dsw-font-l-20);
+  color: var(--dsw-alias-label-primary);
+}
+
+.page-hint {
+  margin: 0;
+  font: var(--dsw-font-xxs-12);
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* Notices — 提示 */
+.page-error,
+.page-empty {
+  margin: 0;
+  padding: 12px;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--dsw-radius-md);
+  font: var(--dsw-font-xxs-12);
+}
+
+.page-error {
+  border-color: var(--dsw-alias-state-error-primary);
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 8%, transparent);
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.page-empty {
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* Dialog form fields — 对话框表单字段 */
+.page-form {
+  display: grid;
+  gap: 12px;
+}
+
+/* A field is its label stacked above its control — 字段是标签压在控件之上 */
+.page-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.page-field-label {
+  font: var(--dsw-font-xxs-strong-12);
+  color: var(--dsw-alias-label-secondary);
+}
+
+/* Inputs fill the field; the primitive keeps its own fill, stroke and radius — 输入框填满字段，填充/描边/圆角仍归原语 */
+.page-field > span,
+.page-field-textarea,
+.page-field-select {
+  width: 100%;
+}
+
+.page-field-textarea,
+.page-field-select {
+  box-sizing: border-box;
+  padding: 8px;
+  border: 0.5px solid var(--dsw-alias-border-l4);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-1);
+  font: var(--dsw-font-s-14);
+  color: var(--dsw-alias-label-primary);
+}
+
+.page-field-textarea {
+  resize: vertical;
+}
+
+.page-field-textarea:focus,
+.page-field-select:focus {
+  border-color: var(--dsw-alias-state-business-primary);
+  outline: none;
+}

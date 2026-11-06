@@ -65,18 +65,24 @@ export interface PersonPatchInput {
 
 /** The mounted `ctx.remote['agent-person']` surface. */
 export interface PersonRemoteApi {
-  /** List every person, departed included. 全部人，含离职。 */
-  readonly list: (request: Record<string, never>) => Promise<PersonRemoteResult<readonly PersonView[]>>
+  /**
+   * List every person, departed included. The named-args shape mirrors the
+   * host signature (`list(request)`): the wire field is `request`, so the
+   * caller passes it explicitly instead of a bare `{}`.
+   * 全部人，含离职。named-args 形状镜像宿主签名（`list(request)`）：wire 字段是
+   * `request`，调用方显式传它而不是裸 `{}`。
+   */
+  readonly list: (named: { request: Record<string, never> }) => Promise<PersonRemoteResult<readonly PersonView[]>>
   /** Read one person. 读一个人。 */
-  readonly read: (request: { readonly id: string }) => Promise<PersonRemoteResult<PersonView>>
+  readonly read: (named: { request: { readonly id: string } }) => Promise<PersonRemoteResult<PersonView>>
   /** Create one person. 创建一人。 */
-  readonly create: (request: NewPersonInput) => Promise<PersonRemoteResult<PersonView>>
+  readonly create: (named: { request: NewPersonInput }) => Promise<PersonRemoteResult<PersonView>>
   /** Patch one person. 修改一人。 */
-  readonly update: (request: PersonPatchInput) => Promise<PersonRemoteResult<PersonView>>
+  readonly update: (named: { request: PersonPatchInput }) => Promise<PersonRemoteResult<PersonView>>
   /** Mark one person departed. 标记离职。 */
-  readonly depart: (request: { readonly id: string }) => Promise<PersonRemoteResult<PersonView>>
+  readonly depart: (named: { request: { readonly id: string } }) => Promise<PersonRemoteResult<PersonView>>
   /** Clear the departed mark. 撤销离职。 */
-  readonly restore: (request: { readonly id: string }) => Promise<PersonRemoteResult<PersonView>>
+  readonly restore: (named: { request: { readonly id: string } }) => Promise<PersonRemoteResult<PersonView>>
 }
 
 const PERSON_SCHEMA = z.looseObject({
@@ -115,6 +121,11 @@ const UPDATE_REQUEST = z.looseObject({
 })
 const LIST_REQUEST = z.looseObject({})
 
+/** The preset roster as the page reads it: the deployment's agent professions. 页面读取的 preset 名册：部署的 agent 职业。 */
+const PRESET_ROSTER_SCHEMA = z.looseObject({
+  presets: z.array(z.looseObject({ id: z.string() })),
+})
+
 /** Host service key owning these endpoints; the wire namespace is `agent-person`. */
 const SERVICE = 'agent-person'
 
@@ -129,12 +140,27 @@ function parameter(name: string, typeSymbol: string, create: () => z.ZodType): T
   return { name, wire: name, source: 'json', codec: spec, strictCodec: spec }
 }
 
-/** One direct invocation with one parameter and one result. */
+/**
+ * One direct invocation with the Host's single `request` parameter and one
+ * result.
+ *
+ * The Host methods compile without TypeScript metadata (the plugin build emits
+ * plain JavaScript), so the Gateway reads their parameter names from the method
+ * signature at call time and matches the wire `args` object exactly: the
+ * descriptor becomes `[{ name: 'request', wire: 'request', source: 'json' }]`.
+ * Minting that parameter here — and nowhere else — is what keeps the six
+ * endpoints from drifting into `unexpected "request"` or `missing …` refusals.
+ * 一个直调端点：宿主唯一的 `request` 参数加一个结果。
+ *
+ * 宿主方法没有编译出 TypeScript 元数据（插件产物是纯 JavaScript），Gateway 因此在
+ * 调用时从方法签名读取参数名，并与线上 `args` 精确匹配：描述符是
+ * `[{ name: 'request', wire: 'request', source: 'json' }]`。只在这里产生该参数，
+ * 六个端点才不会各自漂移成 `unexpected "request"` 或 `missing …` 拒绝。
+ */
 function method(
   exportName: string,
   description: string,
-  typeSymbol: string,
-  parameters: readonly TypertRemoteParameterSpec[],
+  requestSchema: () => z.ZodType,
   result: () => z.ZodType,
 ): Record<string, unknown> {
   return {
@@ -142,8 +168,8 @@ function method(
       service: SERVICE,
       description,
       invocation: { kind: 'direct' },
-      parameters: [...parameters],
-      result: codec(`agent-person:${typeSymbol}:result`, result),
+      parameters: [parameter('request', `agent-person:${exportName}:request`, requestSchema)],
+      result: codec(`agent-person:${exportName}:result`, result),
     },
   }
 }
@@ -151,23 +177,34 @@ function method(
 export const personRemote = createTypertRemoteInfo({
   package: '@veren/agent-person',
   methods: {
-    ...method('list', 'List every person, departed included.', 'list', [
-      parameter('request', 'agent-person:list:request', () => LIST_REQUEST),
-    ], () => z.array(PERSON_SCHEMA)),
-    ...method('read', 'Read one person.', 'read', [
-      parameter('request', 'agent-person:read:request', () => ID_REQUEST),
-    ], () => PERSON_SCHEMA),
-    ...method('create', 'Create one person.', 'create', [
-      parameter('request', 'agent-person:create:request', () => CREATE_REQUEST),
-    ], () => PERSON_SCHEMA),
-    ...method('update', 'Patch one person.', 'update', [
-      parameter('request', 'agent-person:update:request', () => UPDATE_REQUEST),
-    ], () => PERSON_SCHEMA),
-    ...method('depart', 'Mark one person departed.', 'depart', [
-      parameter('request', 'agent-person:depart:request', () => ID_REQUEST),
-    ], () => PERSON_SCHEMA),
-    ...method('restore', 'Clear the departed mark.', 'restore', [
-      parameter('request', 'agent-person:restore:request', () => ID_REQUEST),
-    ], () => PERSON_SCHEMA),
+    ...method('list', 'List every person, departed included.', () => LIST_REQUEST, () => z.array(PERSON_SCHEMA)),
+    ...method('read', 'Read one person.', () => ID_REQUEST, () => PERSON_SCHEMA),
+    ...method('create', 'Create one person.', () => CREATE_REQUEST, () => PERSON_SCHEMA),
+    ...method('update', 'Patch one person.', () => UPDATE_REQUEST, () => PERSON_SCHEMA),
+    ...method('depart', 'Mark one person departed.', () => ID_REQUEST, () => PERSON_SCHEMA),
+    ...method('restore', 'Clear the departed mark.', () => ID_REQUEST, () => PERSON_SCHEMA),
   } as Record<string, never>,
+}, z)
+
+/**
+ * The `agentPresets` namespace, mounted by the Host's preset registry — the
+ * source of a person's professions. Declaring it here is what lets the panel
+ * offer `standard` (and any other deployment preset) before a first person
+ * exists; the registry row itself stays optional on the Host side, where an
+ * absent registry simply narrows the choices.
+ * `agentPresets` 命名空间，由宿主的 preset 注册表挂载——人的职业来源。在这里声明它，
+ * 面板才能在名册为空时也提供 `standard`（以及部署的其它预设）；注册表行在宿主侧仍是
+ * 可选的，缺席只是可选项变少。
+ */
+export const presetRemote = createTypertRemoteInfo({
+  package: '@deepseek-ai/dsh-agent-preset-registry',
+  methods: {
+    'agentPresets/list': {
+      service: 'agentPresets',
+      description: 'Read the selection roster.',
+      invocation: { kind: 'direct' },
+      parameters: [],
+      result: codec('agentPresets:list:result', () => PRESET_ROSTER_SCHEMA),
+    },
+  },
 }, z)

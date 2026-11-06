@@ -16,7 +16,7 @@ import type { ReactNode } from 'react'
 import { Button } from './basic.tsx'
 import type { ForumKey } from './locales.ts'
 import { TopicList } from './composite.tsx'
-import { Icon } from './icons.tsx'
+import { Icon, type IconName } from './icons.tsx'
 import { CategoryChips, FeedTabs, type FeedSort } from './toolbar.tsx'
 import type { ApiCategory } from './api.ts'
 import type { FeedPageProps } from './pages.tsx'
@@ -88,7 +88,7 @@ function FeedActions(props: {
 function FeedAction(props: {
   readonly onPress?: (() => void) | undefined
   readonly label: string
-  readonly icon?: string | undefined
+  readonly icon?: IconName | undefined
   readonly primary?: boolean | undefined
 }) {
   if (props.onPress === undefined) return null

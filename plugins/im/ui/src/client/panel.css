@@ -317,23 +317,129 @@
 
 .im-link:hover { text-decoration: underline; }
 
-/* ---- conversation layout ---- */
+/* ---- conversation layout ----
+ *
+ * Three columns whose two side panes are sized by CSS custom properties the
+ * workspace writes from `use-pane-state.ts`. A folded pane drops out of the
+ * grid entirely (`data-side` / `data-rail`), so the chat area takes the space
+ * rather than leaving a gap. The two edge handles are absolutely positioned on
+ * the workspace box, which is why the grid itself carries no gutters.
+ *
+ * 三列布局，两个侧栏的宽度由工作区从 `use-pane-state.ts` 写入的 CSS 自定义属性决定。
+ * 收起的窗格整个退出网格（`data-side` / `data-rail`），聊天区因此直接接管空间，不留缝。
+ * 两个边缘把手绝对定位在工作区盒子上，网格本身因此不需要额外的沟槽。 */
 
 .im-rooms {
+  position: relative;
   display: grid;
-  grid-template-columns: 320px minmax(0, 1fr);
-  gap: 20px;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'chat';
   flex: 1;
   min-height: 0;
+  --im-side-width: 320px;
+  --im-rail-width: 240px;
 }
 
+.im-rooms[data-side='open'] {
+  grid-template-columns: var(--im-side-width) minmax(0, 1fr);
+  grid-template-areas: 'side chat';
+}
+
+.im-chat-area { grid-area: chat; display: flex; gap: 0; min-width: 0; min-height: 0; }
+.im-chat-area > .im-rooms-main { flex: 1; min-width: 0; }
+
 .im-rooms-side {
+  grid-area: side;
   display: flex;
   flex-direction: column;
   gap: 12px;
   min-height: 0;
+  min-width: 0;
+  /* The list keeps a hair's width of breathing room from its own divider. */
+  /* 列表与自己的分隔条之间留一线呼吸空间。 */
   padding-right: 20px;
-  border-right: 1px solid var(--dsw-alias-border-l3);
+}
+
+/* ---- edge handles: the drag dividers and the fold buttons ---- */
+
+.im-split {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 12px;
+  /* Centre the seam on the pane edge without an off-grid margin, so the 4px
+     spacing audit stays clean. */
+  /* 用位移而不是离格 margin 把接缝对到窗格边缘上，4px 间距审计因此保持干净。 */
+  translate: -50% 0;
+  cursor: col-resize;
+  touch-action: none;
+  /* A thin seam centred in a wide pointer target: easy to grab, quiet to look at. */
+  /* 宽热区中央一根细缝：好抓，看着安静。 */
+  background: linear-gradient(
+    to right,
+    transparent 5px,
+    var(--dsw-alias-border-l3) 5px,
+    var(--dsw-alias-border-l3) 7px,
+    transparent 7px
+  );
+  transition: background 150ms ease;
+  z-index: 1;
+}
+
+.im-split:hover,
+.im-split-dragging {
+  background: linear-gradient(
+    to right,
+    transparent 5px,
+    var(--im-accent) 5px,
+    var(--im-accent) 7px,
+    transparent 7px
+  );
+}
+
+/* The fold button floats just inside its pane's inner edge. It fades in on
+ * workspace hover so a quiet chat stays quiet, and the workspace places it past
+ * the seam so it never covers the divider's grab area.
+ * 折叠按钮浮在窗格内侧边略往里处。工作区悬停时才浮现，安静聊天保持安静；工作区把它放在
+ * 接缝之外，因此它从不盖住分隔条的抓取区。 */
+.im-rail-toggle {
+  position: absolute;
+  top: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--im-border-soft);
+  border-radius: 8px;
+  background: var(--im-surface);
+  color: var(--im-muted);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 150ms ease, color 150ms ease, border-color 150ms ease;
+  z-index: 2;
+}
+
+.im-rooms:hover .im-rail-toggle,
+.im-rail-toggle:focus-visible { opacity: 1; }
+
+.im-rail-toggle:hover { color: var(--im-accent); border-color: var(--im-accent); }
+
+/* Neither handle may eat the timeline: below the stacking breakpoint the
+   stylesheet owns the shape and the edges step aside. */
+/* 窄到塌成一栏时形状交给样式表，两个把手退场，不许吃掉时间线。 */
+
+.im-room-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: var(--im-rail-width);
+  flex: none;
+  min-width: 0;
+  padding-left: 20px;
+  border-left: 1px solid var(--dsw-alias-border-l3);
+  overflow-y: auto;
 }
 
 .im-row { display: flex; align-items: center; gap: 8px; }
@@ -727,16 +833,23 @@
 .im-bindstatus-expired { color: var(--im-danger); }
 .im-bindstatus-failed { color: var(--im-danger); }
 
-/* ---- responsive: single column below 1024px, stacked list below 768px ---- */
-
-@media (max-width: 1024px) {
-  .im-rooms { grid-template-columns: 280px minmax(0, 1fr); }
-}
+/* ---- responsive: the two side panes are laid out by the grid above; below
+ * 768px the stylesheet stacks the workspace into one column and owns the shape,
+ * so the drag handles step aside. ---- */
 
 @media (max-width: 768px) {
   .im-page { padding: 16px 16px 0; gap: 16px; }
-  .im-rooms { grid-template-columns: minmax(0, 1fr); grid-template-rows: 240px minmax(0, 1fr); }
-  .im-rooms-side { padding-right: 0; border-right: none; border-bottom: 1px solid var(--im-border-soft); }
+  .im-rooms,
+  .im-rooms[data-side='open'] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 240px minmax(0, 1fr);
+    grid-template-areas: 'side' 'chat';
+  }
+  .im-rooms[data-side='closed'] { grid-template-rows: minmax(0, 1fr); }
+  .im-rooms-side { padding-right: 0; }
+  .im-chat-area > .im-room-rail { display: none; }
+  .im-split,
+  .im-rail-toggle { display: none; }
   .im-line-text { max-width: 88%; }
 }
 
@@ -893,19 +1006,8 @@
 
 .im-icon-button:hover { color: var(--im-text); border-color: var(--im-accent); }
 
-.im-chat-area { display: flex; gap: 20px; min-width: 0; min-height: 0; }
-.im-chat-area > .im-rooms-main { flex: 1; min-width: 0; }
-
-.im-room-rail {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  width: 240px;
-  flex: none;
-  padding-left: 20px;
-  border-left: 1px solid var(--dsw-alias-border-l3);
-  overflow-y: auto;
-}
+/* The chat area and the info rail are laid out by the conversation-layout block
+ * above, where they share the workspace's custom-property widths. */
 
 .im-info { display: flex; flex-direction: column; gap: 8px; margin: 0; }
 .im-info-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
@@ -952,10 +1054,6 @@
 }
 .im-remove-actions .im-remove-danger:hover { color: var(--im-on-accent); border-color: var(--im-coral-deep); }
 .im-remove-actions .im-remove-danger:disabled { opacity: 0.6; cursor: default; }
-
-@media (max-width: 1280px) {
-  .im-room-rail { display: none; }
-}
 
 h3.im-heading { font-size: 14px; line-height: 20px; }
 

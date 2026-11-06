@@ -13,6 +13,7 @@
  * @module @veren/forum-ui/client/pages
  */
 
+import { useState } from 'react'
 import { HomeAside } from './aside.tsx'
 import type { ForumKey } from './locales.ts'
 import { MainShell, PageState, TopicSkeletonList, type TopicListItem } from './composite.tsx'
@@ -22,7 +23,7 @@ import { ConsoleDataPage } from './console.tsx'
 import { Icon } from './icons.tsx'
 import { FeedControls, FeedHeading, FeedList, emptyStateOf } from './page-feed.tsx'
 import { DetailSkeleton, TopicArticle } from './page-topic.tsx'
-import { ComposeForm, INITIAL_DRAFT, type ComposeDraft } from './page-compose.tsx'
+import { ComposeForm, INITIAL_DRAFT, draftProblems, type ComposeDraft } from './page-compose.tsx'
 import { SearchForm, SearchResults, SearchState } from './page-search.tsx'
 import type { SearchHitView } from './api-actions.ts'
 import type { ReplyItem } from './reply-tree.ts'

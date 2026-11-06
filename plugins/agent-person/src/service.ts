@@ -55,7 +55,12 @@ export class AgentPersonService extends TypertRemoteService {
   private hasPersons = false;
 
   constructor(ctx: Context, readonly config: AgentPersonConfig) {
-    super(ctx, 'agent-person-service');
+    // wire namespace 必须显式给 'agent-person'：默认取 Cordis 服务键，而 client 侧
+    // 的端点是 /api/agent-person/*（notebook 同款：服务键与 namespace 分开命名）。
+    // The wire namespace must be explicit: it defaults to the Cordis service key,
+    // while the client's endpoints are /api/agent-person/* (the notebook shape:
+    // service key and namespace are named separately).
+    super(ctx, 'agent-person-service', { namespace: 'agent-person' });
     // 公共门面令牌与内部服务令牌指向同一注册（同字符串键，两次注册是幂等的名称覆盖）。
     // The public facade token and the internal service token name the same registration.
     ctx.reflect.provide(AgentPersonToken, this);
@@ -87,51 +92,61 @@ export class AgentPersonService extends TypertRemoteService {
   }
 
   /** Every person, departed included. 全部人，含离职。 */
+  /**
+   * Every person, departed included. The `request` parameter is the SRC wire
+   * contract: the gateway derives parameter names from the JavaScript
+   * signature, so a no-arg method would refuse the client's `request` field
+   * (notebook's `owners(request)` is the same shape).
+   * 全部人，含离职。`request` 参数是 SRC wire 契约：gateway 从 JS 签名推导参数名，
+   * 无参方法会拒掉 client 的 `request` 字段（notebook 的 `owners(request)` 同形）。
+   */
   @Remote('list')
-  async list(): Promise<readonly AgentPersonView[]> {
+  async list(request: Record<string, never>): Promise<readonly AgentPersonView[]> {
+    void request;
     return [...this.tables.persons.entries()].map(([, row]) => toView(row))
       .sort((a, b) => a.createdAt - b.createdAt || a.name.localeCompare(b.name));
   }
 
   /** One person by id. 按 id 取一人。 */
   @Remote('read')
-  async read(id: AgentPersonId): Promise<AgentPersonView> {
-    const row = this.tables.persons.get(id);
-    if (row === undefined) throw new AgentPersonError(AgentPersonError.Code.NotFound, `no person ${id}`, { id });
+  async read(request: { readonly id: AgentPersonId }): Promise<AgentPersonView> {
+    const row = this.tables.persons.get(request.id);
+    if (row === undefined) throw new AgentPersonError(AgentPersonError.Code.NotFound, `no person ${request.id}`, { id: request.id });
     return toView(row);
   }
 
   /** Create one person. 创建一人。 */
   @Remote('create')
-  async create(input: AgentPersonInput): Promise<AgentPersonView> {
+  async create(request: AgentPersonInput): Promise<AgentPersonView> {
     const known = await this.professionIds();
-    const row = validateCreate(input, known, Date.now());
+    const row = validateCreate(request, known, Date.now());
     await this.tables.persons.put(row.id, row);
     this.hasPersons = true;
     return toView(row);
   }
 
-  /** Patch one person. 修改一人。 */
+  /** Patch one person; the wire object carries `id` plus the patch fields. 修改一人；线上对象带 `id` 与补丁字段。 */
   @Remote('update')
-  async update(id: AgentPersonId, patch: AgentPersonPatch): Promise<AgentPersonView> {
+  async update(request: { readonly id: AgentPersonId } & AgentPersonPatch): Promise<AgentPersonView> {
+    const { id, ...patch } = request;
     const row = this.tables.persons.get(id);
     if (row === undefined) throw new AgentPersonError(AgentPersonError.Code.NotFound, `no person ${id}`, { id });
     const known = await this.professionIds();
-    const next = applyPatch(row, patch, known, Date.now());
+    const next = applyPatch(row, patch as AgentPersonPatch, known, Date.now());
     await this.tables.persons.put(id, next);
     return toView(next);
   }
 
   /** Mark one person departed. 标记离职。 */
   @Remote('depart')
-  async depart(id: AgentPersonId): Promise<AgentPersonView> {
-    return await this.setDeparted(id, Date.now());
+  async depart(request: { readonly id: AgentPersonId }): Promise<AgentPersonView> {
+    return await this.setDeparted(request.id, Date.now());
   }
 
   /** Clear the departed mark. 撤销离职。 */
   @Remote('restore')
-  async restore(id: AgentPersonId): Promise<AgentPersonView> {
-    return await this.setDeparted(id, undefined);
+  async restore(request: { readonly id: AgentPersonId }): Promise<AgentPersonView> {
+    return await this.setDeparted(request.id, undefined);
   }
 
   /**
@@ -195,19 +210,39 @@ export class AgentPersonService extends TypertRemoteService {
 
   /** The first-turn gate shared with agentPresets.select's semantics. 与 agentPresets.select 同语义的首回合闸门。 */
   private async refuseIfStarted(sessionId: string): Promise<void> {
-    // turnBoundary 是 dsh-agent-loop 注册的会话投影；服务缺席或键缺席都视为"未开跑"。
-    // The turnBoundary is the session projection registered by dsh-agent-loop; a missing
-    // service or key both read as "not started".
-    const projections = this.ctx.get('sessionProjections') as { stateOf?: (session: never, key: 'turnBoundary') => { openTurnStartSeq: number | null; lastTurn: number } | undefined } | undefined;
-    const boundary = projections?.stateOf?.(sessionId as never, 'turnBoundary');
-    if (boundary === undefined) return;
-    if (boundary.openTurnStartSeq !== null || boundary.lastTurn > 0) {
-      throw new AgentPersonError(AgentPersonError.Code.AlreadyStarted, `session ${sessionId} already started`, { sessionId });
+    // turnBoundary 是 dsh-agent-loop 注册的会话投影；stateOf 取的是 Session 对象，
+    // 不是 id——先经 agents 注册表解析；解析不到（冷会话/无注册表）或投影键缺席都
+    // 视为"未开跑"，绝不因防御路径抛错挡住绑定。
+    // The turnBoundary is the session projection registered by dsh-agent-loop;
+    // stateOf takes the Session object, not an id — resolve through the agents
+    // registry first. An unresolvable (cold/absent registry) session or a
+    // missing key reads as "not started"; the defensive path must never throw.
+    try {
+      const agents = this.ctx.get('agents') as { get?: (id: string) => { session: unknown } | undefined } | undefined;
+      const session = agents?.get?.(sessionId)?.session;
+      if (session === undefined) return;
+      const projections = this.ctx.get('sessionProjections') as { stateOf?: (session: never, key: 'turnBoundary') => { openTurnStartSeq: number | null; lastTurn: number } | undefined } | undefined;
+      const boundary = projections?.stateOf?.(session as never, 'turnBoundary');
+      if (boundary === undefined) return;
+      if (boundary.openTurnStartSeq !== null || boundary.lastTurn > 0) {
+        throw new AgentPersonError(AgentPersonError.Code.AlreadyStarted, `session ${sessionId} already started`, { sessionId });
+      }
+    } catch (error: unknown) {
+      if (error instanceof AgentPersonError) throw error;
+      // 投影读取失败按"无法判定"处理：放行绑定并留痕，不挡身份。
+      // A projection read failure is "undecidable": allow the bind and log,
+      // never block identity on the defensive path.
+      this.ctx.logger.warn(`agent-person: turn-boundary read failed for ${sessionId}; allowing bind: ${String(error)}`);
     }
   }
 
-  /** Install the prompt variables and the identity section on one agent scope. 在一个 agent scope 上装提示词变量与身份段。 */
-  private installPromptFace(agentCtx: Context, row: PersonRow, binding: AgentSessionBinding): void {
+  /**
+   * Install the prompt variables and the identity section on one agent scope.
+   * 也被宿主探针经 Cordis 服务面直接驱动（同一条安装路径，不经伪造事件）。
+   * Also driven directly by host probes through the Cordis service face (the
+   * same install path, without fabricated events).
+   */
+  installPromptFace(agentCtx: Context, row: PersonRow, binding: AgentSessionBinding): void {
     const profession = binding.professionId;
     // 变量必须无条件注册：插值是严格的，缺值会让整次装配抛错。
     // Variables must be registered unconditionally: interpolation is strict and a missing value throws.

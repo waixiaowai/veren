@@ -42,7 +42,14 @@ async function emitNodeHalf() {
 
 /** Emit the browser half inside the module-loader envelope. */
 async function emitClientHalf() {
-  const panelCss = readFileSync(join(root, 'src/client/panel.css'), 'utf8')
+  // One injected `<style>` carries both sheets: the shared page chrome and the
+  // roster. Both are plain CSS classes (the component uses no CSS Modules), so
+  // the browser half needs the text, not a clsx-shaped mapping.
+  // 注入的一个 `<style>` 同时承载两套样式：共用的页面外壳与名册。两者都是普通 CSS
+  // 类名（组件不使用 CSS Modules），浏览器半边需要的是文本本身，不是 clsx 映射。
+  const styleSheets = ['page.css', 'panel.css']
+    .map(name => readFileSync(join(root, 'src/client', name), 'utf8'))
+    .join('\n')
   const result = await build({
     entryPoints: [join(root, 'src/client/index.tsx')],
     absWorkingDir: root,
@@ -59,7 +66,7 @@ async function emitClientHalf() {
     },
     define: {
       'process.env.NODE_ENV': '"production"',
-      __PERSON_CSS__: JSON.stringify(panelCss),
+      __PERSON_CSS__: JSON.stringify(styleSheets),
     },
   })
   const envelope = [

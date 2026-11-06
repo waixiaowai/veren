@@ -13,13 +13,12 @@
  * @module @veren/forum-ui/client/page-search
  */
 
-import { useState } from 'react'
 import type { FormEvent } from 'react'
 import type { ForumKey } from './locales.ts'
 import { Button, EmptyState } from './basic.tsx'
 import { Chip } from './display.tsx'
 import { Icon } from './icons.tsx'
-import { searchTopics, type SearchHitView } from './api-actions.ts'
+import type { SearchHitView } from './api-actions.ts'
 
 /**
  * The search form: one field, submitted on Enter or by the button.
@@ -118,32 +117,4 @@ export function SearchState(props: {
     return <EmptyState title={props.t?.('searchIdleTitle') ?? '搜索这个社区'} body={props.t?.('searchIdleBody') ?? '输入关键词，找一找这里讨论过的话题。'} />
   }
   return <EmptyState title={props.t?.('noHitsTitle') ?? '没有找到相关内容'} body={props.t?.('noHitsBody') ?? '换个更短的关键词再试一次。'} />
-}
-
-/** Hook up a search form to the site's search route. 把搜索表单接到站点的搜索路由。 */
-export function useSearch(): {
-  readonly keyword: string
-  readonly busy: boolean
-  readonly searched: boolean
-  readonly hits: readonly SearchHitView[]
-  readonly onKeyword: (value: string) => void
-  readonly run: (keyword: string) => void
-} {
-  const [keyword, setKeyword] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [searched, setSearched] = useState(false)
-  const [hits, setHits] = useState<readonly SearchHitView[]>([])
-  return {
-    keyword, busy, searched, hits,
-    onKeyword: setKeyword,
-    run: next => {
-      setBusy(true)
-      setSearched(true)
-      setKeyword(next)
-      void searchTopics(globalThis.fetch.bind(globalThis), next).then(found => {
-        setHits(found)
-        setBusy(false)
-      })
-    },
-  }
 }

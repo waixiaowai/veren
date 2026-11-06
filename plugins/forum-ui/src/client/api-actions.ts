@@ -70,11 +70,16 @@ export interface PickedAttachment {
  */
 export async function uploadAttachment(fetchImpl: typeof fetch, picked: PickedAttachment): Promise<{ readonly ok: true, readonly attachmentId: string } | { readonly ok: false, readonly message: string }> {
   try {
+    const body = JSON.stringify({ fileName: picked.fileName, contentType: picked.contentType, content: picked.base64 })
     const response = await fetchImpl(`${API_PREFIX}/attachment/upload`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ fileName: picked.fileName, contentType: picked.contentType, content: picked.base64 }),
+      body,
     })
+    // 状态先判：401/403 是「成功的响应」，而一个 500 的正文不是信封，解析它只会得到一句空话。
+    // Judge the status first: a 401 or 403 is a *successful* response, and a 500's body is
+    // not an envelope, so parsing it yields nothing.
+    if (!response.ok) return { ok: false, message: await refusalOf(response, '附件没有上传成功。') }
     const envelope = await response.json() as { success: boolean, data?: { id?: string, attachment?: { id?: string } }, message?: string }
     const id = envelope.data?.id ?? envelope.data?.attachment?.id
     if (envelope.success && id !== undefined) return { ok: true, attachmentId: id }
@@ -82,6 +87,25 @@ export async function uploadAttachment(fetchImpl: typeof fetch, picked: PickedAt
   } catch {
     return { ok: false, message: '无法连接站点，请检查网络后重试。' }
   }
+}
+
+/**
+ * The sentence a refused answer deserves.
+ *
+ * The site's own message is the best one when there is one — it names the reason
+ * ("选一个板块" / "标题太短"). A body that is not an envelope at all gets the fallback.
+ *
+ * 一次被拒绝的答复该得到的那句话。
+ *
+ * 站点自己的文案是最好的那一句——它说明了原因（「请选择板块」/「标题太短」）。正文根本不是信封时，用兜底的那句。
+ *
+ * @param response - the refused response.
+ * @param fallback - what to say when the body carries no reason.
+ * @returns the sentence to show.
+ */
+async function refusalOf(response: Response, fallback: string): Promise<string> {
+  const envelope = await response.json().catch(() => undefined) as { readonly message?: string } | undefined
+  return envelope?.message === undefined || envelope.message === '' ? fallback : envelope.message
 }
 
 /**
@@ -93,18 +117,23 @@ export async function uploadAttachment(fetchImpl: typeof fetch, picked: PickedAt
  */
 export async function publishTopic(fetchImpl: typeof fetch, draft: TopicDraft): Promise<PublishResult> {
   try {
+    const body = JSON.stringify({
+      kind: draft.kind,
+      categoryId: draft.categoryId,
+      title: draft.title,
+      content: draft.content,
+      tags: [...draft.tags],
+      ...draft.attachmentIds === undefined ? {} : { attachmentIds: [...draft.attachmentIds] },
+    })
     const response = await fetchImpl(`${API_PREFIX}/topic/create`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        kind: draft.kind,
-        categoryId: draft.categoryId,
-        title: draft.title,
-        content: draft.content,
-        tags: [...draft.tags],
-        ...draft.attachmentIds === undefined ? {} : { attachmentIds: [...draft.attachmentIds] },
-      }),
+      body,
     })
+    // 状态先判：一次被拒的发布必须说出原因，而不是把错误正文当成信封来解析。
+    // Judge the status first: a refused publish must say why, rather than parsing an error
+    // body as if it were an envelope.
+    if (!response.ok) return { ok: false, message: await refusalOf(response, '发布被拒绝。') }
     const envelope = await response.json() as { success: boolean, data?: { topicId?: string }, message?: string }
     if (envelope.success && envelope.data?.topicId !== undefined) return { ok: true, topicId: envelope.data.topicId }
     return { ok: false, message: envelope.message ?? '发布被拒绝。' }
@@ -138,26 +167,6 @@ export async function reactTopic(
     return { ok: false, failure: 'unexpected', message: envelope.message ?? '操作未生效。' }
   } catch {
     return { ok: false, failure: 'network', message: '无法连接站点，请检查网络后重试。' }
-  }
-}
-
-/**
- * Read which of the given topics the caller has liked.
- * 读调用方赞过所给话题中的哪些。
- * @param fetchImpl - the fetch implementation.
- * @param topicIds - the topics to ask about.
- * @returns the liked ids; empty when the caller has no session.
- */
-export async function fetchLikedIds(fetchImpl: typeof fetch, topicIds: readonly string[]): Promise<readonly string[]> {
-  if (topicIds.length === 0) return []
-  try {
-    const query = new URLSearchParams({ targetKind: 'topic', ids: topicIds.join(',') })
-    const response = await fetchImpl(`${API_PREFIX}/like/liked_ids?${query.toString()}`, { headers: { accept: 'application/json' } })
-    if (!response.ok) return []
-    const envelope = await response.json() as { success: boolean, data?: readonly string[] }
-    return envelope.success ? envelope.data ?? [] : []
-  } catch {
-    return []
   }
 }
 

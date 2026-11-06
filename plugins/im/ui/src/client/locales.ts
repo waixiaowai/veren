@@ -65,6 +65,7 @@ export type ImKey =
   | 'participantOwner' | 'participantAssistant' | 'membersLabel'
   | 'searchPlaceholder' | 'filterAll' | 'filterDirect' | 'filterGroup' | 'noMatches'
   | 'roomInfo' | 'roomKindLabel' | 'roomCreatedLabel'
+  | 'resizeSide' | 'resizeRail' | 'collapseSide' | 'expandSide' | 'collapseRail' | 'expandRail'
   | 'inviteMembers' | 'invitePick' | 'inviteConfirm'
   | 'removeMember' | 'removeConfirmText' | 'removeConfirm' | 'removeCancel'
   | 'copy' | 'copied' | 'jumpLatest' | 'mentionTitle'
@@ -124,6 +125,12 @@ export const zh: Record<ImKey, string> = {
   composerHint: "回车发送 · Shift+回车换行",
   roomInfo: "会话信息",
   roomCreatedLabel: "创建于",
+  resizeSide: "拖动调整会话列表宽度",
+  resizeRail: "拖动调整会话信息宽度",
+  collapseSide: "收起会话列表",
+  expandSide: "展开会话列表",
+  collapseRail: "收起会话信息",
+  expandRail: "展开会话信息",
   inviteMembers: "邀请成员",
   invitePick: "选择要邀请的成员",
   inviteConfirm: "邀请",
@@ -344,6 +351,12 @@ export const en: Record<ImKey, string> = {
   composerHint: "Enter sends · Shift+Enter breaks the line",
   roomInfo: "Conversation info",
   roomCreatedLabel: "Created",
+  resizeSide: "Drag to resize the conversation list",
+  resizeRail: "Drag to resize the conversation info",
+  collapseSide: "Collapse the conversation list",
+  expandSide: "Expand the conversation list",
+  collapseRail: "Collapse the conversation info",
+  expandRail: "Expand the conversation info",
   inviteMembers: "Invite members",
   invitePick: "Pick members to invite",
   inviteConfirm: "Invite",

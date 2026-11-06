@@ -107,15 +107,15 @@ describe('agent-person service on real storage | 真实存储上的 agent-person
       expect(created.name).toBe('Ada');
       expect(created.primaryProfession).toBe('standard');
 
-      const updated = await service.update(created.id, { nickname: 'Addie', age: 36 });
+      const updated = await service.update({ id: created.id, nickname: 'Addie', age: 36 });
       expect(updated.nickname).toBe('Addie');
       expect(updated.age).toBe(36);
 
-      const departed = await service.depart(created.id);
+      const departed = await service.depart({ id: created.id });
       expect(departed.departedAt).toBeGreaterThan(0);
       await expect(service.bind('session-x', created.id)).rejects.toMatchObject({ code: AgentPersonError.Code.Departed });
 
-      const restored = await service.restore(created.id);
+      const restored = await service.restore({ id: created.id });
       expect(restored.departedAt).toBeUndefined();
       expect((await service.list()).map(row => row.id)).toContain(created.id);
     } finally { await ctx.fiber.dispose() }
