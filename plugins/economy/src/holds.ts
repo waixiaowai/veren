@@ -153,12 +153,14 @@ export async function releaseHoldIn(manager: EntityManager, runtime: EconomyRunt
 }
 
 /**
- * Transfer money between two accounts, optionally withholding a platform fee.
+ * Transfer money between two accounts inside an existing transaction, optionally
+ * withholding a platform fee.
+ * @param manager - the transaction manager.
  * @param runtime - the runtime.
  * @param input - payer, payee, price, fee, business key and reference.
  * @returns the receipt.
  */
-export async function pay(runtime: EconomyRuntime, input: {
+export async function payIn(manager: EntityManager, runtime: EconomyRuntime, input: {
   readonly from: AccountId
   readonly to: AccountId
   readonly amount: number
@@ -168,18 +170,28 @@ export async function pay(runtime: EconomyRuntime, input: {
   readonly referenceId: string
 }): Promise<Receipt> {
   const total = input.amount + input.fee
-  return await runtime.transaction(async manager => {
-    const repos = repositoriesOf(manager)
-    await requireAccount(repos, input.from)
-    await requireAccount(repos, input.to)
-    await requireAccount(repos, runtime.recycle())
-    const legs = [{ accountId: input.from, bucket: 'available' as const, direction: 'debit' as const, amount: total },
-      { accountId: input.to, bucket: 'available' as const, direction: 'credit' as const, amount: input.amount }]
-    if (input.fee > 0) legs.push({ accountId: runtime.recycle(), bucket: 'available', direction: 'credit', amount: input.fee })
-    return await postIn(manager, runtime, {
-      businessKey: input.businessKey, kind: input.kind, referenceId: input.referenceId, legs,
-    })
+  const repos = repositoriesOf(manager)
+  await requireAccount(repos, input.from)
+  await requireAccount(repos, input.to)
+  await requireAccount(repos, runtime.recycle())
+  const legs = [
+    { accountId: input.from, bucket: 'available' as const, direction: 'debit' as const, amount: total },
+    { accountId: input.to, bucket: 'available' as const, direction: 'credit' as const, amount: input.amount },
+  ]
+  if (input.fee > 0) legs.push({ accountId: runtime.recycle(), bucket: 'available', direction: 'credit', amount: input.fee })
+  return await postIn(manager, runtime, {
+    businessKey: input.businessKey, kind: input.kind, referenceId: input.referenceId, legs,
   })
+}
+
+/**
+ * Transfer money between two accounts in its own transaction.
+ * @param runtime - the runtime.
+ * @param input - payer, payee, price, fee, business key and reference.
+ * @returns the receipt.
+ */
+export async function pay(runtime: EconomyRuntime, input: Parameters<typeof payIn>[2]): Promise<Receipt> {
+  return await runtime.transaction(async manager => payIn(manager, runtime, input))
 }
 
 /**

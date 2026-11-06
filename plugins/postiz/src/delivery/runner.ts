@@ -18,6 +18,12 @@ import {
   markPostState, publishItemOf, settleAttempt, settleChainItem, stateCodeOf, writeErrorRow,
 } from './helpers.ts'
 import { advance, advanceChain, settlePublished } from './settle-published.ts'
+import type { ChannelContext } from '../domain/contract.ts'
+/** 适配器调用上下文：自建实例地址随渠道行一起传给适配器 / the adapter call context: the custom instance url travels with the channel row */
+function contextOf(integration: IntegrationRow): ChannelContext {
+  return integration.instanceUrl === undefined ? {} : { instanceUrl: integration.instanceUrl }
+}
+
 
 /** 首记账节的暂缓粒度（毫秒）；触发延迟 ≤60s 的目标由此保证 / the first tick's deferment (ms); the ≤60s trigger-latency target rides on it */
 export const TICK_DEFER_MS = 30_000
@@ -109,7 +115,7 @@ async function stageDeliver(faces: RunnerFaces, root: PostRow): Promise<void> {
 async function deliverRoot(faces: RunnerFaces, root: PostRow, integration: IntegrationRow, adapter: import('../domain/contract.ts').ChannelAdapter): Promise<void> {
   const attempt = await beginAttempt(faces, root, 1)
   try {
-    const receipt = await adapter.publish(publishItemOf(root), integration.token)
+    const receipt = await adapter.publish(publishItemOf(root), integration.token, contextOf(integration))
     await advance(faces, root, integration, attempt.attemptId, receipt, 0)
   } catch (error) {
     await retryAfterRefresh(faces, root, integration, adapter, attempt.attemptId, error)
@@ -126,7 +132,17 @@ async function retryAfterRefresh(
   error: unknown,
 ): Promise<void> {
   const classified = classifyDeliveryError(error)
-  if (classified.classification !== 'retry' || faces.refreshIntegration === undefined) {
+  if (classified.classification !== 'retry') {
+    await failAttempt(faces, root, integration, attemptId, error)
+    return
+  }
+  /** 限流类：只等不刷新，直接做那唯一一次重投（不消耗刷新，也不进入刷新被拒分支）/
+   * a throttle: wait, don't refresh — straight to the single retry (no refresh consumed) */
+  if (!classified.refreshFirst) {
+    await retryPublishOnce(faces, root, integration, adapter, attemptId)
+    return
+  }
+  if (faces.refreshIntegration === undefined) {
     await failAttempt(faces, root, integration, attemptId, error)
     return
   }
@@ -147,7 +163,7 @@ async function retryPublishOnce(
   attemptId: string,
 ): Promise<void> {
   try {
-    const receipt = await adapter.publish(publishItemOf(root), integration.token)
+    const receipt = await adapter.publish(publishItemOf(root), integration.token, contextOf(integration))
     await advance(faces, root, integration, attemptId, receipt, 0)
   } catch (error) {
     await failAttempt(faces, root, integration, attemptId, error)
@@ -197,7 +213,7 @@ async function pollPending(
   payload: DeliveryPayload,
   checks: number,
 ): Promise<void> {
-  const verdict = await adapter.checkStatus(integration.token, payload.pendingToken ?? '')
+  const verdict = await adapter.checkStatus(integration.token, payload.pendingToken ?? '', contextOf(integration))
   if (verdict.status === 'pending') {
     if (checks >= MAX_PENDING_CHECKS) {
       await landFailure(faces, root, 'PENDING_UNRESOLVED', '平台仍在处理，无法确认结果；请先到平台核对，再决定是否重发')
@@ -218,7 +234,7 @@ async function resolveFinal(
   pendingToken: string,
 ): Promise<void> {
   const final = verdict.status === 'ready'
-    ? await adapter.finalize(integration.token, verdict.pendingToken ?? pendingToken)
+    ? await adapter.finalize(integration.token, verdict.pendingToken ?? pendingToken, contextOf(integration))
     : verdict
   if (final.platformPostId === undefined || final.releaseUrl === undefined) {
     await landFailure(faces, root, 'PENDING_UNRESOLVED', '收尾查询无结果，无法确认是否发布；请先到平台核对')
@@ -258,7 +274,7 @@ async function deliverChainItem(
 ): Promise<void> {
   const attempt = await beginAttempt(faces, item, index + 2)
   try {
-    const receipt = await adapter.comment(parentPlatformId, publishItemOf(item), integration.token)
+    const receipt = await adapter.comment(parentPlatformId, publishItemOf(item), integration.token, contextOf(integration))
     await settleChainItem(faces, item, receipt)
   } catch (error) {
     const classified = classifyDeliveryError(error)

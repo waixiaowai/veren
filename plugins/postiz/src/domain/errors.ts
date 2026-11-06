@@ -72,3 +72,41 @@ export function httpStatusOf(error: unknown): number {
   if (error instanceof DomainError) return HTTP_STATUS[error.code] ?? 500
   return 500
 }
+
+/**
+ * 平台失败的**类型化**原因（errors.md §3 的"错误约定"：令牌相关失败必须抛专用类型，
+ * 使发布执行能区分"可刷新"与"需重连"）。
+ *
+ * 适配器抛它，通用代码只按 `kind` 分类——通用层里不允许出现任何平台字样。
+ * The typed platform-failure reason (errors.md §3: token failures must throw a
+ * dedicated type so the delivery run can tell "refreshable" from "reconnect
+ * needed"). Adapters throw it; generic code classifies only by `kind` — no
+ * platform name may appear in a generic layer.
+ */
+export type PlatformFailureKind =
+  /** 平台不认当前令牌 → 可刷新后重投 / the platform rejected the token → refresh then retry */
+  | 'unauthorized'
+  /** 平台限流 → 等一会儿再试（不刷新令牌）/ the platform throttled us → wait and retry (no refresh) */
+  | 'rate_limited'
+  /** 平台明确拒绝这条内容 → 失败落定 / the platform rejected the content → land as failed */
+  | 'rejected'
+  /** 平台不可达/5xx → 结果未确认（不重投）/ the platform was unreachable or 5xx → unknown outcome (no redelivery) */
+  | 'unavailable'
+  /** 适配器自己判定结果未知（超时）/ the adapter itself judged the outcome unknown (timeout) */
+  | 'unknown_outcome'
+
+/** 平台失败：稳定 kind + 可选平台原文 + 可选 HTTP 状态 / the platform failure: a stable kind, optional raw body, optional HTTP status */
+export class PlatformFailure extends Error {
+  readonly kind: PlatformFailureKind
+  /** 平台原文（只进错误账与排查视图，不上抛用户）/ the raw platform body (ledger and diagnostics only, never user-facing) */
+  readonly platformBody?: string
+  readonly statusCode?: number
+
+  constructor(kind: PlatformFailureKind, message: string, extra: { platformBody?: string, statusCode?: number } = {}) {
+    super(message)
+    this.name = 'PlatformFailure'
+    this.kind = kind
+    this.platformBody = extra.platformBody
+    this.statusCode = extra.statusCode
+  }
+}

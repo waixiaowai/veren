@@ -102,16 +102,29 @@ export interface PublishItem {
 export interface ChannelAdapter {
   readonly capability: ChannelCapability
   readonly descriptor: ChannelDescriptor
-  publish(item: PublishItem, token: string): Promise<PlatformReceipt>
-  comment(parentPlatformId: string, item: PublishItem, token: string): Promise<PlatformReceipt>
-  checkStatus(token: string, pendingToken: string): Promise<PendingVerdict>
-  finalize(token: string, pendingToken: string): Promise<PendingVerdict>
+  publish(item: PublishItem, token: string, context?: ChannelContext): Promise<PlatformReceipt>
+  comment(parentPlatformId: string, item: PublishItem, token: string, context?: ChannelContext): Promise<PlatformReceipt>
+  checkStatus(token: string, pendingToken: string, context?: ChannelContext): Promise<PendingVerdict>
+  finalize(token: string, pendingToken: string, context?: ChannelContext): Promise<PendingVerdict>
   /** 生成授权地址（一次性状态由渠道服务保存）/ begins authorization (the one-time state is owned by the channel service) */
   beginAuthorization?(organizationId: string, instanceUrl?: string): Promise<AuthGrant>
   /** 用授权码换取凭据；状态无效/过期一律拒绝 / exchanges the code for a credential; an invalid or expired state is refused */
-  completeAuthorization?(code: string): Promise<ChannelCredential>
+  completeAuthorization?(code: string, context?: ChannelContext): Promise<ChannelCredential>
   /** 续期令牌；被拒返回 undefined（由此转"需重连"）/ renews the token; a refusal answers undefined (which becomes "reconnect needed") */
-  refresh?(refreshToken: string | undefined): Promise<ChannelCredential | undefined>
+  refresh?(refreshToken: string | undefined, context?: ChannelContext): Promise<ChannelCredential | undefined>
+}
+
+
+/**
+ * 一次适配器调用的上下文：目前只有自建实例地址（channel.md C7 / 实例迁移）。
+ * 通用层只转交，不解释——平台怎么用它由适配器决定。
+ * The context of one adapter call: today only the custom instance url (channel.md
+ * C7 / instance migration). Generic code forwards it without interpreting it —
+ * how a platform uses it belongs to the adapter.
+ */
+export interface ChannelContext {
+  /** 自建实例地址（缺省=平台官方实例）/ the custom instance url (absent = the platform's own instance) */
+  readonly instanceUrl?: string
 }
 
 /** 授权发起回执 / the authorization start's grant */

@@ -28,7 +28,8 @@
   },
   "dependencies": {
     "@veren/app-host-bundle": "workspace:^",
-    "@veren/postiz": "workspace:^"
+    "@veren/postiz": "workspace:^",
+    "@veren/postiz-ui": "workspace:^"
   },
   "devDependencies": {
     "js-yaml": "^4.1.0",

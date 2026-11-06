@@ -1,0 +1,42 @@
+{
+  "name": "@veren/economy-bundle",
+  "displayName": "Economy Bundle",
+  "version": "0.1.0",
+  "icon": "./icon.svg",
+  "description": "Use when a DSH profile needs the whole agent economy installed and composed in one step: it is a configuration-only bundle whose patch opens the shared ORM connection and inserts the economy host service, its application pages and its Web panel in dependency order, it declares @veren/app-host-bundle as a dependency so the application framework's loader rows stay owned by that single bundle (never double-inserted when several application bundles coexist), and its member plugins ship as plain dependencies without bundle declarations of their own; skip it when only the host service is wanted, or when these rows are composed by hand.",
+  "type": "module",
+  "engines": {
+    "dsh": ">=0.2.1-rc.2 <0.3.0"
+  },
+  "exports": {
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "cordis.patch.yml",
+    "README.md",
+    "README.cn.md",
+    "icon.svg"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "scripts": {
+    "test": "vitest run --no-fsModuleCache"
+  },
+  "_comment_dependencies": "Member packages use workspace ranges, which is what a published bundle needs. The bundle also depends on @veren/app-host-bundle: that bundle owns every application-framework loader row, so the reconciliation installs the framework layer from this dependency instead of this patch re-inserting those rows (G1 dedup contract). The economy host service reaches @veren/economy-domain and @veren/economy-store transitively through its own dependencies.",
+  "dependencies": {
+    "@veren/app-host-bundle": "workspace:^",
+    "@veren/economy": "workspace:^",
+    "@veren/economy-app": "workspace:^",
+    "@veren/economy-ui": "workspace:^"
+  },
+  "devDependencies": {
+    "js-yaml": "^4.1.0",
+    "vitest": "^5.0.4"
+  },
+  "license": "MIT"
+}

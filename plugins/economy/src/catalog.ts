@@ -16,6 +16,7 @@
 
 import { economyError } from '@veren/economy-domain'
 import type { EconomyListingEntity } from '@veren/economy-store'
+import type { EconomyRuntime } from './runtime.ts'
 
 /** One search request. 一次搜索请求。 */
 export interface ListingQuery {

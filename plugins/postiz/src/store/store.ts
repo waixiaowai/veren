@@ -11,7 +11,11 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { POSTIZ_DOMAIN_NAME, postizDomain } from './schema.ts'
 import type { PostizStore } from './schema.ts'
-import type { AttemptRow, IntegrationRow, PostErrorRow, PostRow, OauthStateRow } from './rows.ts'
+import type {
+  ApiKeyRow,
+  AttemptRow, IntegrationRow, MailOutboxRow, MailPreferenceRow, MediaRow, OauthStateRow,
+  PostErrorRow, PostRow, WebhookDeliveryRow, WebhookRow,
+} from './rows.ts'
 import type { EffectRow } from '@veren/effects'
 
 /**
@@ -121,6 +125,71 @@ export class PublishingStorage {
    */
   jobsTable(): Parameters<typeof import('@veren/effects').kvEffectStorage>[0] {
     return this.opened().table('jobs') as unknown as Parameters<typeof import('@veren/effects').kvEffectStorage>[0]
+  }
+
+  /** 指定组织的全部 Webhook 端点 / every webhook endpoint of an organization */
+  webhooks(): WebhookRow[] {
+    return [...this.opened().table('webhooks').entries()].map(([, row]) => row)
+  }
+
+  /** 一次 Webhook 端点 write / one webhook endpoint put */
+  async putWebhook(row: WebhookRow): Promise<void> {
+    await this.opened().table('webhooks').put(row.id, row)
+  }
+
+  /** 删一条 Webhook 端点（投递记录保留留痕）/ deletes an endpoint (its delivery records stay as evidence) */
+  async deleteWebhook(id: string): Promise<void> {
+    await this.opened().table('webhooks').delete(id)
+  }
+
+  /** 全部 Webhook 投递记录 / every webhook delivery record */
+  webhookDeliveries(): WebhookDeliveryRow[] {
+    return [...this.opened().table('webhook_deliveries').entries()].map(([, row]) => row)
+  }
+
+  /** 一次投递记录 write / one delivery record put */
+  async putWebhookDelivery(row: WebhookDeliveryRow): Promise<void> {
+    await this.opened().table('webhook_deliveries').put(row.id, row)
+  }
+
+  /** 全部邮件偏好 / every mail preference */
+  mailPreferences(): MailPreferenceRow[] {
+    return [...this.opened().table('mail_preferences').entries()].map(([, row]) => row)
+  }
+
+  /** 一次邮件偏好 write / one preference put */
+  async putMailPreference(row: MailPreferenceRow): Promise<void> {
+    await this.opened().table('mail_preferences').put(row.userId, row)
+  }
+
+  /** 全部发件箱行 / every outbox row */
+  mailOutbox(): MailOutboxRow[] {
+    return [...this.opened().table('mail_outbox').entries()].map(([, row]) => row)
+  }
+
+  /** 一次发件箱 write / one outbox put */
+  async putMail(row: MailOutboxRow): Promise<void> {
+    await this.opened().table('mail_outbox').put(row.id, row)
+  }
+
+  /** 指定组织的全部接口密钥 / every API key of an organization */
+  apiKeys(): ApiKeyRow[] {
+    return [...this.opened().table('api_keys').entries()].map(([, row]) => row)
+  }
+
+  /** 一次接口密钥 write / one API key put */
+  async putApiKey(row: ApiKeyRow): Promise<void> {
+    await this.opened().table('api_keys').put(row.id, row)
+  }
+
+  /** 指定组织的全部媒体素材（含软删，调用方过滤）/ every media asset of an organization (deleted included; the caller filters) */
+  media(): MediaRow[] {
+    return [...this.opened().table('media').entries()].map(([, row]) => row)
+  }
+
+  /** 一次媒体素材 write / one media asset put */
+  async putMedia(row: MediaRow): Promise<void> {
+    await this.opened().table('media').put(row.id, row)
   }
 
   /** 取已开域；没开=内部错误 / the opened domain; unopened ⇒ internal error */

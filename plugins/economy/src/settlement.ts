@@ -146,7 +146,6 @@ async function decideFinal(
   }
   try {
     return await runtime.transaction(async manager => {
-      const repos = repositoriesOf(manager)
       const current = await requireQuest(runtime, quest.id)
       if (input.verdict === 'approved') return await payOut(manager, runtime, current, input)
       return await refund(manager, runtime, current, input)

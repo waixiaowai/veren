@@ -14,12 +14,17 @@
  * @module @veren/economy/api-governance
  */
 
-import type { EconomyAllowanceEntity, EconomyApprovalEntity, EconomyNegotiationEntity, EconomyParametersEntity, EconomyQuestEntity, EconomyUsageEntity } from '@veren/economy-store'
+import type {
+  EconomyAllowanceEntity, EconomyApprovalEntity, EconomyNegotiationEntity, EconomyParametersEntity,
+  EconomyQuestEntity, EconomySessionBindingEntity, EconomyUsageEntity,
+} from '@veren/economy-store'
 import type { AllowanceInput } from './patron.ts'
 import { budgetOf, recordUsage, setAllowance, fundPerson, decideApproval } from './patron.ts'
 import type { BudgetView } from './patron.ts'
 import { guardTokenBudget, healthOf, parametersOf, setParameters } from './policy.ts'
 import type { EconomyHealth } from './policy.ts'
+import { bindSession, recordSessionUsage, sessionBindingOf } from './session-usage.ts'
+import type { BindSessionInput, SessionUsageInput } from './session-usage.ts'
 import { applyProposal, decideProposal, propose } from './social.ts'
 import type { ProposalInput } from './social.ts'
 import type { Receipt } from './types.ts'
@@ -37,6 +42,12 @@ export interface PatronApi {
   recordUsage(input: Parameters<typeof recordUsage>[1]): Promise<EconomyUsageEntity>
   /** Read one person's budget and usage. 读一个人的预算与用量。 */
   budget(input: { readonly personId: string; readonly controllerId: string; readonly since: number }): Promise<BudgetView>
+  /** Bind one model session to the person it acts for. 把一个模型会话绑定到它执行的主体。 */
+  bindSession(input: BindSessionInput): Promise<EconomySessionBindingEntity>
+  /** Read one session's binding. 读一个会话的绑定。 */
+  sessionBinding(input: { readonly sessionId: string }): Promise<EconomySessionBindingEntity | undefined>
+  /** Attribute one cumulative sample to a bound session's person. 把一份累计样本归到已绑定会话的主体。 */
+  recordSessionUsage(input: SessionUsageInput): Promise<EconomyUsageEntity | undefined>
 }
 
 /** The policy API surface. 政策 API 面。 */
@@ -73,6 +84,9 @@ export function patronApi(runtime: EconomyRuntime): PatronApi {
     approve: async input => await decideApproval(runtime, input),
     recordUsage: async input => await recordUsage(runtime, input),
     budget: async input => await budgetOf(runtime, input.personId, input.controllerId, input.since),
+    bindSession: async input => await bindSession(runtime, input),
+    sessionBinding: async input => await sessionBindingOf(runtime, input.sessionId),
+    recordSessionUsage: async input => await recordSessionUsage(runtime, input),
   }
 }
 

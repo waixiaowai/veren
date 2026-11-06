@@ -20,16 +20,19 @@ import { randomUUID } from 'node:crypto'
 import type { DataSource, EntityManager, Repository } from '@veren/orm'
 import { asAccountId, economyError, type AccountId } from '@veren/economy-domain'
 import {
-  AccountSchema, ApprovalSchema, ConsumptionSchema, CraftSchema, DeliverySchema, EntrySchema, HoldSchema,
-  LicenseSchema, ListingSchema, NegotiationSchema, OrderSchema, ParametersSchema, QuestSchema, ReputationSchema,
-  SettlementSchema, TransactionSchema, UsageSchema, VersionSchema, AllowanceSchema,
+  AccountSchema, ApprovalSchema, BaselineSchema, CandidateSchema, ConnectorSchema, ConsumptionSchema,
+  CraftSchema, DeliverySchema, EntrySchema, ExplorationSchema, HoldSchema, LicenseSchema, ListingSchema,
+  NegotiationSchema, NicheSchema, OrderSchema, ParametersSchema, QuestSchema, ReputationSchema,
+  SettlementSchema, SessionBindingSchema, TransactionSchema, TrialSchema, UsageSchema, VersionSchema, AllowanceSchema,
 } from '@veren/economy-store'
 import type {
-  EconomyAccountEntity, EconomyApprovalEntity, EconomyAllowanceEntity, EconomyConsumptionEntity,
-  EconomyCraftEntity, EconomyDeliveryEntity, EconomyEntryEntity, EconomyHoldEntity, EconomyLicenseEntity,
-  EconomyListingEntity, EconomyNegotiationEntity, EconomyOrderEntity, EconomyParametersEntity,
-  EconomyQuestEntity, EconomyReputationEntity, EconomySettlementEntity, EconomyTransactionEntity,
-  EconomyUsageEntity, EconomyVersionEntity,
+  EconomyAccountEntity, EconomyApprovalEntity, EconomyAllowanceEntity, EconomyBaselineEntity,
+  EconomyCandidateEntity, EconomyConnectorEntity, EconomyConsumptionEntity, EconomyCraftEntity,
+  EconomyDeliveryEntity, EconomyEntryEntity, EconomyExplorationEntity, EconomyHoldEntity,
+  EconomyLicenseEntity, EconomyListingEntity, EconomyNegotiationEntity, EconomyNicheEntity,
+  EconomyOrderEntity, EconomyParametersEntity, EconomyQuestEntity, EconomyReputationEntity,
+  EconomySessionBindingEntity, EconomySettlementEntity, EconomyTransactionEntity, EconomyTrialEntity, EconomyUsageEntity,
+  EconomyVersionEntity,
 } from '@veren/economy-store'
 import type { EconomyConfig } from './config.ts'
 
@@ -54,6 +57,13 @@ export interface EconomyRepos {
   readonly approvals: Repository<EconomyApprovalEntity>
   readonly usage: Repository<EconomyUsageEntity>
   readonly parameters: Repository<EconomyParametersEntity>
+  readonly sessionBindings: Repository<EconomySessionBindingEntity>
+  readonly niches: Repository<EconomyNicheEntity>
+  readonly candidates: Repository<EconomyCandidateEntity>
+  readonly trials: Repository<EconomyTrialEntity>
+  readonly baselines: Repository<EconomyBaselineEntity>
+  readonly connectors: Repository<EconomyConnectorEntity>
+  readonly explorations: Repository<EconomyExplorationEntity>
 }
 
 /**
@@ -61,7 +71,7 @@ export interface EconomyRepos {
  * @param manager - the data source manager or a transaction manager.
  * @returns the repository set.
  */
-export function reposOf(manager: EntityManager): EconomyRepos {
+export function repositoriesOf(manager: EntityManager): EconomyRepos {
   return {
     accounts: manager.getRepository(AccountSchema),
     transactions: manager.getRepository(TransactionSchema),
@@ -82,6 +92,13 @@ export function reposOf(manager: EntityManager): EconomyRepos {
     approvals: manager.getRepository(ApprovalSchema),
     usage: manager.getRepository(UsageSchema),
     parameters: manager.getRepository(ParametersSchema),
+    sessionBindings: manager.getRepository(SessionBindingSchema),
+    niches: manager.getRepository(NicheSchema),
+    candidates: manager.getRepository(CandidateSchema),
+    trials: manager.getRepository(TrialSchema),
+    baselines: manager.getRepository(BaselineSchema),
+    connectors: manager.getRepository(ConnectorSchema),
+    explorations: manager.getRepository(ExplorationSchema),
   }
 }
 
@@ -101,6 +118,8 @@ export async function requireAccount(repos: EconomyRepos, accountId: AccountId):
 export class EconomyRuntime {
   /** The account money is burned into; set once at activation. 资金被回收进的那个账户；激活时设置一次。 */
   private recycleAccountId: AccountId | undefined
+  /** The tail of the serialised write chain. 串行写链的队尾。 */
+  private chain: Promise<void> = Promise.resolve()
 
   /**
    * @param source - the host's data source registered as `ctx.verenOrm`.
@@ -122,16 +141,36 @@ export class EconomyRuntime {
 
   /** The repositories on the global manager. 全局管理器上的仓储。 */
   get repos(): EconomyRepos {
-    return reposOf(this.source.manager)
+    return repositoriesOf(this.source.manager)
   }
 
   /**
-   * Run one callback inside a data-source transaction.
+   * Run one callback inside a data-source transaction, serialised behind every
+   * earlier write.
+   *
+   * The money modules decide from a read and then write; letting two of those
+   * interleave on one connection produces "cannot start a transaction within a
+   * transaction" instead of a second honest refusal. One FIFO chain makes the
+   * second caller observe the first caller's committed result, which is exactly
+   * the idempotency the ledger promises.
+   *
+   * 在数据源事务里运行回调，并排在此前每一次写之后。
+   *
+   * 资金模块先读后写；让两个这样的操作在同一条连接上交错，会得到「事务中不能开启事务」而不是
+   * 第二次诚实的拒绝。一条 FIFO 链让第二个调用方观察到第一个已提交的结果，这正是账本承诺的幂等。
    * @param run - the callback receiving the transaction manager.
    * @returns the callback's result.
    */
   async transaction<T>(run: (manager: EntityManager) => Promise<T>): Promise<T> {
-    return await this.source.transaction(run)
+    const previous = this.chain
+    let release!: () => void
+    this.chain = new Promise<void>(resolve => { release = resolve })
+    try {
+      await previous
+      return await this.source.transaction(run)
+    } finally {
+      release()
+    }
   }
 
   /**

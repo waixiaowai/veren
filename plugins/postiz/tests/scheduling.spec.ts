@@ -9,6 +9,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { MemoryEffectStorage, Effects } from '@veren/effects'
+import type { PostizPayloadMap } from '../src/scheduling/workflows.ts'
 import type { DeliveryPayload } from '../src/domain/inputs.ts'
 import { schedule, nextRepeatWaitMs, workflowIdOf } from '../src/scheduling/scheduler.ts'
 import { suggestSlot } from '../src/scheduling/slots.ts'
@@ -153,8 +154,8 @@ describe('schedule — S5 whole group move', () => {
 
 describe('compensation sweep — D8/SY10', () => {
   /** 内存 effects 队列（与生产同心的核）/ the in-memory effects queue (the same core as production) */
-  async function queueOf(): Promise<Effects<{ deliver: DeliveryPayload }>> {
-    return await Effects.open<{ deliver: DeliveryPayload }>(new MemoryEffectStorage())
+  async function queueOf(): Promise<Effects<PostizPayloadMap>> {
+    return await Effects.open<PostizPayloadMap>(new MemoryEffectStorage())
   }
 
   it('re-registers a due QUEUE root that has no waiting job', async () => {

@@ -58,17 +58,47 @@ function calendarText(rows: readonly PostRowLite[]): string {
   return ['[postiz] 发布库真身（打开时刻）/ the publishing store\'s real body (at open time)', `四态 ${counts}`, ...lines].join('\n')
 }
 
-/** 日历页组件体（一次性渲染）/ the calendar page's body (the one-shot render) */
+/** 日历页组件体（一次性渲染，四态如实呈现）/ the calendar page's body (one-shot render; the four states render honestly) */
 export const CalendarPage: PageFC = (_props, agent) => {
   registerPageTools(agent)
   const runtime = requireRuntime()
   agent.ctx.effect(() => calendarFirstScreen(agent, runtime.store), 'postiz:calendar-first-screen')
+  const rows = snapshotRows(runtime.store)
   return (
     <>
       <h1>内容排期发布 · 日历</h1>
-      <p>用 list_posts 读队列；submit_post 提交新内容（intent=schedule 需要 publishAt，UTC）；reschedule_post 改期；post_detail 看单条。</p>
+      {rows === undefined
+        ? <p>发布库读取失败：正文暂时没有数据。用 list_posts 重试，或稍后刷新本页。</p>
+        : rows.length === 0
+          ? <p>还没有内容。用 submit_post 提交第一份内容（intent=schedule 需要 publishAt，UTC）；或先 list_channels 确认渠道可用。</p>
+          : (
+            <>
+              <p>四态：{stateCountsOf(rows).join(' · ') || '（空）'}</p>
+              <ul>
+                {[...rows].sort((one, other) => one.publishAtUtc.localeCompare(other.publishAtUtc)).map((row) => (
+                  <li key={row.id}>
+                    <strong>{row.state}</strong> · {row.providerIdentifier} · {row.publishAtUtc}
+                    {row.releaseUrl === undefined ? '' : ` · ${row.releaseUrl}`}
+                    {row.error === undefined ? '' : ` · 失败原因 ${row.error}`}
+                    {' · '}{row.content.slice(0, 40)}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+      <blockquote>写动作（submit/reschedule/delete）需要本回合用户点名；结果未确认时先到平台核对，再决定是否重发。</blockquote>
     </>
   )
+}
+
+/** 读首屏快照；读失败返回 undefined（正文降级而不是白屏）/
+ * reads the open-time snapshot; a failed read answers undefined (the body degrades instead of going blank) */
+function snapshotRows(store: PublishingStorageLite): readonly PostRowLite[] | undefined {
+  try {
+    return store.posts().filter((row) => row.parentPostId === undefined)
+  } catch {
+    return undefined
+  }
 }
 
 export const CalendarMeta: ComponentPageMeta = {

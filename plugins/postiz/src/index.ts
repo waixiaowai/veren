@@ -26,21 +26,52 @@ import { sweep, SWEEP_INTERVAL_MS } from './delivery/compensate.ts'
 import { runDeliveryJob, type RunnerFaces } from './delivery/runner.ts'
 import type { DeliveryPayload } from './domain/inputs.ts'
 import { notifyFailed, notifyPublished, notifyReconnectRequired } from './notify/notify.ts'
+import { dispatchWebhookEvent, publicWebhookOf, upsertWebhook } from './webhook/dispatch.ts'
+import type { WebhookEvent } from './store/rows.ts'
+import { WEBHOOK_EVENTS } from './store/rows.ts'
+import { runWebhookDelivery } from './webhook/handler.ts'
+import { enqueueMail, defaultPreference } from './notify/mail.ts'
+import { createLogTransport, runMailSend } from './notify/mail-handler.ts'
 import { advanceRepeat } from './scheduling/repeat.ts'
 import type { PostRow } from './store/rows.ts'
 import { PublishingStorage } from './store/store.ts'
 import { assembleFaces, DEFAULT_ORG, type PostizFaces } from './runtime.ts'
+import { mountGateway } from './http/mount.ts'
+import type { GatewayFaces } from './http/routes.ts'
+import type { PlanTier } from './billing/quota.ts'
 import { suggestSlotOf } from './scheduling/when.ts'
 import { bindPostizRuntime } from './pages.ts'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import { createPostizReadTools, type ReadToolBindings } from './tools.ts'
 import { createPostizWriteTools, type WriteToolBindings } from './tools-write.ts'
 import { createPostizChannelTools, type ChannelToolBindings } from './tools-channel.ts'
+import { createPostizPeripheralTools, type PeripheralToolBindings } from './tools-peripheral.ts'
+import { createPostizApiKeyTools, type ApiKeyToolBindings } from './tools-api.ts'
+import { createPostizMediaTools, type MediaToolBindings } from './tools-media.ts'
+import { createDefaultProcessor, createFingerprintBlobStore, ingestMedia, newMediaId, publicMediaOf, removeMedia, runMediaProcessing } from './media/library.ts'
+import { createTicketService } from './media/tickets.ts'
+import { RateLimiter } from './api/ratelimit.ts'
+import type { PublicFaces } from './api/public.ts'
+import { mintApiKey, newKeyId, publicApiKeyOf, revokeApiKey } from './api/keys.ts'
+import { resendMail } from './notify/mail.ts'
+import { randomBytes, randomUUID } from 'node:crypto'
 import type { PromptSlot } from './tools-shared.ts'
 
 /** SlotSuggestion → 工具规范值 / a SlotSuggestion → the tool's canonical value */
 function slotOf(suggestion: { publishAtUtc: string; basis: 'configured' | 'fallback' }): PromptSlot {
   return { kind: 'data', data: { publishAtUtc: suggestion.publishAtUtc, basis: suggestion.basis } }
+}
+
+/**
+ * 内置适配器装配：mock 始终在；Mastodon 只在部署给了应用凭据时才注册（渠道目录随之出现）。
+ * The built-in adapter assembly: the mock is always there; Mastodon registers only
+ * when the deployment supplied application credentials (and then shows up in the catalog).
+ */
+function builtinsOf(config: PostizConfig): { readonly mastodon?: { clientId: string, clientSecret: string, redirectUri: string, maxLength: number } } {
+  const { clientId } = config.mastodon
+  if (clientId === '') return {}
+  const { clientSecret, redirectUri, maxLength } = config.mastodon
+  return { mastodon: { clientId, clientSecret, redirectUri, maxLength } }
 }
 
 import { CalendarPage, CalendarMeta } from './page-calendar.tsx'
@@ -63,7 +94,7 @@ export const apply = async (ctx: Context, rawConfig: unknown): Promise<void> => 
   const storage = new PublishingStorage()
   await storage.open(ctx)
   const registry = new ChannelRegistry()
-  registry.registerBuiltins()
+  registry.registerBuiltins(builtinsOf(config))
   try {
     await assemble(ctx, config, storage, registry)
   } catch (error: unknown) {
@@ -80,6 +111,7 @@ function resolveConfig(rawConfig: unknown): PostizConfig {
     graceMs: partial.graceMs ?? DEFAULTS.graceMs,
     sweepIntervalMs: partial.sweepIntervalMs ?? DEFAULTS.sweepIntervalMs,
     kickIntervalMs: partial.kickIntervalMs ?? DEFAULTS.kickIntervalMs,
+    mastodon: { ...DEFAULTS.mastodon, ...partial.mastodon },
   }
 }
 
@@ -96,14 +128,348 @@ async function assemble(ctx: Context, config: PostizConfig, storage: PublishingS
       await notifyReconnectRequired(ctx.taskCenter, row, reason)
     },
   })
-  const queue = await openDeliverQueue(storage.jobsTable(), (payload) => runJob(ctx, faces, hold, payload))
+  const queue = await openDeliverQueue(storage.jobsTable(), (payload) => runJob(ctx, faces, hold, sides, payload), {
+    webhook: (payload) => runWebhookDelivery(webhookFacesOf(ctx, storage), payload),
+    mail: (payload) => runMailSend(mailFacesOf(ctx, storage), payload),
+    media: (payload) => runMediaProcessing({ store: storage, processor: mediaProcessor, nowUtc: () => new Date().toISOString() }, payload.assetId),
+  })
   hold.current = queue
-  wireApp(ctx, faces)
+  const sides = peripheralSidesOf(ctx, storage, hold)
+  wireApp(ctx, faces, hold)
   startKickCadence(ctx, queue)
   startSweep(ctx, config, storage, queue)
   startChannelRenewal(ctx, faces)
+  mountGateway(ctx, gatewayFacesOf(faces, hold), publicFacesOf(faces))
   ctx.effect(() => async () => { await queue.drain() }, 'postiz:queue-drain')
 }
+
+
+/** Webhook 作业体依赖 / the webhook job's faces */
+function webhookFacesOf(ctx: Context, storage: PublishingStorage) {
+  return {
+    store: storage,
+    fetchImpl: globalThis.fetch.bind(globalThis),
+    nowUtc: () => new Date().toISOString(),
+    nowMs: () => Date.now(),
+    logger: { warn: (message: string) => { ctx.logger.warn(message) } },
+  }
+}
+
+/** 邮件作业体依赖（传输缺省=本地日志面；真实部署替换它）/ the mail job's faces (the default transport is the local log face; a real deployment swaps it) */
+function mailFacesOf(ctx: Context, storage: PublishingStorage) {
+  return {
+    store: storage,
+    transport: createLogTransport((line) => { ctx.logger.info(line) }),
+    addressOf: (userId: string): string | undefined => `${userId}@localhost`,
+    nowUtc: () => new Date().toISOString(),
+  }
+}
+
+/** 外围触达面（Webhook 与邮件）：由通知回调驱动，失败绝不影响发布结果 /
+ * the peripheral reach faces (webhooks and mail): driven from the notify callbacks; a failure never affects the publishing result */
+export interface PeripheralSides {
+  readonly onPublished: (row: PostRow, receipt: { platformPostId: string, releaseUrl: string }) => Promise<void>
+  readonly onFailed: (row: PostRow, code: string, message: string) => Promise<void>
+}
+
+/** 组出外围触达面 / assembles the peripheral reach faces */
+function peripheralSidesOf(ctx: Context, storage: PublishingStorage, hold: QueueHolder): PeripheralSides {
+  const enqueueWebhook = async (event: WebhookEvent, source: Parameters<typeof dispatchWebhookEvent>[2]): Promise<void> => {
+    await dispatchWebhookEvent({
+      store: storage,
+      enqueue: (id) => holdQueueOf(hold).enqueue('webhook', id, { deliveryId: id }),
+      nowUtc: () => new Date().toISOString(),
+    }, event, source)
+  }
+  return {
+    onPublished: async (row, receipt) => {
+      await enqueueWebhook('published', publishedSourceOf(row, receipt))
+      await enqueueMailOf(storage, hold, publishedMailOf(row, receipt))
+    },
+    onFailed: async (row, code, message) => {
+      await enqueueWebhook(failedEventOf(code), failedSourceOf(row, code, message))
+      await enqueueMailOf(storage, hold, failedMailOf(row, code, message))
+    },
+  }
+}
+
+/** 成功事件的数据 / the success event's data */
+function publishedSourceOf(row: PostRow, receipt: { platformPostId: string, releaseUrl: string }) {
+  return {
+    organizationId: row.organizationId,
+    postId: row.id,
+    channelId: row.integrationId,
+    provider: row.providerIdentifier,
+    content: row.content,
+    publishAtUtc: row.publishAtUtc,
+    releaseUrl: receipt.releaseUrl,
+    platformPostId: receipt.platformPostId,
+  }
+}
+
+/** 失败事件的数据 / the failure event's data */
+function failedSourceOf(row: PostRow, code: string, message: string) {
+  return {
+    organizationId: row.organizationId,
+    postId: row.id,
+    channelId: row.integrationId,
+    provider: row.providerIdentifier,
+    content: row.content,
+    publishAtUtc: row.publishAtUtc,
+    code,
+    message,
+  }
+}
+
+/** 失败事件的种类：需重连单列一类 / the failure event's kind ("reconnect required" stands alone) */
+function failedEventOf(code: string): WebhookEvent {
+  return code === 'RECONNECT_REQUIRED' ? 'reconnect_required' : 'failed'
+}
+
+/** 成功邮件的正文 / the success mail's content */
+function publishedMailOf(row: PostRow, receipt: { releaseUrl: string }) {
+  return {
+    organizationId: row.organizationId,
+    userId: DEFAULT_ORG,
+    kind: 'published' as const,
+    subject: `已发布：${row.providerIdentifier}`,
+    body: `内容 ${row.id} 已发布：${receipt.releaseUrl}`,
+  }
+}
+
+/** 失败邮件的正文 / the failure mail's content */
+function failedMailOf(row: PostRow, code: string, message: string) {
+  return {
+    organizationId: row.organizationId,
+    userId: DEFAULT_ORG,
+    kind: failedEventOf(code) === 'reconnect_required' ? 'reconnect_required' as const : 'failed' as const,
+    subject: `发布失败：${row.providerIdentifier}`,
+    body: message,
+  }
+}
+
+/** 邮件入队（偏好默认值即"三类必达"）/ queues the mail (the default preference is "the three mandatory kinds") */
+async function enqueueMailOf(
+  storage: PublishingStorage,
+  hold: QueueHolder,
+  event: { organizationId: string, userId: string, kind: 'published' | 'failed' | 'reconnect_required', subject: string, body: string },
+): Promise<void> {
+  const nowUtc = new Date().toISOString()
+  if (!storage.mailPreferences().some((row) => row.userId === event.userId)) {
+    await storage.putMailPreference(defaultPreference(event.userId, nowUtc))
+  }
+  await enqueueMail({
+    store: storage,
+    enqueue: (id) => holdQueueOf(hold).enqueue('mail', id, { outboxId: id }),
+    nowUtc: () => nowUtc,
+    newId: () => `m-${String(Date.now())}-${Math.random().toString(36).slice(2, 8)}`,
+  }, event)
+}
+
+/** Webhook 写入的 id/密钥生成与时钟 / the webhook write's id, secret and clock */
+function webhookUpsertFacesOf() {
+  return {
+    newWebhookId: () => `wh-${randomUUID().slice(0, 12)}`,
+    newSecret: () => randomBytes(24).toString('hex'),
+    nowUtc: () => new Date().toISOString(),
+  }
+}
+
+/** 公开接口面（限流器每个进程一份）/ the public interface's faces (one limiter per process) */
+function publicFacesOf(faces: PostizFaces): PublicFaces {
+  return {
+    store: faces.storage,
+    organizationId: DEFAULT_ORG,
+    plan: DEFAULT_PLAN,
+    submit: (input) => faces.submitBound(input),
+    limiter: sharedLimiter,
+    nowUtc: () => new Date().toISOString(),
+  }
+}
+
+/** 进程级限流器（装配一次，工具与网关共用计数）/ the process-wide limiter (created once; tools and gateway share its counts) */
+const sharedLimiter = new RateLimiter()
+
+/** 接口密钥工具绑定 / the API-key tool bindings */
+function apiKeyBindingsOf(faces: PostizFaces): ApiKeyToolBindings {
+  return {
+    organizationId: DEFAULT_ORG,
+    mint: async (label, limitPerMinute) => await mintApiKey({
+      store: faces.storage,
+      nowUtc: () => new Date().toISOString(),
+      newId: newKeyId,
+    }, {
+      organizationId: DEFAULT_ORG,
+      label,
+      ...(limitPerMinute === undefined ? {} : { limitPerMinute }),
+    }),
+    list: () => faces.storage.apiKeys(),
+    revoke: async (keyId) => {
+      const row = faces.storage.apiKeys().find((entry) => entry.id === keyId && entry.organizationId === DEFAULT_ORG)
+      if (row === undefined) throw new Error('VALIDATION_FAILED: 找不到该接口密钥')
+      return await revokeApiKey(faces.storage, row, new Date().toISOString())
+    },
+  }
+}
+
+/** 重发一封失败的邮件（工具面用）/ resends one failed message (the tool face) */
+async function resendMailOf(storage: PublishingStorage, hold: QueueHolder, outboxId: string): Promise<{ queued: boolean }> {
+  const nowUtc = new Date().toISOString()
+  const result = await resendMail({
+    store: storage,
+    enqueue: (id) => holdQueueOf(hold).enqueue('mail', id, { outboxId: id }),
+    nowUtc: () => nowUtc,
+    newId: () => `m-${nowUtc}`,
+  }, outboxId, nowUtc)
+  return { queued: result.queued }
+}
+
+/** 网关依赖组装：把领域面绑到 HTTP 层（业务全在领域侧）/
+ * assembles the gateway's dependencies: binds the domain faces to the HTTP layer (all business lives domain-side) */
+function gatewayFacesOf(faces: PostizFaces, hold: QueueHolder): GatewayFaces {
+  return {
+    store: faces.storage,
+    organizationId: DEFAULT_ORG,
+    plan: DEFAULT_PLAN,
+    submit: (input) => faces.submitBound(input),
+    schedule: (request) => faces.scheduleBound(request),
+    applyAction: (channelId, action) => faces.channelFaces.applyAction(DEFAULT_ORG, channelId, action),
+    connectChannel: async (providerIdentifier, code, instanceUrl) => {
+      const grant = await faces.channelFaces.beginAuthorization(DEFAULT_ORG, providerIdentifier, instanceUrl)
+      return await faces.channelFaces.completeAuthorization(DEFAULT_ORG, grant.stateToken, code)
+    },
+    ...gatewayPeripheralOf(faces),
+    ...gatewayMediaOf(faces, hold),
+  }
+}
+
+/** 媒体转码器（进程级一份；真实部署换实现）/ the media processor (one per process; a real deployment swaps it) */
+const mediaProcessor = createDefaultProcessor()
+
+/** 媒体票券服务（只在内存；重启即失效）/ the media ticket service (memory only; a restart invalidates it) */
+const mediaTickets = createTicketService()
+
+/** 媒体工具绑定 / the media tool bindings */
+function mediaBindingsOf(faces: PostizFaces, hold: QueueHolder): MediaToolBindings {
+  const organizationId = DEFAULT_ORG
+  return {
+    organizationId,
+    ingest: async (input) => await ingestMedia({
+      store: faces.storage,
+      blobs: createFingerprintBlobStore(),
+      nowUtc: () => new Date().toISOString(),
+      newId: newMediaId,
+      enqueueProcessing: (assetId) => holdQueueOf(hold).enqueue('media', assetId, { assetId }),
+    }, { organizationId, ...input }),
+    list: () => faces.storage.media().filter((row) => row.organizationId === organizationId),
+    status: (mediaId) => faces.storage.media().find((row) => row.id === mediaId && row.organizationId === organizationId),
+    remove: async (mediaId) => await removeMedia({ store: faces.storage, nowUtc: () => new Date().toISOString() }, organizationId, mediaId),
+    issueTicket: (purpose) => mediaTickets.issue({ organizationId, purpose, expiresInSeconds: 15 * 60 }),
+    consumeTicket: (ticket) => mediaTickets.consume(ticket, organizationId),
+  }
+}
+
+/** 网关的媒体面 / the gateway's media face */
+function gatewayMediaOf(faces: PostizFaces, hold: QueueHolder) {
+  return {
+    mediaList: () => faces.storage.media()
+      .filter((row) => row.organizationId === DEFAULT_ORG)
+      .map((row) => ({ ...publicMediaOf(row) })),
+    mediaIngest: async (input: { readonly name: string, readonly type: 'image' | 'video', readonly fileSize?: number, readonly alt?: string, readonly source?: string }) => ({
+      ...publicMediaOf(await ingestMediaOf(faces, hold, input)),
+    }),
+    mediaDelete: async (mediaId: string) => ({
+      ...publicMediaOf(await removeMedia({ store: faces.storage, nowUtc: () => new Date().toISOString() }, DEFAULT_ORG, mediaId)),
+    }),
+  }
+}
+
+/** 入库一个素材（工具面与网关面共用一条路径）/ ingests one asset (the tool and gateway faces share one path) */
+async function ingestMediaOf(
+  faces: PostizFaces,
+  hold: QueueHolder,
+  input: { readonly name: string, readonly type: 'image' | 'video', readonly fileSize?: number, readonly alt?: string, readonly source?: string },
+) {
+  return await ingestMedia({
+    store: faces.storage,
+    blobs: createFingerprintBlobStore(),
+    nowUtc: () => new Date().toISOString(),
+    newId: newMediaId,
+    enqueueProcessing: (assetId) => holdQueueOf(hold).enqueue('media', assetId, { assetId }),
+  }, {
+    organizationId: DEFAULT_ORG,
+    source: input.source === 'url' || input.source === 'generated' ? input.source : 'file',
+    name: input.name,
+    type: input.type,
+    ...(input.fileSize === undefined ? {} : { fileSize: input.fileSize }),
+    ...(input.alt === undefined ? {} : { alt: input.alt }),
+  })
+}
+
+/** 网关的外围面（Webhook、发件箱与接口密钥）/ the gateway's peripheral faces (webhooks, the outbox and the API keys) */
+function gatewayPeripheralOf(faces: PostizFaces) {
+  return {
+    ...gatewayWebhookFacesOf(faces),
+    ...gatewayApiKeyFacesOf(faces),
+    mailOutbox: () => faces.storage.mailOutbox()
+      .filter((row) => row.organizationId === DEFAULT_ORG)
+      .sort((one, other) => other.createdAt.localeCompare(one.createdAt))
+      .slice(0, 50)
+      .map((row) => ({
+        id: row.id, kind: row.kind, status: row.status, attempts: row.attempts,
+        ...(row.lastError === undefined ? {} : { lastError: row.lastError }), createdAt: row.createdAt,
+      })),
+  }
+}
+
+/** 网关的 Webhook 面 / the gateway's webhook face */
+function gatewayWebhookFacesOf(faces: PostizFaces) {
+  return {
+    webhooks: () => faces.storage.webhooks()
+      .filter((row) => row.organizationId === DEFAULT_ORG)
+      .map((row) => ({ ...publicWebhookOf(row) })),
+    setWebhook: async (input: { readonly url: string, readonly events: readonly string[], readonly webhookId?: string, readonly enabled?: boolean }) => {
+      const row = await upsertWebhook(faces.storage, DEFAULT_ORG, {
+        url: input.url,
+        events: input.events.filter((event): event is WebhookEvent => (WEBHOOK_EVENTS as readonly string[]).includes(event)),
+        ...(input.webhookId === undefined ? {} : { webhookId: input.webhookId }),
+        ...(input.enabled === undefined ? {} : { enabled: input.enabled }),
+      }, webhookUpsertFacesOf())
+      return { id: row.id }
+    },
+    deleteWebhook: async (webhookId: string) => {
+      const row = faces.storage.webhooks().find((entry) => entry.id === webhookId && entry.organizationId === DEFAULT_ORG)
+      if (row === undefined) return { deleted: false }
+      await faces.storage.deleteWebhook(row.id)
+      return { deleted: true }
+    },
+  }
+}
+
+/** 网关的接口密钥面 / the gateway's API-key face */
+function gatewayApiKeyFacesOf(faces: PostizFaces) {
+  return {
+    mintApiKey: async (input: { readonly label: string, readonly limitPerMinute?: number }) => {
+      const minted = await mintApiKey({
+        store: faces.storage,
+        nowUtc: () => new Date().toISOString(),
+        newId: newKeyId,
+      }, { organizationId: DEFAULT_ORG, label: input.label, ...(input.limitPerMinute === undefined ? {} : { limitPerMinute: input.limitPerMinute }) })
+      return { ...publicApiKeyOf(minted.row), plaintext: minted.plaintext }
+    },
+    apiKeys: () => faces.storage.apiKeys()
+      .filter((row) => row.organizationId === DEFAULT_ORG)
+      .map((row) => ({ ...publicApiKeyOf(row) })),
+    revokeApiKey: async (keyId: string) => {
+      const row = faces.storage.apiKeys().find((entry) => entry.id === keyId && entry.organizationId === DEFAULT_ORG)
+      if (row === undefined) throw new Error('VALIDATION_FAILED: 找不到该接口密钥')
+      return { ...publicApiKeyOf(await revokeApiKey(faces.storage, row, new Date().toISOString())) }
+    },
+  }
+}
+
+/** 单组织部署的套餐档位（网关视图与配额判定共用）/ the plan tier of a single-tenant deployment (shared by the gateway view and the quota check) */
+const DEFAULT_PLAN: PlanTier = 'STANDARD'
 
 /** 渠道续期节拍（5 分钟扫一次到期令牌，SY7/C4 的前置保障）/
  * the channel-renewal cadence (scans expiring tokens every 5 minutes; SY7/C4's early warning) */
@@ -122,17 +488,23 @@ function startChannelRenewal(ctx: Context, faces: PostizFaces): void {
 }
 
 /** 作业体接线：faces 组装 + Notify 绑定 + requeue 直通队列 / the job body's wiring: the faces assembly, the notify binding, the requeue straight to the queue */
-async function runJob(ctx: Context, faces: PostizFaces, hold: QueueHolder, payload: DeliveryPayload): Promise<void> {
-  await runDeliveryJob(runnerFacesOf(ctx, faces, hold), payload)
+async function runJob(ctx: Context, faces: PostizFaces, hold: QueueHolder, sides: PeripheralSides, payload: DeliveryPayload): Promise<void> {
+  await runDeliveryJob(runnerFacesOf(ctx, faces, hold, sides), payload)
 }
 
 /** RunnerFaces 组装 / assembles the RunnerFaces */
-function runnerFacesOf(ctx: Context, faces: PostizFaces, hold: QueueHolder): RunnerFaces {
+function runnerFacesOf(ctx: Context, faces: PostizFaces, hold: QueueHolder, sides: PeripheralSides): RunnerFaces {
   return {
     store: faces.storage,
     adapterOf: (identifier) => faces.registry.adapterOf(identifier),
-    notifyPublished: async (root, receipt) => { await notifyPublished(ctx.taskCenter, root, receipt) },
-    notifyFailed: async (row, code, message) => { await notifyFailed(ctx.taskCenter, row, code, message) },
+    notifyPublished: async (root, receipt) => {
+      await notifyPublished(ctx.taskCenter, root, receipt)
+      await sides.onPublished(root, receipt)
+    },
+    notifyFailed: async (row, code, message) => {
+      await notifyFailed(ctx.taskCenter, row, code, message)
+      await sides.onFailed(row, code, message)
+    },
     advanceRepeat: async (root) => await advanceRepeatOf(faces, root),
     requeue: async (next) => { await holdQueueOf(hold).enqueue('deliver', next.rootPostId, next) },
     refreshIntegration: (integration) => faces.channelFaces.refreshForRetry(integration),
@@ -159,12 +531,12 @@ async function advanceRepeatOf(faces: PostizFaces, root: PostRow): Promise<boole
 
 /** 单一 effect 收线（G13 规则 3）：定义 → 工具 → 页面；失败逆序回滚 /
  * the single effect owns the wiring (G13 rule 3): definition → tools → pages; failures roll back in reverse */
-function wireApp(ctx: Context, faces: PostizFaces): void {
+function wireApp(ctx: Context, faces: PostizFaces, hold: QueueHolder): void {
   ctx.effect(() => {
     const done: Array<() => void> = []
     try {
       done.push(ctx.apps.register(APP_DEFINITION, ctx))
-      bindPostizRuntime({ tools: fullTools(faces), store: { posts: () => faces.storage.posts() } })
+      bindPostizRuntime({ tools: fullTools(faces, hold), store: { posts: () => faces.storage.posts() } })
       const pages = ctx.apps.pages(APP_ID, ctx)
       done.push(pages.register(CalendarPage, CalendarMeta))
       done.push(pages.register(PostPage, PostMeta))
@@ -176,32 +548,64 @@ function wireApp(ctx: Context, faces: PostizFaces): void {
   }, 'postiz:app')
 }
 
-/** 工具绑定：读 + 写 + 渠道治理，全部换全名 / the tool bindings: reads, writes and channel governance, all renamed to full names */
-function fullTools(faces: PostizFaces): ToolDefinition[] {
-  const read: ReadToolBindings = {
+/** 工具绑定：读 + 写 + 渠道治理 + 外围触达，全部换全名 / the tool bindings: reads, writes, channel governance and peripheral reach, all renamed to full names */
+function fullTools(faces: PostizFaces, hold: QueueHolder): ToolDefinition[] {
+  return [
+    ...createPostizReadTools(readBindingsOf(faces)),
+    ...createPostizWriteTools(writeBindingsOf(faces)),
+    ...createPostizChannelTools(channelBindingsOf(faces)),
+    ...createPostizPeripheralTools(peripheralBindingsOf(faces, hold)),
+    ...createPostizApiKeyTools(apiKeyBindingsOf(faces)),
+    ...createPostizMediaTools(mediaBindingsOf(faces, hold)),
+  ].map(renameToolFull)
+}
+
+/** 读工具绑定 / the read tool bindings */
+function readBindingsOf(faces: PostizFaces): ReadToolBindings {
+  return {
     store: faces.storage,
     registry: faces.registry,
     suggestSlot: (integrationId, organizationId): PromptSlot => slotOf(suggestSlotOf({ store: faces.storage }, integrationId, organizationId)),
   }
-  const write: WriteToolBindings = {
+}
+
+/** 写工具绑定 / the write tool bindings */
+function writeBindingsOf(faces: PostizFaces): WriteToolBindings {
+  return {
     submit: (input) => faces.submitBound(input),
     schedule: (request) => faces.scheduleBound(request),
     deletePost: (organizationId, rootPostId) => faces.deleteBound(organizationId, rootPostId),
     providerOf: (integrationId, organizationId) => faces.providerOf(integrationId, organizationId),
   }
-  const channel: ChannelToolBindings = {
+}
+
+/** 渠道治理工具绑定 / the channel-governance tool bindings */
+function channelBindingsOf(faces: PostizFaces): ChannelToolBindings {
+  return {
     organizationId: DEFAULT_ORG,
-    beginAuthorization: (providerIdentifier) => faces.channelFaces.beginAuthorization(DEFAULT_ORG, providerIdentifier),
+    beginAuthorization: (providerIdentifier, instanceUrl) => faces.channelFaces.beginAuthorization(DEFAULT_ORG, providerIdentifier, instanceUrl),
     completeAuthorization: (stateToken, code) => faces.channelFaces.completeAuthorization(DEFAULT_ORG, stateToken, code),
     applyAction: (channelId, action) => faces.channelFaces.applyAction(DEFAULT_ORG, channelId, action),
     renew: () => faces.channelFaces.renew(),
     quota: () => faces.channelFaces.quotaOf(DEFAULT_ORG),
   }
-  return [
-    ...createPostizReadTools(read),
-    ...createPostizWriteTools(write),
-    ...createPostizChannelTools(channel),
-  ].map(renameToolFull)
+}
+
+/** 外围触达工具绑定 / the peripheral-reach tool bindings */
+function peripheralBindingsOf(faces: PostizFaces, hold: QueueHolder): PeripheralToolBindings {
+  return {
+    organizationId: DEFAULT_ORG,
+    webhooks: () => faces.storage.webhooks(),
+    putWebhook: (row) => faces.storage.putWebhook(row),
+    deleteWebhook: (id) => faces.storage.deleteWebhook(id),
+    newWebhookId: () => `wh-${randomUUID().slice(0, 12)}`,
+    newSecret: () => randomBytes(24).toString('hex'),
+    nowUtc: () => new Date().toISOString(),
+    preferences: () => faces.storage.mailPreferences(),
+    putPreference: (row) => faces.storage.putMailPreference(row),
+    outbox: () => faces.storage.mailOutbox(),
+    resend: async (outboxId) => await resendMailOf(faces.storage, hold, outboxId),
+  }
 }
 
 /** 全名改造（postiz__<本地名>）/ renames to the full name (`postiz__<localName>`) */

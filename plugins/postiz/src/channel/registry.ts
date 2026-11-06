@@ -9,6 +9,8 @@
 import type { ChannelAdapter, ChannelCapability, ChannelDescriptor } from '../domain/contract.ts'
 import { createMockAdapter } from './mock.ts'
 import type { MockOptions } from './mock.ts'
+import { createMastodonAdapter } from './mastodon.ts'
+import type { MastodonOptions } from './mastodon.ts'
 
 /**
  * 注册表。初始化时把内置适配器（当前：mock）装进来。
@@ -17,10 +19,15 @@ import type { MockOptions } from './mock.ts'
 export class ChannelRegistry {
   private readonly adapters = new Map<string, ChannelAdapter>()
 
-  /** 装配内置适配器；每个 identifier 只能一个（重复=装配缺陷，fail loud）/
-   * loads the built-in adapters; one per identifier (a duplicate is an assembly bug, fail loud) */
+  /** 装配内置适配器；每个 identifier 只能一个（重复=装配缺陷，fail loud）。
+   * mock 始终在；真实平台适配器只在部署给了应用凭据时注册（没有凭据=该平台不可用，不伪造）。
+   * Loads the built-in adapters; one per identifier (a duplicate is an assembly bug,
+   * fail loud). The mock is always present; a real platform adapter registers only
+   * when the deployment supplies application credentials (no credentials means the
+   * platform is unavailable — never faked). */
   registerBuiltins(options: BuiltInOptions = {}): void {
     this.register(createMockAdapter(options.mock))
+    if (options.mastodon !== undefined) this.register(createMastodonAdapter(options.mastodon))
   }
 
   /** 注册一个适配器 / registers one adapter */
@@ -54,4 +61,6 @@ export class ChannelRegistry {
 /** 注册表构建选项 / the registry build options */
 export interface BuiltInOptions {
   readonly mock?: MockOptions
+  /** 部署级 Mastodon 应用凭据（缺省=不注册该渠道）/ the deployment's Mastodon app credentials (absent = the channel is not registered) */
+  readonly mastodon?: MastodonOptions
 }

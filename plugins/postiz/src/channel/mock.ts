@@ -19,6 +19,7 @@ import type {
   PublishItem,
   ChannelSettings,
 } from '../domain/contract.ts'
+import { PlatformFailure } from '../domain/errors.ts'
 
 /** mock 渠道的能力声明：纯文本、280 上限、最多 4 图、不剥链接 / the mock capability: plain text, 280 cap, 4 media max, no link stripping */
 const MOCK_CAPABILITY: ChannelCapability = {
@@ -137,13 +138,13 @@ function issueReceipt(item: PublishItem, clock: () => number, options: MockOptio
   /** 只读一次 failure：它可能是一次性 getter（consumes the one-shot getter exactly once） */
   const failure = options.failure
   if (failure === 'reject') {
-    throw new Error(`MOCK_REJECTED: ${options.rejectBody ?? 'platform said no'}`)
+    throw new PlatformFailure('rejected', '平台拒绝受理这条内容', { platformBody: options.rejectBody ?? 'platform said no' })
   }
   if (failure === 'timeout') {
-    throw new Error('MOCK_TIMEOUT: the submission neither resolved nor failed within budget')
+    throw new PlatformFailure('unknown_outcome', '投递超出时限且平台未给出结果')
   }
   if (failure === 'unauthorized') {
-    throw new Error('MOCK_UNAUTHORIZED: the access token was rejected at delivery time')
+    throw new PlatformFailure('unauthorized', '平台未接受当前访问令牌')
   }
   const now = clock()
   return {

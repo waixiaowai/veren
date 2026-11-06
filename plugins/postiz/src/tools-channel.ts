@@ -8,6 +8,7 @@
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { AuthGrant } from './domain/contract.ts'
 import type { IntegrationRow } from './store/rows.ts'
+import { publicChannelOf } from './channel/view.ts'
 import type { ChannelAction } from './channel/governance.ts'
 import { OUTPUT_SCHEMA, canonicalRecord, dataValue, renderValue, toErrorValue } from './tools-shared.ts'
 
@@ -15,7 +16,7 @@ import { OUTPUT_SCHEMA, canonicalRecord, dataValue, renderValue, toErrorValue } 
 export interface ChannelToolBindings {
   /** 组织 id（单组织部署固定）/ the organization id (fixed on a single-tenant deployment) */
   readonly organizationId: string
-  readonly beginAuthorization: (providerIdentifier: string) => Promise<AuthGrant>
+  readonly beginAuthorization: (providerIdentifier: string, instanceUrl?: string) => Promise<AuthGrant>
   readonly completeAuthorization: (stateToken: string, code: string) => Promise<{ integration: IntegrationRow, updated: boolean }>
   readonly applyAction: (channelId: string, action: ChannelAction) => Promise<IntegrationRow>
   readonly renew: () => Promise<string[]>
@@ -40,13 +41,14 @@ function connectChannelTool(bindings: ChannelToolBindings) {
     description: 'Begin connecting a channel: returns the authorization url to open and the one-time state token. 把 url 交给用户授权，随后用 finish_channel_connect 携带 code 与 state 完成。配额不足会以 QUOTA_EXCEEDED 拒绝。',
     parameters: {
       providerIdentifier: { type: 'string', required: true, description: '渠道标识（list_channels 的 catalog 里给）' },
+      instanceUrl: { type: 'string', description: '自建实例地址（缺省=平台官方实例）；一次性状态会记住它，换取凭据时用同一个实例' },
     },
     output: { schema: OUTPUT_SCHEMA, render: renderValue },
     timeoutMs: 20_000,
     execute: async (args: unknown) => {
       try {
-        const input = args as { readonly providerIdentifier: string }
-        return dataValue(canonicalRecord(await bindings.beginAuthorization(input.providerIdentifier)))
+        const input = args as { readonly providerIdentifier: string, readonly instanceUrl?: string }
+        return dataValue(canonicalRecord(await bindings.beginAuthorization(input.providerIdentifier, input.instanceUrl)))
       } catch (error: unknown) {
         return toErrorValue(error)
       }
@@ -118,16 +120,6 @@ function renewChannelsTool(bindings: ChannelToolBindings) {
   })
 }
 
-/** 渠道的对外投影（机密字段剔除）/ the channel's outward projection (secret fields stripped) */
-export function publicChannelOf(row: IntegrationRow): Record<string, string> {
-  return {
-    id: row.id,
-    provider: row.providerIdentifier,
-    internalId: row.internalId,
-    name: row.name,
-    state: row.state,
-    createdAt: row.createdAt,
-    tokenExpiration: row.tokenExpiration ?? '',
-    refreshable: row.refreshToken === undefined ? 'no' : 'yes',
-  }
-}
+/** 渠道的对外投影复用 channel/view（机密字段只有那一处负责剔除）/
+ * the outward projection reuses channel/view (one place owns the stripping) */
+export { publicChannelOf }

@@ -20,6 +20,21 @@ export type OauthStateRow = z.infer<typeof oauthStateRowSchema>
 /** 尝试账行的执行时类型 / the attempt row's runtime type */
 export type AttemptRow = z.infer<typeof attemptRowSchema>
 
+/** 媒体素材行的执行时类型 / the media asset row's runtime type */
+export type MediaRow = z.infer<typeof mediaRowSchema>
+
+/** 接口密钥行的执行时类型 / the API key row's runtime type */
+export type ApiKeyRow = z.infer<typeof apiKeyRowSchema>
+
+/** Webhook 端点行的执行时类型 / the webhook endpoint row's runtime type */
+export type WebhookRow = z.infer<typeof webhookRowSchema>
+/** Webhook 投递记录的执行时类型 / the webhook delivery record's runtime type */
+export type WebhookDeliveryRow = z.infer<typeof webhookDeliveryRowSchema>
+/** 邮件偏好行的执行时类型 / the mail preference row's runtime type */
+export type MailPreferenceRow = z.infer<typeof mailPreferenceRowSchema>
+/** 发件箱行的执行时类型 / the outbox row's runtime type */
+export type MailOutboxRow = z.infer<typeof mailOutboxRowSchema>
+
 /** 一条媒体引用 / one media reference */
 export const mediaRefSchema = z.object({
   path: z.string().min(1),
@@ -79,6 +94,8 @@ export const integrationRowSchema = z.object({
   tokenExpiration: z.string().min(1).optional(),
   state: z.enum(['ACTIVE', 'REFRESH_NEEDED', 'DISABLED', 'IN_BETWEEN_STEPS', 'DELETED']),
   postingTimes: z.array(z.number().int().min(0).max(1439)),
+  /** 自建实例地址（channel.md C7；缺省=平台官方实例）/ the custom instance url (channel.md C7; absent = the platform's own instance) */
+  instanceUrl: z.string().url().optional(),
   createdAt: z.string().min(1),
   deletedAt: z.string().min(1).optional(),
 })
@@ -103,6 +120,106 @@ export const oauthStateRowSchema = z.object({
   organizationId: z.string().min(1),
   providerIdentifier: z.string().min(1),
   expiresAt: z.string().min(1),
+  /** 发起授权时记下的自建实例地址，换取凭据时要用同一个实例 / the instance url remembered at begin time; the exchange must hit the same one */
+  instanceUrl: z.string().url().optional(),
+})
+
+/** 一个组织接口密钥（只存哈希，明文只在创建时返回一次）/ an org API key (only the hash is stored; the plaintext is returned once at creation) */
+export const apiKeyRowSchema = z.object({
+  id: z.string().min(1),
+  organizationId: z.string().min(1),
+  /** 明文前缀提示（`pos_ab12…`），便于人辨认是哪把钥匙 / the plaintext's hint (`pos_ab12…`), so a human can tell which key it is */
+  hint: z.string().min(4),
+  /** SHA-256(明文)；绝不存明文 / SHA-256 of the plaintext; the plaintext is never stored */
+  keyHash: z.string().length(64),
+  label: z.string().max(80),
+  /** 每分钟调用上限（缺省 90，与设计稿一致）/ the per-minute call cap (90 by default, as in the design) */
+  limitPerMinute: z.number().int().min(1),
+  enabled: z.boolean(),
+  createdAt: z.string().min(1),
+  lastUsedAt: z.string().min(1).optional(),
+  revokedAt: z.string().min(1).optional(),
+})
+
+/** 媒体素材（media.md §3）：登记在对象，转码只影响可用性 / one media asset (media.md §3): the record exists first; processing only affects usability */
+export const mediaRowSchema = z.object({
+  id: z.string().min(1),
+  organizationId: z.string().min(1),
+  name: z.string().min(1),
+  /** 存储内的相对路径（登记时可能还没有）/ the in-storage relative path (may be absent at registration time) */
+  path: z.string().min(1).optional(),
+  thumbnail: z.string().min(1).optional(),
+  type: z.enum(['image', 'video']),
+  fileSize: z.number().int().min(0),
+  alt: z.string().max(200).optional(),
+  status: z.enum(['processing', 'ready', 'error']),
+  /** 处理失败原因（M3：不阻塞草稿，但阻止投递）/ the processing failure reason (M3: drafts stay saveable, delivery is refused) */
+  processingError: z.string().max(300).optional(),
+  /** 来源指纹（URL 复用去重）/ the source fingerprint (URL reuse dedupe) */
+  fingerprint: z.string().min(1).optional(),
+  createdAt: z.string().min(1),
+  /** 软删（M4：平台侧内容不受影响）/ soft deletion (M4: the platform copy is unaffected) */
+  deletedAt: z.string().min(1).optional(),
+})
+
+/** 可订阅的 Webhook 事件（闭集）/ the subscribable webhook events (a closed set) */
+export const WEBHOOK_EVENTS = ['published', 'failed', 'reconnect_required'] as const
+export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number]
+
+/** 一条 Webhook 端点 / one webhook endpoint */
+export const webhookRowSchema = z.object({
+  id: z.string().min(1),
+  organizationId: z.string().min(1),
+  url: z.string().url(),
+  /** 签名密钥（HMAC-SHA256；只读用，回显永远只给前 4 位）/ the signing secret (HMAC-SHA256; an echo only ever shows the first 4 chars) */
+  secret: z.string().min(16),
+  events: z.array(z.enum(WEBHOOK_EVENTS)),
+  enabled: z.boolean(),
+  /** 连续失败次数（熔断依据）/ consecutive failures (the circuit's basis) */
+  failureCount: z.number().int().min(0),
+  lastFailureAt: z.string().min(1).optional(),
+  /** 熔断时刻（非空=已停用，需人工重置）/ the circuit trip moment (present = disabled until reset) */
+  disabledAt: z.string().min(1).optional(),
+  createdAt: z.string().min(1),
+})
+
+/** 一次 Webhook 投递记录（端点不可达也要留痕）/ one webhook delivery record (an unreachable endpoint still leaves a trace) */
+export const webhookDeliveryRowSchema = z.object({
+  id: z.string().min(1),
+  webhookId: z.string().min(1),
+  event: z.enum(WEBHOOK_EVENTS),
+  status: z.enum(['pending', 'delivered', 'failed']),
+  attempts: z.number().int().min(0),
+  lastError: z.string().max(300).optional(),
+  /** 事件正文（小 JSON；不含令牌）/ the event body (small JSON; no tokens) */
+  payload: z.string().max(4000),
+  createdAt: z.string().min(1),
+  updatedAt: z.string().min(1),
+})
+
+/** 一个用户的邮件偏好（关闭=只发站内）/ one user's mail preference (off = in-site only) */
+export const mailPreferenceRowSchema = z.object({
+  userId: z.string().min(1),
+  published: z.boolean(),
+  failed: z.boolean(),
+  reconnectRequired: z.boolean(),
+  streak: z.boolean(),
+  updatedAt: z.string().min(1),
+})
+
+/** 发件箱的一行（失败可重发，且不回滚业务）/ one outbox row (a failure is resendable and never rolls the business back) */
+export const mailOutboxRowSchema = z.object({
+  id: z.string().min(1),
+  userId: z.string().min(1),
+  organizationId: z.string().min(1),
+  kind: z.enum(['published', 'failed', 'reconnect_required', 'digest', 'streak']),
+  subject: z.string().max(200),
+  body: z.string().max(4000),
+  status: z.enum(['queued', 'sent', 'failed']),
+  attempts: z.number().int().min(0),
+  lastError: z.string().max(300).optional(),
+  createdAt: z.string().min(1),
+  updatedAt: z.string().min(1),
 })
 
 /** 投递尝试账行：崩溃恢复的"活动从未开始"依据 / the attempt ledger row: the "never started" evidence for crash recovery */

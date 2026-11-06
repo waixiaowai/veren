@@ -108,6 +108,58 @@ export function usageFromHost(record: Partial<ModelUsage>): ModelUsage {
   }
 }
 
+/**
+ * Subtract one cumulative aggregate from a later one, bucket by bucket.
+ *
+ * The provider reports cumulative totals per session; the economy counts the
+ * increments between two samples. A negative bucket means the cumulative sample
+ * went backwards — a cleared or replayed session — and is refused rather than
+ * silently turning an unknown into a negative cost.
+ *
+ * 逐桶相减：用后一次累计减前一次。
+ *
+ * 提供方按会话报告累计总量，经济计算两次采样之间的增量。某个桶为负说明累计样本倒退了——会话被清空或重放——
+ * 这里拒绝而不是把未知悄悄变成负成本。
+ * @param cumulative - the later cumulative aggregate.
+ * @param previous - the previously counted aggregate.
+ * @returns the increment between the two samples.
+ * @throws EconomyError `ECON_AMOUNT_INVALID` when a bucket went backwards.
+ */
+export function subtractUsage(cumulative: ModelUsage, previous: ModelUsage): ModelUsage {
+  const delta = {
+    uncachedInputTokens: cumulative.uncachedInputTokens - previous.uncachedInputTokens,
+    outputTokens: cumulative.outputTokens - previous.outputTokens,
+    cacheReadTokens: cumulative.cacheReadTokens - previous.cacheReadTokens,
+    cacheWriteTokens: cumulative.cacheWriteTokens - previous.cacheWriteTokens,
+  }
+  for (const bucket of USAGE_BUCKETS) {
+    if (delta[bucket] < 0) {
+      throw economyError('amountInvalid', `usage bucket ${bucket} went backwards`, { field: bucket })
+    }
+  }
+  return delta
+}
+
+/**
+ * Whether one aggregate is bucket-wise at least another.
+ * @param cumulative - the later sample.
+ * @param previous - the earlier sample.
+ * @returns true when no bucket went backwards.
+ */
+export function usageAtLeast(cumulative: ModelUsage, previous: ModelUsage): boolean {
+  return USAGE_BUCKETS.every(bucket => cumulative[bucket] >= previous[bucket])
+}
+
+/**
+ * Whether two aggregates carry the same counts.
+ * @param left - one aggregate.
+ * @param right - another aggregate.
+ * @returns true when every bucket matches.
+ */
+export function usageEquals(left: ModelUsage, right: ModelUsage): boolean {
+  return USAGE_BUCKETS.every(bucket => left[bucket] === right[bucket])
+}
+
 /** One usage sample plus whether the provider actually reported it. 一份用量样本，以及提供方是否真的报告了。 */
 export interface UsageSample {
   /** False when the provider returned no usage; the aggregate is then unknown, not zero. 提供方未返回用量时为假；此时聚合是未知而不是零。 */

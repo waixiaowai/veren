@@ -157,6 +157,9 @@ async function applyLegs(repos: EconomyRepos, runtime: EconomyRuntime, legs: rea
   }
   const now = runtime.now()
   for (const [accountId, balances] of next) {
+    if (balances.available < 0 || balances.held < 0) {
+      throw economyError('insufficientFunds', 'a bucket would go negative', { field: balances.available < 0 ? 'available' : 'held' })
+    }
     assertBalances(balances)
     await repos.accounts.save({ ...(rows.get(accountId) as EconomyAccountEntity), ...balances, update_time: now })
   }

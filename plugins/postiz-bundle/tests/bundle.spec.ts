@@ -35,8 +35,11 @@ describe('postiz-bundle', () => {
     expect(manifest().dsh?.bundle?.patch).toBe('./cordis.patch.yml')
   })
 
-  it('inserts exactly the app row', () => {
-    expect(patchRows()).toEqual([{ id: 'postiz', name: '@veren/postiz' }])
+  it('inserts the app row and then the browser panel row', () => {
+    expect(patchRows()).toEqual([
+      { id: 'postiz', name: '@veren/postiz' },
+      { id: 'postiz-ui', name: '@veren/postiz-ui' },
+    ])
   })
 
   it('resolves every patch row from its own dependencies', () => {

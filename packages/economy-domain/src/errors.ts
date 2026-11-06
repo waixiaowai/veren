@@ -63,6 +63,12 @@ export const ECONOMY_ERRORS = {
   questPublishFailed: { code: 'ECON_QUEST_PUBLISH_FAILED', retryable: false, module: 'quest' },
   /** No record with that id. 不存在该 id 的记录。 */
   notFound: { code: 'ECON_NOT_FOUND', retryable: false, module: 'global' },
+  /** A candidate trial reached its preset loss ceiling. 候选试验达到预设损失上限。 */
+  trialBudgetExceeded: { code: 'ECON_TRIAL_BUDGET_EXCEEDED', retryable: false, module: 'evolution' },
+  /** Environment, acceptance or cost evidence cannot be compared. 环境、验收或成本证据不可比。 */
+  evidenceIncomparable: { code: 'ECON_EVIDENCE_INCOMPARABLE', retryable: false, module: 'evolution' },
+  /** External access is out of scope or lacks human approval. 外部访问越权或缺少人工批准。 */
+  connectorScopeDenied: { code: 'ECON_CONNECTOR_SCOPE_DENIED', retryable: false, module: 'connector' },
 } as const
 
 /** One key of the error table. 错误表的一个键。 */

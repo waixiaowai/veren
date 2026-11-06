@@ -22,12 +22,14 @@ publish to), or when a hosted scheduling service already answers these calls.
 | --- | --- | --- |
 | domain | `src/domain/` | the closed vocabulary: states, error codes, moments, contracts. Pure, unit-testable. |
 | store | `src/store/` | one DSH storage domain (`postiz`) with the publishing tables. |
-| channel | `src/channel/` | the adapter registry plus the built-in mock adapter (a real platform adapter implements the same contract). |
+| channel | `src/channel/` | the adapter registry, the built-in mock adapter, the one-time authorization state machine, the token lifecycle (renewal scan + refresh-and-retry) and the guarded state transitions. |
 | authoring | `src/authoring/` | the four-item review, whole-group landing, in-place updates. |
 | scheduling | `src/scheduling/` | moment semantics, slot suggestion, reschedule, repeat chains, the job registry. |
 | delivery | `src/delivery/` | the job body: deliver, poll async receipts, classify failures, land outcomes, compensate. |
-| notify | `src/notify/` | publish success / failure notices into the host task center. |
-| app | `src/app.ts`, `src/page-*.tsx`, `src/tools*.ts` | the Veren application: `/apps/postiz/calendar` and `/apps/postiz/post/:postId` pages plus the `postiz__*` tools. |
+| billing | `src/billing/` | the plan tiers and the channel quota. |
+| notify | `src/notify/` | publish success / failure / reconnect notices into the host task center. |
+| http | `src/http/` | the `/postiz/api` gateway (calendar, channels, submit, reschedule, channel action/connect) the Web panel calls, plus the calendar projection it renders. |
+| app | `src/app.ts`, `src/page-*.tsx`, `src/tools*.ts` | the Veren application: `/apps/postiz/calendar` and `/apps/postiz/post/:postId` pages plus the eleven `postiz__*` tools. |
 
 ## How it runs
 
@@ -64,20 +66,129 @@ publish to), or when a hosted scheduling service already answers these calls.
 ## Channels
 
 The built-in `mock` adapter exists so the whole chain can be exercised without
-a platform (it also injects `reject` / `timeout` / `pendingSeconds` failures for
-acceptance work). A real platform adapter implements the same `ChannelAdapter`
-interface — capability declaration, publish, comment, status check, finalize —
-and registers itself on the registry. No generic code branches on a platform
-name.
+a platform (it also injects `reject` / `timeout` / `unauthorized` / `pending`
+failures for acceptance work).
+
+A **real** platform adapter ships too: `mastodon` (Mastodon-compatible
+instances). It speaks real HTTP and real OAuth, and a channel remembers the
+instance it belongs to, so one adapter serves any compatible instance
+(`channel.md` C7 and the instance-migration rule):
+
+```yaml
+# the deployment's application credentials (registered on the instance);
+# leaving clientId empty keeps the channel unregistered — never faked
+mastodon:
+  clientId: '…'
+  clientSecret: '…'
+  redirectUri: 'https://your.host/oauth/callback'
+  maxLength: 500
+```
+
+Every platform difference lives inside an adapter:
+
+- `publish` / `comment` / `checkStatus` / `finalize` — the delivery face.
+- `beginAuthorization` / `completeAuthorization` / `refresh` — the optional
+  authorization hooks.
+- Errors are thrown as a typed `PlatformFailure` (`unauthorized`, `rate_limited`,
+  `rejected`, `unavailable`, `unknown_outcome`). Generic code classifies on that
+  `kind` alone — no platform name ever appears in a generic layer. A throttle
+  gets one immediate retry without touching the token; an unauthorized response
+  refreshes once and retries once; a 5xx or a timeout lands the unconfirmed
+  outcome and never redelivers.
+
+Channel governance is part of this package, not of an adapter:
+
+- **Authorization** is a one-time state bound to the organization with a
+  lifetime; the state is consumed when the code is exchanged, so a replay,
+  expiry or cross-organization use is refused (`OAUTH_STATE_INVALID`). The same
+  platform account re-authorizes into the same record (id, slots and history
+  kept; only the token swaps).
+- **Quota** is a plan tier table; adding a channel past the cap is refused with
+  `QUOTA_EXCEEDED`, while re-authorizing an existing channel consumes none.
+- **Token renewal** scans every five minutes, renews what is about to expire and
+  flips a refused renewal to `REFRESH_NEEDED` plus a reconnect notice — before a
+  publish moment, never at it.
+- **Runtime 401** refreshes once and retries once; a refused refresh lands
+  `RECONNECT_REQUIRED` and never delivers a second time.
+
+## Webhooks and mail (the peripheral reach)
+
+Both are **peripheral by construction**: their work rides the same durable queue
+but a failure changes only their own records — a content state is never touched.
+
+- **Webhooks** (`set_webhook` / `list_webhooks` / `delete_webhook`): one endpoint
+  per URL, subscribed to the closed event set `published` / `failed` /
+  `reconnect_required`. Every delivery is a signed POST — HMAC-SHA256 over
+  `${timestamp}.${body}` with `x-postiz-event`, `x-postiz-delivery`,
+  `x-postiz-timestamp` and `x-postiz-signature` headers — so the receiver verifies
+  it with the secret alone. A failure lands a delivery record with its reason and
+  is retried by the queue; after enough consecutive failures the endpoint is
+  disabled (circuit) and the reason stays on record (SY19).
+- **Mail** (`set_mail_preference` / `list_mail_outbox` / `resend_mail`): the three
+  mandatory kinds (published / failed / reconnect_required) are on by default and
+  can be switched off per user; an outbox row records `queued` / `sent` / `failed`
+  with the attempt count and the last error. A failed send never rolls the
+  business back and stays resendable (SY21 / F3 / F4). The transport is an
+  interface — the default logs, and a real deployment plugs in its mail service.
+
+## The model tool face
+
+Twenty tools, all prefixed `postiz__`: four reads (`list_posts`,
+`list_channels`, `post_detail`, `suggest_slot`), three writes (`submit_post`,
+`reschedule_post`, `delete_post`), four channel-governance
+(`connect_channel`, `finish_channel_connect`, `channel_action`,
+`renew_channels`) and six peripheral (`set_webhook`, `list_webhooks`,
+`delete_webhook`, `set_mail_preference`, `list_mail_outbox`, `resend_mail`) and
+three API-key (`create_api_key`, `list_api_keys`, `revoke_api_key`).
+Secrets never appear in any answer.
+
+## Public interface (API keys + rate limit)
+
+`/postiz/api/public/v1` is the outbound face for scripts and other programs. It
+authenticates with an API key (`Authorization: Bearer pos_…`), and every answer
+follows the design's shape `{ statusCode, code, message, details? }`:
+
+| Route | Purpose |
+| --- | --- |
+| `GET /postiz/api/public/v1/me` | the key's principal, the org's plan and the current window usage |
+| `GET /postiz/api/public/v1/posts` | the calendar rows of the key's organization |
+| `GET /postiz/api/public/v1/channels` | the channels (no token) |
+| `POST /postiz/api/public/v1/posts` | submit content (`type`: draft / schedule / now / update) |
+
+Keys are minted through `create_api_key` (or `POST /postiz/api/api-key`): the
+plaintext `pos_…` is returned **once**; the store keeps only its SHA-256 and an
+8-char hint. Each key gets its own per-minute bucket (90 by default); over the
+cap the answer is `429 RATE_LIMITED` with a `retry-after` header and
+`details.retryAfterSeconds`, so one caller can never starve another key. A
+revoked key authenticates as `API_KEY_REVOKED`.
+
+## HTTP gateway
+
+The Web panel talks to `/postiz/api` (same-origin, JSON envelope
+`{ ok, data }` / `{ ok: false, error }`):
+
+| Route | Purpose |
+| --- | --- |
+| `GET /postiz/api/calendar` | rows (four states + the in-flight hint), channels, quota |
+| `POST /postiz/api/submit` | submit a group (draft / schedule / now / update) |
+| `POST /postiz/api/reschedule` | move a root (schedule needs `republish` for a published one) |
+| `POST /postiz/api/channel-action` | disable / enable / disconnect / reconnect |
+| `POST /postiz/api/channel-connect` | connect a channel (folds the two-step authorization into one browser call) |
+
+Secret fields (tokens, refresh tokens) never appear in any of these answers.
 
 ## Package layout
 
 - `src/index.ts` — the plugin entry: opens the domain, assembles the faces, opens
-  the delivery queue, registers the app/tools/pages, starts the pump and sweep.
+  the delivery queue, registers the app/tools/pages, starts the pump and sweep,
+  and mounts the gateway.
 - `src/runtime.ts` — the assembled face set (the store, the registry, the bound
-  submit / schedule / delete closures).
+  submit / schedule / delete / channel-governance closures).
 - `src/config.ts` — `@deepseek-ai/schemastery` config: sweep grace window, sweep
   cadence, pump kick cadence.
+- `src/http/` — the gateway (routes, envelope, calendar projection, mounting).
+- `src/channel/` — the adapter contract, the mock, authorization, governance,
+  the outward projection.
 
 ## Commands
 

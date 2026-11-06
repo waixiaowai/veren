@@ -1,5 +1,5 @@
 /**
- * 权威存储域 `postiz`：发布库的持久面（六张表）。
+ * 权威存储域 `postiz`：发布库的持久面（十张表；第十张起是外围触达面：Webhook 与邮件）。
  * posts 表主键=内容 id；integrations 主键=渠道 id；post_errors 键=`内容id::时刻`；
  * oauth_states 键=一次性状态；attempt 账键=尝试步进 id。
  * The authoritative storage domain `postiz`: the publishing store's durable
@@ -13,11 +13,17 @@ import type { Domain } from '@deepseek-ai/dsh-storage-domain'
 import type { EffectRow } from '@veren/effects'
 import { z } from 'zod'
 import {
+  apiKeyRowSchema,
   attemptRowSchema,
   integrationRowSchema,
+  mailOutboxRowSchema,
+  mailPreferenceRowSchema,
+  mediaRowSchema,
   oauthStateRowSchema,
   postErrorRowSchema,
   postRowSchema,
+  webhookDeliveryRowSchema,
+  webhookRowSchema,
 } from './rows.ts'
 
 /** 作业账行：与 @veren/effects 的 EffectRow 同形（持久计时器与补偿都住在里面）/
@@ -47,6 +53,12 @@ export const postizDomain = defineDomain({
     oauth_states: domainTable<string, z.infer<typeof oauthStateRowSchema>>(oauthStateRowSchema),
     attempts: domainTable<string, z.infer<typeof attemptRowSchema>>(attemptRowSchema),
     jobs: domainTable<string, z.infer<typeof effectRowSchema>>(effectRowSchema),
+    webhooks: domainTable<string, z.infer<typeof webhookRowSchema>>(webhookRowSchema),
+    webhook_deliveries: domainTable<string, z.infer<typeof webhookDeliveryRowSchema>>(webhookDeliveryRowSchema),
+    mail_preferences: domainTable<string, z.infer<typeof mailPreferenceRowSchema>>(mailPreferenceRowSchema),
+    mail_outbox: domainTable<string, z.infer<typeof mailOutboxRowSchema>>(mailOutboxRowSchema),
+    api_keys: domainTable<string, z.infer<typeof apiKeyRowSchema>>(apiKeyRowSchema),
+    media: domainTable<string, z.infer<typeof mediaRowSchema>>(mediaRowSchema),
   },
 })
 

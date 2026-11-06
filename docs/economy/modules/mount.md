@@ -18,6 +18,7 @@ Mount 将权利映射为运行能力。装配道具是注册行动能力；装�
 interface MountPlan {
   readonly personId: string
   readonly sessionId: string
+  readonly compositionId: string
   readonly toolVersionIds: readonly string[]
   readonly skillVersionIds: readonly string[]
 }

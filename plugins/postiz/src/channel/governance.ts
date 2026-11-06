@@ -10,10 +10,15 @@
  * @module @veren/postiz/channel/governance
  */
 import { DomainError } from '../domain/errors.ts'
-import type { ChannelCredential } from '../domain/contract.ts'
+import type { ChannelCredential, ChannelContext } from '../domain/contract.ts'
 import type { ChannelRegistry } from './registry.ts'
 import type { IntegrationRow } from '../store/rows.ts'
 import type { PublishingStorage } from '../store/store.ts'
+
+/** 适配器调用上下文：自建实例地址随渠道行一起交给适配器 / the adapter call context: the custom instance url travels with the channel row */
+function contextOf(row: IntegrationRow): ChannelContext {
+  return row.instanceUrl === undefined ? {} : { instanceUrl: row.instanceUrl }
+}
 
 /** 治理面依赖 / the governance faces */
 export interface GovernanceFaces {
@@ -84,7 +89,7 @@ async function reconnect(faces: GovernanceFaces, row: IntegrationRow): Promise<I
     throw new DomainError('VALIDATION_FAILED', { message: '渠道当前可用，无需重新授权' })
   }
   const adapter = faces.registry.adapterOf(row.providerIdentifier)
-  const credential = await adapter?.refresh?.(row.refreshToken)
+  const credential = await adapter?.refresh?.(row.refreshToken, contextOf(row))
   if (credential === undefined) {
     throw new DomainError('RECONNECT_REQUIRED', { message: '渠道授权已失效，请重新发起授权流程' })
   }
@@ -117,7 +122,7 @@ export async function renewExpiring(faces: GovernanceFaces, windowMs = 5 * 60_00
   for (const row of faces.store.integrations()) {
     if (!isRenewable(row, faces.nowMs(), windowMs)) continue
     const adapter = faces.registry.adapterOf(row.providerIdentifier)
-    const credential = await adapter?.refresh?.(row.refreshToken)
+    const credential = await adapter?.refresh?.(row.refreshToken, contextOf(row))
     if (credential === undefined) {
       await faces.store.putIntegration({ ...row, state: 'REFRESH_NEEDED' })
       await faces.notifyReconnect(row, 'TOKEN_REFRESH_FAILED')
@@ -147,7 +152,7 @@ export async function refreshForRetry(
   row: IntegrationRow,
 ): Promise<{ readonly integration: IntegrationRow, readonly retryable: boolean }> {
   const adapter = faces.registry.adapterOf(row.providerIdentifier)
-  const credential = await adapter?.refresh?.(row.refreshToken)
+  const credential = await adapter?.refresh?.(row.refreshToken, contextOf(row))
   if (credential === undefined) {
     await faces.store.putIntegration({ ...row, state: 'REFRESH_NEEDED' })
     await faces.notifyReconnect(row, 'USER_REVOKED')

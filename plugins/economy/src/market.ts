@@ -19,7 +19,7 @@
 import { chargeOf, economyError, type Party } from '@veren/economy-domain'
 import type { EconomyOrderEntity } from '@veren/economy-store'
 import { ensureAccountIn, postIn } from './ledger.ts'
-import { pay } from './holds.ts'
+import { payIn } from './holds.ts'
 import { economicIds } from './ids.ts'
 import { guardSpend } from './patron.ts'
 import { parametersOf } from './policy.ts'
@@ -123,7 +123,7 @@ async function chargeOnce(runtime: EconomyRuntime, input: {
   })
   const orderId = runtime.newId('order')
   await runtime.transaction(async manager => {
-    await pay(runtime, {
+    await payIn(manager, runtime, {
       from: economicIds.account(buyer.id), to: economicIds.account(author.id), amount: input.quote.price,
       fee: input.quote.fee, businessKey: `order:${input.idempotencyKey}:pay`, kind: 'purchase', referenceId: orderId,
     })
@@ -154,7 +154,7 @@ async function grantOrPark(runtime: EconomyRuntime, orderId: string): Promise<Ec
       if (listing === undefined) throw economyError('notFound', `no listing ${order.listing_id}`, {})
       await grantLicenseIn(manager, runtime, {
         orderId: order.id, ownerId: order.buyer_id, ownerController: order.buyer_controller,
-        kind: listing.kind, listingId: listing.id, versionId: order.version_id,
+        kind: listing.kind as 'tool' | 'skill', listingId: listing.id, versionId: order.version_id,
         mode: listing.license_mode, uses: listing.license_uses,
       })
       const granted: EconomyOrderEntity = { ...order, status: 'granted', update_time: runtime.now() }
@@ -187,7 +187,7 @@ export async function recoverOrder(runtime: EconomyRuntime, orderId: string): Pr
     const repos = repositoriesOf(manager)
     await grantLicenseIn(manager, runtime, {
       orderId: order.id, ownerId: order.buyer_id, ownerController: order.buyer_controller,
-      kind: listing.kind, listingId: listing.id, versionId: order.version_id,
+      kind: listing.kind as 'tool' | 'skill', listingId: listing.id, versionId: order.version_id,
       mode: listing.license_mode, uses: listing.license_uses,
     })
     const granted: EconomyOrderEntity = { ...order, status: 'granted', update_time: runtime.now() }

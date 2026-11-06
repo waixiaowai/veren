@@ -1,0 +1,160 @@
+/**
+ * The economy panel's sheet. DSH design-system tokens only, so a re-themed shell
+ * moves the panel with it; motion has one transition token and collapses to a
+ * direct switch under `prefers-reduced-motion`.
+ *
+ * 经济面板样式表。只用 DSH 设计系统令牌，因此外壳换主题时面板一起走；动效只有一个过渡令牌，
+ * 在 `prefers-reduced-motion` 下坍缩为直接切换。
+ */
+
+.economy-panel {
+  gap: 12px;
+}
+
+/* Subject header: a labelled row that wraps on narrow panels — 主体头部：窄面板下换行的带标签行 */
+.economy-subject {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 12px;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-1);
+}
+
+.economy-subject-label {
+  font: var(--dsw-font-xxs-strong-12);
+  color: var(--dsw-alias-label-secondary);
+}
+
+/* The tab strip follows the WAI-ARIA tabs pattern — 页签条遵循 WAI-ARIA tabs 模式 */
+.economy-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l3);
+}
+
+.economy-tab {
+  padding: 6px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  font: var(--dsw-font-s-14);
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+  transition: color var(--dsw-motion-fast, 120ms) ease-out, border-color var(--dsw-motion-fast, 120ms) ease-out;
+}
+
+.economy-tab[aria-selected='true'] {
+  border-bottom-color: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-label-primary);
+}
+
+.economy-tab:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 2px;
+}
+
+/* Stacked sections and rows — 堆叠区块与行 */
+.economy-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.economy-heading {
+  margin: 0 0 8px;
+  font: var(--dsw-font-m-16);
+  color: var(--dsw-alias-label-primary);
+}
+
+.economy-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-1);
+}
+
+.economy-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.economy-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l4);
+}
+
+.economy-title {
+  flex: 1;
+  min-width: 120px;
+  font: var(--dsw-font-s-strong-14);
+  color: var(--dsw-alias-label-primary);
+}
+
+.economy-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font: var(--dsw-font-xxs-12);
+  color: var(--dsw-alias-label-secondary);
+}
+
+.economy-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.economy-form {
+  display: grid;
+  gap: 10px;
+}
+
+.economy-textarea,
+.economy-select {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px;
+  border: 0.5px solid var(--dsw-alias-border-l4);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-1);
+  font: var(--dsw-font-s-14);
+  color: var(--dsw-alias-label-primary);
+}
+
+.economy-textarea:focus,
+.economy-select:focus {
+  border-color: var(--dsw-alias-state-business-primary);
+  outline: none;
+}
+
+/* Loading keeps the layout height so the panel does not jump — 加载保持布局高度，面板不跳动 */
+.economy-loading {
+  padding: 24px;
+  text-align: center;
+  font: var(--dsw-font-s-14);
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* Reduced motion: every transition becomes a direct switch — 减少动态：所有过渡变成直接切换 */
+@media (prefers-reduced-motion: reduce) {
+  .economy-tab {
+    transition: none;
+  }
+}

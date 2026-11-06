@@ -16,9 +16,16 @@
 - insert:
     # The app layer IS the whole stack: the scheduling & publishing workbench as
     # an application — the durable publishing store, the channel adapters, the
-    # authoring/scheduling/delivery chain, the delivery queue and the calendar /
-    # detail pages under /apps/postiz.
+    # authoring/scheduling/delivery chain, the delivery queue, the HTTP gateway
+    # and the calendar / detail pages under /apps/postiz.
     # 应用层即整栈：把排期发布工作台暴露为应用——持久发布库、渠道适配器、
-    # 撰写/排期/投递链路、投递队列，以及 /apps/postiz 下的日历页与详情页。
+    # 撰写/排期/投递链路、投递队列、HTTP 网关，以及 /apps/postiz 下的日历页与详情页。
     - id: postiz
       name: '@veren/postiz'
+    # The browser panel: the "内容排期" sidebar entry and its calendar page. It
+    # reads and writes through the gateway the row above mounts, so it must come
+    # after it.
+    # 浏览器面板：「内容排期」侧栏入口及其日历页。它读写上一行挂载的网关，
+    # 因此必须排在它之后。
+    - id: postiz-ui
+      name: '@veren/postiz-ui'

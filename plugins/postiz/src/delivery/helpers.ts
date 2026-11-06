@@ -120,9 +120,15 @@ export async function writeErrorRow(
     classification: classified.classification,
     code: classified.code,
     message: classified.message.slice(0, 500),
-    body: JSON.stringify({ raw: String(error).slice(0, 2000), integrationId: integration.id }),
+    body: JSON.stringify({ raw: rawBodyOf(classified, error), integrationId: integration.id }),
     createdAt: faces.nowUtc(),
   })
+}
+
+/** 账里的原文：优先取适配器给的平台原文，其次才是异常文本 /
+ * the ledger's raw text: the adapter's platform body first, the error text second */
+function rawBodyOf(classified: ClassifiedFailure, error: unknown): string {
+  return (classified.platformBody ?? String(error)).slice(0, 2000)
 }
 
 /** 失败落定：状态 ERROR + 失败原因 + 通知（不重试、不悬置）/

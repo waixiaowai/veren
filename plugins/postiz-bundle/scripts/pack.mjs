@@ -49,7 +49,7 @@ const destination = resolve(process.argv[2] ?? join(bundleRoot, 'tarballs'))
  * The packages packed here (relative to the repo root): first-party deps
  * first, then the app, then the bundle.
  */
-const PACKAGES = ['packages/effects', 'plugins/postiz', 'plugins/postiz-bundle']
+const PACKAGES = ['packages/effects', 'plugins/postiz', 'plugins/postiz-ui', 'plugins/postiz-bundle']
 
 /** GNU tar on Windows needs `--force-local` for drive-letter paths; System32's bsdtar rejects it. */
 function supportsForceLocal() {

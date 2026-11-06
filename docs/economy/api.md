@@ -27,6 +27,9 @@ lastUpdated: 2026-11-06
 | MNT-ASM | `POST /api/economy/mounts` | 会话所有者 | 创建冻结能力组合；`ECON_LICENSE_INACTIVE` |
 | PAT-FUND | `POST /api/economy/allowances` | 特殊用户 | 拨款与限额；`ECON_ALLOWANCE_EXCEEDED` |
 | POL-HEALTH | `POST /api/economy/health` | 运营只读者 | 查聚合指标，不返回私有流水 |
+| EVO-TRY | `POST /api/economy/trials` | 获批主体或自动策略 | 有限预算对照试验；超预算拒绝 |
+| EVO-PROMOTE | `POST /api/economy/baselines` | 有决策权的主体 | 凭证据提出新默认，只影响新会话 |
+| EXT-EXPLORE | `POST /api/economy/explorations` | 连接器所有者 | 最小权限外界探索；高风险转人工 |
 | SOC-DISC | `POST /api/economy/discussions` | 论坛已认证成员 | 创建带经济引用的讨论 |
 
 ## 2. Common Request

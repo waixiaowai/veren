@@ -20,7 +20,7 @@ export const DEFAULT_ORG = 'main'
 
 /** 渠道治理面（授权 + 生命周期 + 配额）/ the channel-governance faces (authorization + lifecycle + quota) */
 export interface ChannelFaces {
-  readonly beginAuthorization: (organizationId: string, providerIdentifier: string) => Promise<AuthGrant>
+  readonly beginAuthorization: (organizationId: string, providerIdentifier: string, instanceUrl?: string) => Promise<AuthGrant>
   readonly completeAuthorization: (organizationId: string, stateToken: string, code: string) => Promise<{ integration: IntegrationRow, updated: boolean }>
   readonly applyAction: (organizationId: string, channelId: string, action: ChannelAction) => Promise<IntegrationRow>
   readonly renew: () => Promise<string[]>
@@ -91,7 +91,11 @@ function assembleChannelFaces(args: AssembleArgs): ChannelFaces {
     nowUtc: () => new Date(nowMs()).toISOString(),
   }
   return {
-    beginAuthorization: (organizationId, providerIdentifier) => beginAuthorization(faces, { organizationId, providerIdentifier }),
+    beginAuthorization: (organizationId, providerIdentifier, instanceUrl) => beginAuthorization(faces, {
+      organizationId,
+      providerIdentifier,
+      ...(instanceUrl === undefined ? {} : { instanceUrl }),
+    }),
     completeAuthorization: (organizationId, stateToken, code) => completeAuthorization(faces, { organizationId, stateToken, code }),
     applyAction: (organizationId, channelId, action) => applyChannelAction(faces, { organizationId, channelId, action }),
     renew: () => renewExpiring(faces),

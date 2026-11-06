@@ -17,8 +17,8 @@
  */
 
 import {
-  asControllerId, asPersonId, assertAmount, canCancelQuest, canDeliver, economyError,
-  type Party, type QuestFacts, type QuestStatus,
+  asControllerId, asPersonId, assertAmount, canCancelQuest, canDeliver, EconomyError, economyError,
+  type EconomyErrorKind, type Party, type QuestFacts, type QuestStatus,
 } from '@veren/economy-domain'
 import type { EconomyDeliveryEntity, EconomyQuestEntity } from '@veren/economy-store'
 import { accountOf } from './ledger.ts'
@@ -91,10 +91,22 @@ export async function publishQuest(runtime: EconomyRuntime, input: QuestInput): 
     return await exposeQuest(runtime, questId)
   } catch (error: unknown) {
     await compensatePublish(runtime, questId, holdKey)
+    if (error instanceof EconomyError && isPreCommitRefusal(error.kind)) throw error
     throw economyError('questPublishFailed', `quest ${questId} could not be published: ${String(error)}`, {
       questId: economicIds.quest(questId),
     })
   }
+}
+
+/**
+ * Whether the failure means "nothing was reserved", which the caller must see as
+ * itself rather than as a generic publish failure.
+ * @param kind - the error kind.
+ * @returns true for a refusal that happened before any reservation.
+ */
+function isPreCommitRefusal(kind: EconomyErrorKind): boolean {
+  return kind === 'insufficientFunds' || kind === 'amountInvalid'
+    || kind === 'allowanceExceeded' || kind === 'userApprovalRequired'
 }
 
 /**

@@ -31,6 +31,9 @@ lastUpdated: 2026-11-06
 | `ECON_REASON_REQUIRED` | 风险处置没有原因 | 否 | 填写可审计的处置原因 |
 | `ECON_STORAGE_UNAVAILABLE` | 持久化写面不可用 | 是 | 暂未提交；稍后以原请求键重试 |
 | `ECON_RECOVERY_REQUIRED` | 订单或结算待恢复 | 是 | 系统正在恢复，勿创建新订单 |
+| `ECON_TRIAL_BUDGET_EXCEEDED` | 候选试验达到预设损失上限 | 否 | 停止试验；保留证据与原默认 |
+| `ECON_EVIDENCE_INCOMPARABLE` | 环境、验收或成本证据不可比 | 否 | 建立新生态位或补充证据，不宣称进步 |
+| `ECON_CONNECTOR_SCOPE_DENIED` | 外部访问越权或缺少人工批准 | 否 | 缩小范围或请求批准，不自动重试扩权 |
 
 ## 2. Semantics
 

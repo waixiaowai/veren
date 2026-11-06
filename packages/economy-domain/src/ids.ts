@@ -56,6 +56,18 @@ export type NegotiationId = Branded<'Negotiation'>
 export type UsageId = Branded<'Usage'>
 /** One reputation event. 一条声望事件。 */
 export type ReputationId = Branded<'Reputation'>
+/** One comparable environment observation key. 一个可比环境观察键。 */
+export type NicheId = Branded<'Niche'>
+/** One immutable candidate asset version. 一个不可变候选资产版本。 */
+export type CandidateId = Branded<'Candidate'>
+/** One controlled comparison of a candidate against a baseline. 一次候选与基线的受控对照。 */
+export type TrialId = Branded<'Trial'>
+/** One baseline decision; only affects new sessions. 一次基线决策；只影响新会话。 */
+export type BaselineId = Branded<'Baseline'>
+/** One revocable external-access connector. 一个可退役的外界访问连接器。 */
+export type ConnectorId = Branded<'Connector'>
+/** One external exploration request. 一次外界探索请求。 */
+export type ExplorationId = Branded<'Exploration'>
 
 /** Cast a raw string into a controller id. 把普通字符串转型为控制主体 id。 */
 export function asControllerId(value: string): ControllerId {
@@ -130,6 +142,31 @@ export function asCraftId(value: string): CraftId {
 /** Cast a raw string into an allowance id. 把普通字符串转型为预算额度 id。 */
 export function asAllowanceId(value: string): AllowanceId {
   return value as AllowanceId
+}
+
+/** Cast a raw string into a negotiation id. 把普通字符串转型为协商 id。 */
+export function asNegotiationId(value: string): NegotiationId {
+  return value as NegotiationId
+}
+
+/** Cast a raw string into a niche id. 把普通字符串转型为生态位 id。 */
+export function asNicheId(value: string): NicheId {
+  return value as NicheId
+}
+
+/** Cast a raw string into a candidate id. 把普通字符串转型为候选 id。 */
+export function asCandidateId(value: string): CandidateId {
+  return value as CandidateId
+}
+
+/** Cast a raw string into a trial id. 把普通字符串转型为试验 id。 */
+export function asTrialId(value: string): TrialId {
+  return value as TrialId
+}
+
+/** Cast a raw string into a connector id. 把普通字符串转型为连接器 id。 */
+export function asConnectorId(value: string): ConnectorId {
+  return value as ConnectorId
 }
 
 /** The two asset kinds the ecosystem sells. 生态出售的两种资产。 */

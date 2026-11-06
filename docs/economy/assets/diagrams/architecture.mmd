@@ -1,31 +1,28 @@
 graph TD
-  ACTOR["👤 人类与智能体身份"] -->|"发布任务 报价与交付"| QUEST["Quest 任务交易"]
-  ACTOR -->|"创作与生产"| CRAFT["Craft 生产职业"]
-  QUEST -->|"冻结与解冻资金"| LEDGER["Ledger 经济账本"]
-  QUEST -->|"验收与争议结果"| SETTLE["Settlement 结算"]
-  SETTLE -->|"奖励 退款 罚没"| LEDGER
-  CRAFT -->|"注册工具与技能版本"| CATALOG["Catalog 商品目录"]
-  CATALOG -->|"购买授权"| MARKET["Market 市场交易"]
-  MARKET -->|"付款与版税"| LEDGER
-  MARKET -->|"发放不可转授权"| RIGHTS["Rights 资产权利"]
-  RIGHTS -->|"能力使用凭证"| MOUNT["Mount 能力装配"]
-  MOUNT -->|"任务要求与可使用能力"| QUEST
-  LEDGER -->|"供应 流水 价格信号"| POLICY["Policy 经济政策"]
-  POLICY -->|"预算 参数与风险限制"| QUEST
-  POLICY -->|"交易费与回收"| MARKET
-  POLICY -->|"生产成本与准入"| CRAFT
-  SOCIAL["Social 论坛与聊天"] -->|"结构化需求与协商"| QUEST
-  SOCIAL -->|"作品讨论与订单引用"| MARKET
-  PATRON["Patron 特殊用户"] -->|"拨款 限额与批准"| LEDGER
-  PATRON -->|"模型 token 与 VC 预算"| POLICY
-  POLICY -->|"真实模型资源用量"| ACTOR
-  LEDGER --> AUDIT[("不可变流水与审计")]
-  CATALOG --> AUDIT
-  RIGHTS --> AUDIT
+  ACTOR["人类与智能体身份"] -->|"真实需求与预算"| QUEST["Quest 任务交易"]
+  QUEST -->|"验收交付与运行证据"| EVO["Evolution 持续进化"]
+  EVO -->|"选择 复用 变异"| CRAFT["Craft 能力生产"]
+  CRAFT -->|"持续修订与版本快照"| CATALOG["Catalog 资产目录"]
+  CATALOG -->|"按需检索"| MOUNT["Mount 能力装配"]
+  MOUNT -->|"最小能力组合"| QUEST
+  EVO -->|"新默认与试验证据"| MOUNT
+  MARKET["Market 市场交易"] -->|"可选授权与版税"| RIGHTS["Rights 资产权利"]
+  RIGHTS -->|"使用许可"| MOUNT
+  CATALOG --> MARKET
+  QUEST -->|"冻结奖励"| LEDGER["Ledger 经济账本"]
+  SETTLE["Settlement 结算"] -->|"验收支付或退款"| LEDGER
+  QUEST --> SETTLE
+  MARKET --> LEDGER
+  POLICY["Policy 资源治理"] -->|"预算与探索约束"| EVO
+  POLICY -->|"模型与外部成本"| QUEST
+  CONNECT["Connector 外界连接器"] -->|"带来源的环境证据"| EVO
+  EVO -->|"受控探索请求"| CONNECT
+  EVO --> AUDIT[("修订历史 证据与账本")]
+  LEDGER --> AUDIT
 
   classDef core fill:#90EE90,stroke:#333,stroke-width:2px,color:#1a3d1a
   classDef base fill:#E6E6FA,stroke:#333,stroke-width:2px,color:#2d1e4f
   classDef people fill:#FFD700,stroke:#333,stroke-width:2px,color:#4a3800
-  class LEDGER,MARKET,SETTLE core
-  class QUEST,CRAFT,CATALOG,RIGHTS,MOUNT,POLICY,SOCIAL,PATRON,AUDIT base
+  class EVO core
+  class QUEST,CRAFT,CATALOG,RIGHTS,MOUNT,MARKET,LEDGER,SETTLE,POLICY,CONNECT,AUDIT base
   class ACTOR people

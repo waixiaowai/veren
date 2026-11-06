@@ -16,12 +16,13 @@
 export type { Branded, ControllerId, UserId, PersonId, AccountId, QuestId, DeliveryId, SettlementId } from './ids.ts'
 export type {
   TransactionId, EntryId, HoldId, ListingId, VersionId, OrderId, LicenseId, CraftId, AllowanceId,
-  NegotiationId, UsageId, ReputationId, AssetKind, HoldPurpose, BudgetPeriod,
+  NegotiationId, UsageId, ReputationId, AssetKind, HoldPurpose, BudgetPeriod, NicheId, CandidateId, TrialId,
+  BaselineId, ConnectorId, ExplorationId,
 } from './ids.ts'
 export {
   ASSET_KINDS, HOLD_PURPOSES, BUDGET_PERIODS, asControllerId, asUserId, asPersonId, asAccountId, asQuestId,
   asDeliveryId, asSettlementId, asTransactionId, asHoldId, asListingId, asVersionId, asOrderId, asLicenseId,
-  asCraftId, asAllowanceId,
+  asCraftId, asAllowanceId, asNegotiationId, asNicheId, asCandidateId, asTrialId, asConnectorId,
 } from './ids.ts'
 export {
   ECONOMY_ERRORS, EconomyError, codeOf, kindOf, isRetryable, economyError, asEconomyError,
@@ -48,5 +49,12 @@ export {
 } from './access.ts'
 export {
   ZERO_USAGE, USAGE_BUCKETS, bucketOf, addUsage, usageTotal, isUsageEmpty, usageFromHost, sumUsage,
-  assertTokenBudget, type ModelUsage, type UsageBucket, type UsageSample,
+  subtractUsage, usageAtLeast, usageEquals, assertTokenBudget,
+  type ModelUsage, type UsageBucket, type UsageSample,
 } from './usage.ts'
+export {
+  CANDIDATE_STATUSES, TRIAL_VERDICTS, MIN_COMPARABLE_SAMPLES, CONNECTOR_MODES, EXPLORATION_RISKS,
+  nicheKeyOf, comparableEnvironments, judgeTrial, assertTrialBudget, rankReusable, decideExploration,
+  type Environment, type CandidateStatus, type TrialVerdict, type TrialDimensions, type TrialOutcome,
+  type ReusableCandidate, type ConnectorMode, type ExplorationRisk, type ExplorationDecision,
+} from './evolution.ts'

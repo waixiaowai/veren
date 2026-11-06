@@ -12,10 +12,12 @@ import { ECONOMY_ENTITIES, ECONOMY_TABLES } from '../src/index.ts'
 
 /** The tables the design and this package agree on. 设计与本包一致的物理表。 */
 const EXPECTED_TABLES = [
-  'economy_accounts', 'economy_approvals', 'economy_consumptions', 'economy_crafts', 'economy_deliveries',
-  'economy_entries', 'economy_holds', 'economy_licenses', 'economy_listings', 'economy_negotiations',
+  'economy_accounts', 'economy_approvals', 'economy_baselines', 'economy_candidates', 'economy_connectors',
+  'economy_consumptions', 'economy_crafts', 'economy_deliveries', 'economy_entries', 'economy_explorations',
+  'economy_holds', 'economy_licenses', 'economy_listings', 'economy_negotiations', 'economy_niches',
   'economy_orders', 'economy_parameters', 'economy_quests', 'economy_reputation', 'economy_settlements',
-  'economy_transactions', 'economy_usage', 'economy_versions', 'economy_allowances',
+  'economy_trials', 'economy_transactions', 'economy_usage', 'economy_versions', 'economy_allowances',
+  'economy_session_bindings',
 ].sort()
 
 /**

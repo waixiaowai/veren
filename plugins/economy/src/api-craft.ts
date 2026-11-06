@@ -23,6 +23,8 @@ import type { EconomyRuntime } from './runtime.ts'
 export interface CraftApi {
   /** Create one draft production order. 创建一张草稿生产单。 */
   create(input: CraftInput): Promise<EconomyCraftEntity>
+  /** List one author's orders, newest first. 列某个作者的生产单，最新在前。 */
+  list(input: { readonly authorId: string }): Promise<readonly EconomyCraftEntity[]>
   /** Pay the non-refundable review fee. 支付不可退的审核费。 */
   fund(input: Parameters<typeof fundCraft>[1]): Promise<EconomyCraftEntity>
   /** Advance the author's own order to testing or review. 把作者的生产单推进到测试或审核。 */
@@ -41,6 +43,8 @@ export interface CraftApi {
 export function craftApi(runtime: EconomyRuntime): CraftApi {
   return {
     create: async input => await createCraft(runtime, input),
+    list: async input => (await runtime.repos.crafts.findBy({ author_id: input.authorId }))
+      .sort((left, right) => right.create_time - left.create_time),
     fund: async input => await fundCraft(runtime, input),
     advance: async input => await advanceCraft(runtime, input),
     review: async input => await reviewCraft(runtime, input),

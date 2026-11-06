@@ -43,6 +43,7 @@ export async function beginAuthorization(
     organizationId: input.organizationId,
     providerIdentifier: input.providerIdentifier,
     expiresAt,
+    ...(input.instanceUrl === undefined ? {} : { instanceUrl: input.instanceUrl }),
   })
   return grant
 }
@@ -75,26 +76,27 @@ export async function completeAuthorization(
   }
   /** 消费即失效：先删状态再换取凭据（重放不会创建第二条渠道）/ consuming kills it: delete before the exchange */
   await faces.store.deleteOauthState(state.state)
-  const credential = await exchange(faces, state.providerIdentifier, input.code)
+  const credential = await exchange(faces, state.providerIdentifier, input.code, state.instanceUrl)
   const existing = findAccount(faces.store, input.organizationId, state.providerIdentifier, credential.internalId)
   faces.assertQuota?.(input.organizationId, existing !== undefined)
   const integration = rowFrom(credential, existing, {
     organizationId: input.organizationId,
     providerIdentifier: state.providerIdentifier,
     nowUtc: faces.nowUtc,
+    ...(state.instanceUrl === undefined ? {} : { instanceUrl: state.instanceUrl }),
   })
   await faces.store.putIntegration(integration)
   return { integration, updated: existing !== undefined }
 }
 
 /** 换取凭据（适配器失败 → 结构化拒绝）/ exchanges the credential (an adapter failure becomes a structured refusal) */
-async function exchange(faces: AuthorizationFaces, providerIdentifier: string, code: string): Promise<ChannelCredential> {
+async function exchange(faces: AuthorizationFaces, providerIdentifier: string, code: string, instanceUrl: string | undefined): Promise<ChannelCredential> {
   const adapter = faces.registry.adapterOf(providerIdentifier)
   if (adapter === undefined || adapter.completeAuthorization === undefined) {
     throw new DomainError('CHANNEL_NOT_FOUND', { message: `渠道 ${providerIdentifier} 不支持授权接入` })
   }
   try {
-    return await adapter.completeAuthorization(code)
+    return await adapter.completeAuthorization(code, instanceUrl === undefined ? {} : { instanceUrl })
   } catch (error: unknown) {
     throw new DomainError('OAUTH_SCOPE_MISSING', {
       message: `授权换取凭据失败：${error instanceof Error ? error.message : String(error)}`,
@@ -114,7 +116,7 @@ function findAccount(store: PublishingStorage, organizationId: string, providerI
 function rowFrom(
   credential: ChannelCredential,
   existing: IntegrationRow | undefined,
-  meta: { organizationId: string, providerIdentifier: string, nowUtc: () => string },
+  meta: { organizationId: string, providerIdentifier: string, nowUtc: () => string, instanceUrl?: string },
 ): IntegrationRow {
   const fresh: IntegrationRow = {
     id: existing?.id ?? `i-${randomUUID().slice(0, 12)}`,
@@ -129,6 +131,7 @@ function rowFrom(
     ...(credential.refreshToken === undefined ? {} : { refreshToken: credential.refreshToken }),
     ...(credential.expiresAtUtc === undefined ? {} : { tokenExpiration: credential.expiresAtUtc }),
     ...(existing?.customName === undefined ? {} : { customName: existing.customName }),
+    ...(meta.instanceUrl === undefined ? {} : { instanceUrl: meta.instanceUrl }),
   }
   return fresh
 }

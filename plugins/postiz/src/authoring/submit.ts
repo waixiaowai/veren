@@ -16,6 +16,7 @@ import type { PublishingStorage } from '../store/store.ts'
 import { truncateToMinute, normalizeUtcMoment } from '../domain/time.ts'
 import { validateInput, type ReviewFaces } from './validate.ts'
 import { composeRow, newPostId } from './compose.ts'
+import { assertMediaReady } from '../media/readiness.ts'
 
 /** 提交面依赖 / the submission's faces */
 export interface SubmitFaces extends ReviewFaces {
@@ -39,13 +40,21 @@ export async function submit(faces: SubmitFaces, input: SubmitInput): Promise<Su
     rootPostIds.push(ids[0] ?? '')
   }
   const publishAt = publishAtOf(faces, input)
-  let workflowStarted = true
+  let workflowStarted = false
   if (input.intent === 'schedule' || input.intent === 'now') {
     rootPostIds[0] ??= ''
     const started = await faces.startWorkflows(rootPostIds, publishAt)
     workflowStarted = started.length > 0 && started.every(Boolean)
   }
   return { group, rootPostIds, publishAtUtc: publishAt, state: input.intent === 'draft' ? 'DRAFT' : 'QUEUE', workflowStarted }
+}
+
+/** 媒体可用性闸门（M3：处理中/失败/已删的素材不能投递，草稿不受限）/ the media readiness gate (M3: processing, failed or deleted assets cannot be delivered; drafts are exempt) */
+function guardMediaReady(faces: SubmitFaces, input: SubmitInput): void {
+  for (const channel of input.channels) {
+    const refs = channel.items.flatMap((item) => item.media)
+    assertMediaReady(faces.store, refs)
+  }
 }
 
 /** 提交前的复核（复核先于任何写入）/ the pre-landing review (review precedes any write) */
@@ -58,6 +67,7 @@ async function guardInput(faces: SubmitFaces, input: SubmitInput): Promise<void>
     ? rejections.filter((rejection) => rejection.code === 'EMPTY_CONTENT' || rejection.code === 'CHANNEL_NOT_FOUND')
     : rejections
   if (relevant.length > 0) rejectionThrow(relevant)
+  if (input.intent !== 'draft') guardMediaReady(faces, input)
   await guardPublished(faces, input)
 }
 

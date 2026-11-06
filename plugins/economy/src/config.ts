@@ -26,8 +26,24 @@ export interface EconomyConfig {
   readonly craftReviewFee: number
   /** Whether the plugin synchronises the economy tables on activation. 插件激活时是否同步经济表。 */
   readonly autoSync: boolean
-  /** Whether the plugin refuses to activate on a data source that lacks its entities. 数据源缺少实体时是否拒绝激活。 */
+  /** Whether the plugin refuses to activate when the shared data source lacks its entities and no own database is configured. 共享数据源缺实体、且未配置自有数据库时，是否拒绝激活。 */
   readonly requireEntities: boolean
+  /**
+   * The SQLite file the service opens itself when the shared `verenOrm` data source was not
+   * constructed with the economy entities; an empty string means "never open one".
+   *
+   * A profile's ORM row can only declare driver options, not entity objects, so a profile install
+   * has no way to put the economy tables on the shared connection. The service then opens this file
+   * itself, resolved against `DSH_HOME` when set. An embedder that builds the data source with
+   * `ECONOMY_ENTITIES` — the host tests, another bundle — keeps the shared connection instead.
+   *
+   * 宿主共享数据源没有用经济实体构造时，服务自己打开的 SQLite 文件；空串表示绝不自开。
+   *
+   * profile 的 ORM 行只能声明驱动选项、无法声明实体对象，因此 profile 安装无法把经济表放到共享连接上。服务这时
+   * 自己打开这个文件，有 `DSH_HOME` 时按它解析。用 `ECONOMY_ENTITIES` 构造数据源的嵌入方（宿主测试、其他组合包）
+   * 仍然共用那条连接。
+   */
+  readonly databaseFile: string
 }
 
 /** Schema with every default resolved, so the operator sees what will apply. 每个默认值都解析出来，运营者看到的就是生效值。 */
@@ -37,6 +53,7 @@ export const Config: z<EconomyConfig> = z.object({
   craftReviewFee: z.number().min(0).default(20),
   autoSync: z.boolean().default(true),
   requireEntities: z.boolean().default(true),
+  databaseFile: z.string().default('economy.sqlite'),
 })
 
 /** The defaults, usable when a caller composes the service directly. 直接组合服务时使用的默认值。 */
@@ -46,6 +63,7 @@ export const DEFAULT_ECONOMY_CONFIG: EconomyConfig = {
   craftReviewFee: 20,
   autoSync: true,
   requireEntities: true,
+  databaseFile: 'economy.sqlite',
 }
 
 /**
@@ -60,5 +78,6 @@ export function normalizeConfig(input: Partial<EconomyConfig> = {}): EconomyConf
     craftReviewFee: input.craftReviewFee ?? DEFAULT_ECONOMY_CONFIG.craftReviewFee,
     autoSync: input.autoSync ?? DEFAULT_ECONOMY_CONFIG.autoSync,
     requireEntities: input.requireEntities ?? DEFAULT_ECONOMY_CONFIG.requireEntities,
+    databaseFile: input.databaseFile ?? DEFAULT_ECONOMY_CONFIG.databaseFile,
   }
 }

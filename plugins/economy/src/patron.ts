@@ -77,7 +77,7 @@ export async function fundPerson(runtime: EconomyRuntime, input: {
   readonly amount: number
   readonly idempotencyKey: string
 }) {
-  const from = await accountOf(runtime, { ownerKind: 'user', ownerId: input.userId, controllerId: input.userControllerId })
+  const from = await accountOf(runtime, { ownerKind: 'person', ownerId: input.userId, controllerId: input.userControllerId })
   const to = await accountOf(runtime, { ownerKind: 'person', ownerId: input.personId, controllerId: input.personControllerId })
   return await pay(runtime, {
     from, to, amount: input.amount, fee: 0, businessKey: `fund:${input.idempotencyKey}`,
@@ -118,6 +118,11 @@ export async function guardSpend(runtime: EconomyRuntime, personId: string, amou
     throw economyError('allowanceExceeded', `the amount ${String(amount)} exceeds the allowance ${String(allowance.vc_limit)}`, { field: 'amount' })
   }
   if (decision === 'approve') {
+    const existing = await runtime.repos.approvals.findOneBy({ action_key: actionKey })
+    if (existing?.status === 'approved') return
+    if (existing?.status === 'rejected') {
+      throw economyError('forbidden', 'the user rejected this charge', { field: 'amount' })
+    }
     await requestApproval(runtime, allowance, personId, amount, actionKey)
     throw economyError('userApprovalRequired', 'the user must approve this charge', { field: 'amount' })
   }

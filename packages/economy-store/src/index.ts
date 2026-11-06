@@ -23,12 +23,19 @@ export * from './quests.ts'
 export * from './market.ts'
 export * from './craft.ts'
 export * from './patron.ts'
+export * from './evolution.ts'
+export * from './session.ts'
 
 import { AccountSchema, EntrySchema, HoldSchema, TransactionSchema } from './accounts.ts'
 import { DeliverySchema, QuestSchema, SettlementSchema } from './quests.ts'
 import { ConsumptionSchema, LicenseSchema, ListingSchema, OrderSchema, VersionSchema } from './market.ts'
 import { CraftSchema, NegotiationSchema, ReputationSchema } from './craft.ts'
 import { AllowanceSchema, ApprovalSchema, ParametersSchema, UsageSchema } from './patron.ts'
+import { SessionBindingSchema } from './session.ts'
+import {
+  BaselineSchema, CandidateSchema, ConnectorSchema, EVOLUTION_ENTITIES, ExplorationSchema, NicheSchema,
+  TrialSchema,
+} from './evolution.ts'
 
 /**
  * Every economy entity, ordered the way money moves: accounts and their ledger,
@@ -48,8 +55,13 @@ export const ECONOMY_ENTITIES = [
   // 生产与声誉 / Production and reputation
   CraftSchema, ReputationSchema, NegotiationSchema,
   // 用户预算、用量与参数 / Patron budgets, usage and parameters
-  AllowanceSchema, ApprovalSchema, UsageSchema, ParametersSchema,
+  AllowanceSchema, ApprovalSchema, UsageSchema, ParametersSchema, SessionBindingSchema,
+  // 进化、谱系与受控外界 / Evolution, lineage and controlled external access
+  ...EVOLUTION_ENTITIES,
 ] as const
+
+/** The evolution entities, re-exported for callers that register only that slice. 进化实体，供只注册该切片的调用方使用。 */
+export { EVOLUTION_ENTITIES, BaselineSchema, CandidateSchema, ConnectorSchema, ExplorationSchema, NicheSchema, TrialSchema }
 
 /** The physical table names the economy owns, for diagnostics and migrations. 经济拥有的物理表名，供诊断与迁移使用。 */
 export const ECONOMY_TABLES: readonly string[] = ECONOMY_ENTITIES

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Content schedule panel",
+    "description": "Adds a Content schedule page to the DeepSeek Harness Web GUI: content groups in publish order, a detail pane with the failure reason, rescheduling, new content, and channel enable/disable with the plan's quota. It reads and writes the same gateway the postiz host package mounts under /postiz/api."
+  }
+}
