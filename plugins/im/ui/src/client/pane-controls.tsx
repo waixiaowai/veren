@@ -13,6 +13,7 @@
  */
 
 import type { CSSProperties } from 'react'
+import { chevronPath, type FoldDirection } from './pane-chevron.ts'
 import { usePaneDrag } from './pane-drag.ts'
 
 /** Props of {@link PaneDivider}. / {@link PaneDivider} 的参数。 */
@@ -59,6 +60,8 @@ export function PaneDivider(props: PaneDividerProps): React.JSX.Element {
 export interface PaneCollapseButtonProps {
   readonly label: string
   readonly collapsed: boolean
+  /** The edge this pane folds toward when it collapses. / 窗格收起时所去的边缘。 */
+  readonly fold: FoldDirection
   /** Where the button sits on the workspace box. / 按钮在工作区盒子上的位置。 */
   readonly placement: CSSProperties
   readonly onClick: () => void
@@ -66,9 +69,12 @@ export interface PaneCollapseButtonProps {
 
 /**
  * The fold toggle on a pane's inner edge. Its chevron points the way the pane
- * will travel: left for a pane that collapses to the left, right for one that
- * collapses to the right.
- * 窗格内侧边上的折叠开关。箭头指向窗格将去的方向：向左收起的窗格朝左，向右收起的朝右。
+ * will travel on the next click: toward the pane's own edge while it is open,
+ * back toward the workspace while it is folded. The room list and the info rail
+ * fold in opposite directions, so the direction comes from the caller rather
+ * than from the collapsed flag alone.
+ * 窗格内侧边上的折叠开关。箭头指向下一次点击后窗格将去的方向：展开时朝窗格自己的边缘，收起时
+ * 朝回工作区。房间列表与信息栏的折叠方向相反，因此方向由调用方给出，而不只看收起标志。
  */
 export function PaneCollapseButton(props: PaneCollapseButtonProps): React.JSX.Element {
   return (
@@ -83,7 +89,7 @@ export function PaneCollapseButton(props: PaneCollapseButtonProps): React.JSX.El
     >
       <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
         <path
-          d={props.collapsed ? 'M6 4l4 4-4 4' : 'M10 4L6 8l4 4'}
+          d={chevronPath(props.fold, props.collapsed)}
           stroke="currentColor"
           strokeWidth="1.5"
           strokeLinecap="round"

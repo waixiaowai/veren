@@ -171,6 +171,7 @@ function WorkspaceEdges(props: {
       <PaneCollapseButton
         label={sideOpen ? t('collapseSide') : t('expandSide')}
         collapsed={!sideOpen}
+        fold="left"
         placement={{ left: sideOpen ? `${side}px` : '0' }}
         onClick={panes.toggleSide}
       />
@@ -190,6 +191,7 @@ function WorkspaceEdges(props: {
           <PaneCollapseButton
             label={railOpen ? t('collapseRail') : t('expandRail')}
             collapsed={!railOpen}
+            fold="right"
             placement={{ left: railOpen ? `calc(100% - ${rail}px)` : '100%' }}
             onClick={panes.toggleRail}
           />
