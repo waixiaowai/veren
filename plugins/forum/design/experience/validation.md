@@ -130,7 +130,9 @@ lastUpdated: 2026-11-06
 | 搜索 | `src/client/page-search.tsx`、`api-actions.ts` | 已实现 | 走 `/search/topic`；命中打开同一批话题卡片 |
 | 运营台 | `src/client/api-console.ts`、`page-console.tsx` | 已实现 | 话题管理表（状态列、按状态的行动作：推荐/置顶/解决/删除/恢复），403 时显示「没有权限」与返回 |
 | 返回恢复 | `src/client/live.ts` | 已实现 | 离开流时记录滚动位置，返回时恢复 |
-| 主题跟随 | `index.tsx` | 未实现 | 仍只按 `prefers-color-scheme` 取暗色令牌 |
+| 主题跟随 | `src/client/tokens.ts` | 已实现 | 暗色调色板跟随宿主 `body[data-ds-dark-theme]`（ThemePresenter 写入），纯 CSS、零监听；实测切换前后令牌正确翻转 |
+| 成员主页 | `src/client/api-member.ts`、`pages-member.tsx` | 已实现 | 详情作者名可点击进资料卡（话题/回复/积分/等级/加入时间），走 `/user/:id` |
+| 收藏列表 | `src/client/pages-member.tsx` | 已实现 | 流页「我的收藏」入口，走 `/user/favorites`；已删除的收藏显示但不可打开 |
 
 ## 9. Risks And Unknowns
 

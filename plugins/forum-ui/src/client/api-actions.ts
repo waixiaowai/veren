@@ -42,6 +42,46 @@ export interface TopicDraft {
   readonly title: string
   readonly content: string
   readonly tags: readonly string[]
+  /** 已上传附件的编号，随发布一起提交。 / The uploaded attachments' ids, sent with the publish. */
+  readonly attachmentIds?: readonly string[]
+}
+
+/** One attachment chosen in the composer, before it is uploaded. 发布页里选中、尚未上传的一个附件。 */
+export interface PickedAttachment {
+  readonly fileName: string
+  readonly contentType: string
+  /** The file's bytes, base64-encoded for the JSON body. 文件字节，为 JSON 请求体做 base64 编码。 */
+  readonly base64: string
+  /** The id the site answered, once uploaded. 上传后站点答复的编号。 */
+  readonly attachmentId?: string
+}
+
+/**
+ * Upload one attachment through the site's own route.
+ *
+ * The bytes travel base64-encoded inside the JSON body, because the site's mount reads
+ * JSON only — the same shape the server's own uploader parses.
+ * 走站点自己的路由上传一个附件。
+ *
+ * 字节以 base64 编码放进 JSON 请求体，因为站点的挂载点只读 JSON——与服务端自己的上传器解析的形状一致。
+ * @param fetchImpl - the fetch implementation.
+ * @param picked - the file the reader chose.
+ * @returns the attachment id, or the refusal.
+ */
+export async function uploadAttachment(fetchImpl: typeof fetch, picked: PickedAttachment): Promise<{ readonly ok: true, readonly attachmentId: string } | { readonly ok: false, readonly message: string }> {
+  try {
+    const response = await fetchImpl(`${API_PREFIX}/attachment/upload`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ fileName: picked.fileName, contentType: picked.contentType, content: picked.base64 }),
+    })
+    const envelope = await response.json() as { success: boolean, data?: { id?: string, attachment?: { id?: string } }, message?: string }
+    const id = envelope.data?.id ?? envelope.data?.attachment?.id
+    if (envelope.success && id !== undefined) return { ok: true, attachmentId: id }
+    return { ok: false, message: envelope.message ?? '附件没有上传成功。' }
+  } catch {
+    return { ok: false, message: '无法连接站点，请检查网络后重试。' }
+  }
 }
 
 /**
@@ -62,6 +102,7 @@ export async function publishTopic(fetchImpl: typeof fetch, draft: TopicDraft): 
         title: draft.title,
         content: draft.content,
         tags: [...draft.tags],
+        ...draft.attachmentIds === undefined ? {} : { attachmentIds: [...draft.attachmentIds] },
       }),
     })
     const envelope = await response.json() as { success: boolean, data?: { topicId?: string }, message?: string }

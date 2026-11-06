@@ -26,6 +26,7 @@ export const INITIAL_DRAFT: ComposeDraft = {
   title: '',
   content: '',
   tags: '',
+  attachments: [],
 }
 
 /** What the compose form holds while the reader types. 读者输入期间表单持有的内容。 */
@@ -36,6 +37,8 @@ export interface ComposeDraft {
   readonly content: string
   /** The tags as the reader typed them: comma or space separated. 读者输入的标签：逗号或空格分隔。 */
   readonly tags: string
+  /** The attachments chosen for this post. 这条帖子选中的附件。 */
+  readonly attachments: readonly { readonly fileName: string, readonly contentType: string, readonly base64: string, readonly attachmentId?: string }[]
 }
 
 /**
@@ -66,6 +69,9 @@ export function draftRequestOf(draft: ComposeDraft): TopicDraft {
     title: draft.title.trim(),
     content: draft.content,
     tags: draft.tags.split(/[,，\s]+/u).map(tag => tag.trim()).filter(tag => tag !== ''),
+    ...draft.attachments.every(file => file.attachmentId !== undefined)
+      ? { attachmentIds: draft.attachments.map(file => file.attachmentId ?? '') }
+      : {},
   }
 }
 
@@ -93,6 +99,7 @@ export function ComposeForm(props: {
       <ComposeTarget draft={props.draft} categories={props.categories} t={props.t} set={set} />
       <ComposeBody draft={props.draft} t={props.t} set={set} />
       <ComposeTags draft={props.draft} t={props.t} set={set} />
+      <ComposeAttachments draft={props.draft} busy={props.busy} t={props.t} set={set} />
       <ComposeProblems problems={props.problems} />
       <div className="forum-compose-actions">
         <Button variant="secondary" onPress={props.onCancel}>{props.t?.('cancel') ?? '取消'}</Button>
@@ -102,6 +109,69 @@ export function ComposeForm(props: {
   )
 }
 
+/**
+ * 选附件：从本机挑文件，立即上传，列出已上传的。
+ * Choose attachments: pick files from the machine, upload at once, list what is up.
+ * @param props - the draft, the busy flag, the translator and the setter.
+ * @returns the element tree.
+ */
+function ComposeAttachments(props: {
+  readonly draft: ComposeDraft
+  readonly busy: boolean
+  readonly t?: ((key: ForumKey) => string) | undefined
+  readonly set: (patch: Partial<ComposeDraft>) => void
+}) {
+  const pick = async (files: FileList | null): Promise<void> => {
+    if (files === null || files.length === 0) return
+    const picked = await Promise.all([...files].map(readFileBase64))
+    props.set({ attachments: [...props.draft.attachments, ...picked] })
+  }
+  return (
+    <Field id="forum-compose-attachments" label={props.t?.('attachmentsLabel') ?? '附件'}>
+      <input
+        id="forum-compose-attachments"
+        className="forum-input"
+        type="file"
+        multiple
+        disabled={props.busy}
+        onChange={event => { void pick(event.target.files).then(() => { event.target.value = '' }) }}
+      />
+      {props.draft.attachments.length === 0 ? null : (
+        <ul className="forum-compose-files">
+          {props.draft.attachments.map(file => (
+            <li key={file.fileName} className="forum-compose-file">
+              {file.attachmentId === undefined ? <Chip tone="warning">{props.t?.('uploading') ?? '上传中…'}</Chip> : <Chip tone="success">{props.t?.('uploaded') ?? '已上传'}</Chip>}
+              <span className="forum-compose-file-name">{file.fileName}</span>
+              <button
+                type="button"
+                className="forum-reply-tool"
+                onClick={() => props.set({ attachments: props.draft.attachments.filter(other => other !== file) })}
+              >
+                {props.t?.('delete') ?? '删除'}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Field>
+  )
+}
+
+/**
+ * Read one file into the shape the upload route takes.
+ * 把一个文件读成上传路由接收的形状。
+ * @param file - the file the reader chose.
+ * @returns the name, type and base64 bytes.
+ */
+async function readFileBase64(file: File): Promise<{ readonly fileName: string, readonly contentType: string, readonly base64: string }> {
+  const buffer = new Uint8Array(await file.arrayBuffer())
+  let binary = ''
+  for (const byte of buffer) binary += String.fromCharCode(byte)
+  return { fileName: file.name, contentType: file.type || 'application/octet-stream', base64: btoa(binary) }
+}
+ * @param props - the draft, the translator and the setter.
+ * @returns the element tree.
+ */
 /**
  * 选类型：讨论、问答还是动态。
  * Choose the kind: a discussion, a question or a tweet.

@@ -91,6 +91,12 @@ flowchart TB
 
 ![运营台话题管理](../assets/experience/console-1920.png)
 
+![成员资料卡](../assets/experience/profile-1920.png)
+
+![我的收藏](../assets/experience/favorites-1920.png)
+
+![暗色主题下的内容发现](../assets/experience/feed-dark-1920.png)
+
 ![我的消息页](../assets/experience/inbox-1920.png)
 
 ![筛选无结果时的空态](../assets/experience/feed-empty-1920.png)

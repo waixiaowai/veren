@@ -112,4 +112,21 @@ describe('turn runner', () => {
     expect(run?.status).toBe('failed')
     expect(run?.error).toContain('session crashed mid-turn')
   })
+
+  it('opens the prompt envelope with the agent identity so mentions bind to self', async () => {
+    // The misrouting root cause: without an identity section the model read
+    // "@bob 你好" as a bystander and answered "not about me".
+    // 误路由根因：缺身份区块时模型把「@鲍勃 你好」当旁观者看，答出「与我无关」。
+    const stack = build()
+    const room = await stack.rooms.createRoom({ kind: 'group', memberIds: [OWNER, ALICE, BOB] })
+    const trigger = await postedBy(stack, room.id, OWNER, '@爱丽丝 你好')
+    stack.engine.feed('你好，我在。')
+    await wakeAlice(stack, room.id, trigger.id)
+    const prompt = stack.engine.prompts[0] ?? ''
+    expect(prompt).toContain('[Identity]')
+    expect(prompt).toContain('agent:alice')
+    expect(prompt).toContain('你就是 爱丽丝')
+    const run = stack.runs.list()[0]
+    expect(run?.status).toBe('completed')
+  })
 })

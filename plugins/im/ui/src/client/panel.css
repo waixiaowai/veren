@@ -929,25 +929,28 @@
 .im-member-remove {
   position: absolute; right: 0; top: 50%; transform: translateY(-50%);
   border: none; background: transparent; cursor: pointer;
-  color: var(--dsh-text-muted, #888); font-size: 14px; line-height: 1;
-  padding: 2px 6px; border-radius: 4px; opacity: 0; transition: opacity 120ms ease;
+  color: var(--im-muted); font-size: 14px; line-height: 1;
+  padding: 0 8px; border-radius: 8px; opacity: 0; transition: opacity 150ms ease;
 }
 .im-member:hover .im-member-remove { opacity: 1; }
-.im-member-remove:hover { color: var(--dsh-danger, #c0392b); background: var(--dsh-danger-soft, rgba(192, 57, 43, 0.1)); }
+.im-member-remove:hover { color: var(--im-coral-deep); background: var(--im-coral-soft); }
 .im-remove-confirm {
   display: flex; flex-direction: column; gap: 8px;
-  border: 1px solid var(--dsh-border, #ddd); border-radius: 8px; padding: 10px;
-  background: var(--dsh-surface, #fff);
+  border: 1px solid var(--im-border); border-radius: 8px; padding: 12px;
+  background: var(--im-surface);
 }
-.im-remove-confirm p { margin: 0; font-size: 12px; line-height: 1.5; }
+.im-remove-confirm p { margin: 0; font-size: 12px; line-height: 17px; color: var(--im-text); }
 .im-remove-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .im-remove-actions button {
-  border: 1px solid var(--dsh-border, #ddd); border-radius: 6px;
-  background: transparent; cursor: pointer; padding: 4px 10px; font-size: 12px;
+  border: 1px solid var(--im-border); border-radius: 8px;
+  background: transparent; cursor: pointer; padding: 4px 12px; font-size: 12px;
+  color: var(--im-secondary);
 }
+.im-remove-actions button:hover { border-color: var(--im-accent); color: var(--im-accent); }
 .im-remove-actions .im-remove-danger {
-  color: #fff; background: var(--dsh-danger, #c0392b); border-color: var(--dsh-danger, #c0392b);
+  color: var(--im-on-accent); background: var(--im-coral-deep); border-color: var(--im-coral-deep);
 }
+.im-remove-actions .im-remove-danger:hover { color: var(--im-on-accent); border-color: var(--im-coral-deep); }
 .im-remove-actions .im-remove-danger:disabled { opacity: 0.6; cursor: default; }
 
 @media (max-width: 1280px) {

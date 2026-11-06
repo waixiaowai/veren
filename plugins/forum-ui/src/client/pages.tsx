@@ -24,8 +24,6 @@ import { FeedControls, FeedHeading, FeedList, emptyStateOf } from './page-feed.t
 import { DetailSkeleton, TopicArticle } from './page-topic.tsx'
 import { ComposeForm, INITIAL_DRAFT, type ComposeDraft } from './page-compose.tsx'
 import { SearchForm, SearchResults, SearchState } from './page-search.tsx'
-import { FavoritesList, MemberBack, MemberCard } from './page-member.tsx'
-import type { FavoriteItem, MemberProfile } from './api-member.ts'
 import type { SearchHitView } from './api-actions.ts'
 import type { ReplyItem } from './reply-tree.ts'
 import { countComments } from './reply-tree.ts'
@@ -300,56 +298,3 @@ export function SearchPage(props: SearchPageProps) {
   )
 }
 
-/** What the profile page receives. 资料页收到的内容。 */
-export interface ProfilePageProps {
-  /** 翻译函数，使每句文字都跟着语言切换。 / The translator, so every sentence follows the language. */
-  readonly t?: ((key: ForumKey) => string) | undefined
-  readonly profile: MemberProfile | undefined
-  readonly failure: 'notLogin' | 'noPermission' | 'network' | 'unexpected' | undefined
-  readonly onBack: () => void
-}
-
-/**
- * The profile page: one identity card on the reading measure.
- * 资料页：阅读度量上的一张身份卡。
- * @param props - the profile and its state.
- * @returns the page.
- */
-export function ProfilePage(props: ProfilePageProps) {
-  return (
-    <MainShell width="reading">
-      <MemberBack t={props.t} onBack={props.onBack} />
-      {props.profile === undefined
-        ? <PageState t={props.t} state={props.failure === undefined ? 'loading' : 'error'} onRetry={props.onBack}>{null}</PageState>
-        : <MemberCard profile={props.profile} t={props.t} />}
-    </MainShell>
-  )
-}
-
-/** What the favourites page receives. 收藏页收到的内容。 */
-export interface FavoritesPageProps {
-  /** 翻译函数，使每句文字都跟着语言切换。 / The translator, so every sentence follows the language. */
-  readonly t?: ((key: ForumKey) => string) | undefined
-  readonly items: readonly FavoriteItem[] | undefined
-  readonly failure: 'notLogin' | 'noPermission' | 'network' | 'unexpected' | undefined
-  readonly onOpen: (item: FavoriteItem) => void
-  readonly onBack: () => void
-}
-
-/**
- * The favourites page: the list of what the reader saved.
- * 收藏页：读者存下的内容的那份列表。
- * @param props - the items and their state.
- * @returns the page.
- */
-export function FavoritesPage(props: FavoritesPageProps) {
-  return (
-    <MainShell width="reading">
-      <MemberBack t={props.t} onBack={props.onBack} />
-      <h1 className="forum-page-title">{props.t?.('myFavorites') ?? '我的收藏'}</h1>
-      {props.items === undefined
-        ? <PageState t={props.t} state={props.failure === undefined ? 'loading' : 'error'} onRetry={props.onBack}>{null}</PageState>
-        : <FavoritesList items={props.items} t={props.t} onOpen={props.onOpen} />}
-    </MainShell>
-  )
-}

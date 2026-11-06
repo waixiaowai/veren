@@ -25,11 +25,28 @@ export function buildPrompt(input: {
   readonly unread: readonly Message[]
 }): string {
   const sections = [
+    identitySection(input.agentId, input.participants),
     roomSection(input.room, input.participants),
     inboxSection(input.unread, input.participants),
     replyContract(),
   ]
   return sections.filter(section => section !== '').join('\n\n')
+}
+
+/**
+ * The identity section: who this agent is in the room, so mentions and roster
+ * entries bind to itself instead of reading like a bystander's view.
+ * 身份区块：本智能体在房间里的身份，让 @提及 与名册条目能绑定到自己身上，
+ * 而不是被当成旁观者视角。
+ */
+function identitySection(agentId: string, participants: ImParticipants): string {
+  const view = participants.resolve(agentId)
+  const name = view?.displayName ?? agentId
+  return [
+    '[Identity]',
+    `你就是 ${name}（${agentId}）本人。`,
+    '名册和未读消息里指向你的 @提及 都是在叫你，你收到的这条信封就是给你本人的。',
+  ].join('\n')
 }
 
 /** The room section: identity, kind, and the roster (humans first, per design). */
@@ -70,7 +87,7 @@ function replyContract(): string {
     '[Reply contract]',
     '你本轮输出的全部文本会作为一条消息发进上面的房间，此外没有别的回信机制。',
     '直接输出要发给房间的内容；不要复述这些元信息，不要调用发送类工具。',
-    '如果判断不需要回应，输出空内容（保持安静是正当选择）。',
+    '如果判断不需要回应，输出空内容（保持安静是正当选择；安静时输出空字符串，不要输出任何解释或括号说明）。',
     '若工具结果告知发言被拒（HELD），说明房间里有你没看到的新消息，已附在结果里：'
     + '基于新事实改写，或保持安静。',
   ].join('\n')

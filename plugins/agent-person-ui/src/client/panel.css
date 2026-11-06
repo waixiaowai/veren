@@ -1,0 +1,58 @@
+/**
+ * The person panel's stylesheet: token-driven, theme-aware, no hardcoded
+ * colors. Classes are prefixed `person-` so the sheet is uniquely removable.
+ * 人面板样式：令牌驱动、随主题、无硬编码颜色。类名以 `person-` 前缀，样式表可唯一
+ * 识别与移除。
+ */
+.person-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dsh-space-3, 12px);
+  padding: var(--dsh-space-4, 16px);
+  height: 100%;
+  overflow-y: auto;
+}
+.person-hint { color: var(--dsh-text-secondary, inherit); font-size: 12px; margin: 0; }
+.person-error { color: var(--dsh-status-danger, crimson); font-size: 12px; }
+.person-empty { color: var(--dsh-text-secondary, inherit); font-size: 13px; }
+.person-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--dsh-space-2, 8px); }
+.person-card {
+  display: flex; gap: var(--dsh-space-3, 12px); align-items: flex-start;
+  border: 1px solid var(--dsh-border, transparent);
+  border-radius: var(--dsh-radius-md, 8px);
+  padding: var(--dsh-space-3, 12px);
+}
+.person-card-departed { opacity: 0.55; }
+.person-avatar {
+  width: 40px; height: 40px; border-radius: 50%;
+  object-fit: cover; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--dsh-surface-raised, rgba(128, 128, 128, 0.15));
+  font-weight: 600;
+}
+.person-card-body { flex: 1; min-width: 0; }
+.person-card-name { display: flex; gap: var(--dsh-space-2, 8px); align-items: baseline; }
+.person-realname { color: var(--dsh-text-secondary, inherit); font-size: 12px; }
+.person-badge {
+  display: inline-block; font-size: 11px; padding: 1px 6px;
+  border-radius: var(--dsh-radius-sm, 4px);
+  background: var(--dsh-surface-raised, rgba(128, 128, 128, 0.15));
+  margin-right: 4px;
+}
+.person-badge-primary { background: var(--dsh-accent, rgba(59, 130, 246, 0.2)); }
+.person-badge-departed { background: var(--dsh-status-danger, rgba(220, 38, 38, 0.2)); }
+.person-age { color: var(--dsh-text-secondary, inherit); font-size: 12px; }
+.person-story { font-size: 12px; margin: 4px 0 0; white-space: pre-wrap; }
+.person-card-actions { display: flex; flex-direction: column; gap: 4px; }
+.person-card-actions button { font-size: 12px; }
+.person-create { align-self: flex-start; }
+.person-form { display: flex; flex-direction: column; gap: var(--dsh-space-2, 8px); }
+.person-form label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.person-form input, .person-form textarea, .person-form select {
+  font: inherit; padding: 4px 8px;
+  border: 1px solid var(--dsh-border, transparent);
+  border-radius: var(--dsh-radius-sm, 4px);
+  background: var(--dsh-surface, transparent);
+  color: inherit;
+}
+.person-form-actions { display: flex; gap: var(--dsh-space-2, 8px); }
