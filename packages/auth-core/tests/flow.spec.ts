@@ -116,6 +116,29 @@ describe('embedded api face', () => {
     const signUp = await auth.api.signUpEmail({ body: { name: 'Ada', email: 'api@example.com', password: 'api-password-1' } })
     expect((signUp as { user: { email: string } }).user.email).toBe('api@example.com')
   })
+
+  it('runs endpoint middleware, so a session-requiring call honours the cookie', async () => {
+    // 缺口：`handleUpdateUser` 这类处理器直接读 `ctx.context.session`，而只有 `sessionMiddleware` 会填充它。
+    // 内嵌面过去完全跳过端点中间件，于是每个要求会话的内嵌调用都以「需要有效会话」失败——尽管调用方带着有效 cookie。
+    // 这条差异曾让论坛里整组账号操作全部失败，而 auth-core 自己的 HTTP 面完全正常。
+    // The gap: handlers like `handleUpdateUser` read `ctx.context.session` directly, and only
+    // `sessionMiddleware` fills it. The embedded face used to skip endpoint middleware, so every
+    // session-requiring call failed with "a valid session is required" despite a valid cookie.
+    const auth = await buildPasswordAuth()
+    await auth.api.signUpEmail({ body: { name: 'Ada', email: 'mw@example.com', password: 'mw-password-1' } })
+    // 走 HTTP 签入取 cookie：内嵌面的 `returnHeaders` 在未设 `asResponse` 时并不携带 set-cookie，
+    // 而这条断言要验的正是「一个真实 cookie 能否被内嵌面认出来」。
+    // Sign in over HTTP to obtain the cookie: the embedded `returnHeaders` does not carry
+    // set-cookie unless `asResponse` is set, and this test is about whether a real cookie is
+    // honoured by the embedded face.
+    const signIn = await post(auth, '/auth/sign-in/email', { email: 'mw@example.com', password: 'mw-password-1' })
+    const setCookie = cookiesOf(signIn)
+    const headers = new Headers({ cookie: cookieHeader(setCookie) })
+    expect(await auth.api.getSession({ headers })).not.toBeNull()
+    const renamed = await auth.api.updateUser({ headers, body: { name: 'Renamed' } })
+    expect(renamed).toEqual({ status: true })
+    await expect(auth.api.updateUser({ headers: new Headers(), body: { name: 'Anon' } })).rejects.toThrow()
+  })
 })
 
 describe('disabled paths answer 404', () => {

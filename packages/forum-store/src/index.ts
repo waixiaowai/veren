@@ -20,17 +20,24 @@
 export * from './columns.ts'
 export * from './identity.ts'
 export * from './content.ts'
-export * from './records.ts'
+export * from './votes-attachments.ts'
+export * from './interaction-records.ts'
+export * from './growth-records.ts'
+export * from './audit-records.ts'
 export * from './site.ts'
 
-import { ArticleSchema, AttachmentDownloadSchema, AttachmentSchema, CategorySchema, CommentSchema, TopicSchema, VoteOptionSchema, VoteRecordSchema, VoteSchema } from './content.ts'
+import { ArticleSchema, CategorySchema, CommentSchema, TagSchema, TopicSchema, TopicTagSchema } from './content.ts'
+import { AttachmentDownloadSchema, AttachmentSchema, VoteOptionSchema, VoteRecordSchema, VoteSchema } from './votes-attachments.ts'
 import { MemberRoleSchema, MemberSchema, PermissionSchema, RolePermissionSchema, RoleSchema } from './identity.ts'
 import {
-  BadgeSchema, CheckInSchema, EmailLogSchema, ExpLogSchema, FavoriteSchema, FeedSchema,
-  FollowSchema, ForbiddenWordSchema, LevelSchema, LikeSchema, MemberBadgeSchema, MessageSchema,
-  OperateLogSchema, ReportSchema, ScoreLogSchema, TaskLogSchema, TaskProgressSchema, TaskSchema,
-} from './records.ts'
-import { DictSchema, DictTypeSchema, LinkSchema, MigrationSchema, SysConfigSchema } from './site.ts'
+  BadgeSchema, LevelSchema, MemberBadgeSchema, ScoreLogSchema, TaskLogSchema, TaskProgressSchema,
+  TaskSchema,
+} from './growth-records.ts'
+import { CheckInSchema, FavoriteSchema, FeedSchema, FollowSchema, LikeSchema } from './interaction-records.ts'
+import {
+  EmailLogSchema, ExpLogSchema, ForbiddenWordSchema, MessageSchema, OperateLogSchema, ReportSchema,
+} from './audit-records.ts'
+import { DictSchema, DictTypeSchema, LinkSchema, MigrationSchema, SearchDocumentSchema, SysConfigSchema } from './site.ts'
 
 /**
  * Every forum entity, ready to hand to `DataSource`'s `entities` option
@@ -46,7 +53,7 @@ export const FORUM_ENTITIES = [
   MemberSchema, RoleSchema, PermissionSchema, RolePermissionSchema, MemberRoleSchema,
   // 内容 / Content
   CategorySchema, TopicSchema, ArticleSchema, CommentSchema, VoteSchema, VoteOptionSchema,
-  VoteRecordSchema, AttachmentSchema, AttachmentDownloadSchema,
+  VoteRecordSchema, AttachmentSchema, AttachmentDownloadSchema, TagSchema, TopicTagSchema,
   // 互动 / Engagement
   LikeSchema, FavoriteSchema, FollowSchema, FeedSchema, CheckInSchema,
   // 成长 / Growth
@@ -55,7 +62,7 @@ export const FORUM_ENTITIES = [
   // 通知与治理 / Notification and governance
   MessageSchema, ReportSchema, ForbiddenWordSchema, OperateLogSchema, EmailLogSchema,
   // 站点配置 / Site configuration
-  SysConfigSchema, DictTypeSchema, DictSchema, LinkSchema, MigrationSchema,
+  SysConfigSchema, DictTypeSchema, DictSchema, LinkSchema, MigrationSchema, SearchDocumentSchema,
 ] as const
 
 /** The physical table names the forum owns, for diagnostics and migrations. 论坛拥有的物理表名，供诊断与迁移使用。 */

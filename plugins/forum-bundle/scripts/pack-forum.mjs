@@ -30,6 +30,22 @@
  */
 
 import { execFileSync } from 'node:child_process'
+
+/**
+ * Run the release gates before anything is packed.
+ *
+ * `pnpm check` is the same command a person runs before a release; calling it here means the packed
+ * artefact and the checked tree cannot disagree.
+ * 在打包任何东西之前跑一遍发布门禁。
+ *
+ * `pnpm check` 就是发布前人工也会跑的那条命令；在这里调用它，意味着打出来的产物与被检查过的树不可能不一致。
+ */
+function runGates() {
+  process.stdout.write('pack-forum: running the release gates first / 先跑发布门禁\n')
+  execFileSync('pnpm', ['check'], { cwd: process.cwd(), stdio: 'inherit', shell: process.platform === 'win32' })
+}
+
+runGates()
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'

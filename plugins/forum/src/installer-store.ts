@@ -56,11 +56,7 @@ export function createBootstrapStore(options: {
   readonly source: () => DataSource | undefined
   readonly now: () => number
 }): BootstrapStore {
-  const manager = (): EntityManager => {
-    const source = options.source()
-    if (source === undefined) throw new Error('site database is not open yet')
-    return source.manager
-  }
+  const manager = managerAccessor(options.source)
   return {
     isInstalled: async () => await markerExists(manager()),
     markInstalled: async () => { await writeMarker(manager(), options.now()) },
@@ -79,29 +75,52 @@ export function createBootstrapStore(options: {
       // missing table throws, which is exactly the signal wanted.
       await manager().findOne(ENTITY.member, { where: { id: '__probe__' } as never })
     },
-    migrate: async () => {
-      // 表由数据源的 synchronize 建出，这里只记录一次迁移标记。
-      // Tables come from the data source's synchronize; this records one marker.
-      const mark: MigrationMark = { version: '0001-initial', success: true, errorInfo: '', retryCount: 0, at: options.now() }
-      await writeMarker(manager(), options.now(), mark.version)
-      return [mark]
-    },
+    migrate: async () => await recordInitialMigration(manager(), options.now()),
     migrations: async () => await readMigrations(manager()),
     seed: async input => {
       await seedSite(manager(), input)
     },
-    createOwner: async (input: { readonly username: string, readonly password: string, readonly avatar: string }) => {
-      // 站长的身份由 auth-core 拥有；这里只写论坛侧的成员资料并授予角色。
-      // The owner's identity belongs to auth-core; this writes the forum-side profile and
-      // grants the role.
-      const managerOf = manager()
-      const memberId = `u_${input.username}`
-      await ensureMember(managerOf, memberId, input.username, options.now())
-      await bindOwner(managerOf, { memberId })
-      return memberId as never
-    },
+    createOwner: async input => await createOwnerRecord(manager(), input, options.now()) as never,
     createWelcomeTopic: async input => await seedWelcomeTopic(manager(), input),
   }
+}
+
+/**
+ * Record the single initial migration mark.
+ *
+ * Tables come from the data source's `synchronize`, so there is nothing to run — only a mark to
+ * write, because an installer that reports no migrations looks like it forgot to.
+ * 记录唯一一次初始迁移标记。表由数据源的 `synchronize` 建出，因此没有要执行的东西——只有一个标记要写，因为一个报告
+ * 「没有迁移」的安装器看起来像是忘了做。
+ * @param manager - the entity manager.
+ * @param now - the instant.
+ * @returns the mark list.
+ */
+async function recordInitialMigration(manager: EntityManager, now: number): Promise<readonly MigrationMark[]> {
+  const mark: MigrationMark = { version: '0001-initial', success: true, errorInfo: '', retryCount: 0, at: now }
+  await writeMarker(manager, now, mark.version)
+  return [mark]
+}
+
+/**
+ * Write the owner's forum-side profile and grant the owner role.
+ *
+ * The owner's identity belongs to auth-core; this writes only what the forum adds on top.
+ * 写入站长的论坛侧资料并授予站长角色。站长的身份归 auth-core 所有；这里只写论坛在其之上补充的部分。
+ * @param manager - the entity manager.
+ * @param input - the username, password and avatar the installer collected.
+ * @param now - the instant.
+ * @returns the member id.
+ */
+async function createOwnerRecord(
+  manager: EntityManager,
+  input: { readonly username: string, readonly password: string, readonly avatar: string },
+  now: number,
+): Promise<string> {
+  const memberId = `u_${input.username}`
+  await ensureMember(manager, memberId, input.username, now)
+  await bindOwner(manager, { memberId })
+  return memberId
 }
 
 /**
@@ -212,5 +231,24 @@ export function createTokenFile(options: {
       return token
     },
     remove: async () => options.removeFile(path),
+  }
+}
+
+/**
+ * Read the entity manager, failing loudly when the site database is not open yet.
+ *
+ * Failing loudly is the point: an installer that silently returned `undefined` would report every
+ * step as skipped rather than as broken.
+ * 读取实体管理器，数据库尚未打开时大声失败。
+ *
+ * 大声失败正是要点：一个静默返回 `undefined` 的安装器会把每一步都报成「跳过」而不是「坏了」。
+ * @param source - the data source accessor.
+ * @returns the manager.
+ */
+function managerAccessor(source: () => DataSource | undefined): () => EntityManager {
+  return (): EntityManager => {
+    const opened = source()
+    if (opened === undefined) throw new Error('site database is not open yet')
+    return opened.manager
   }
 }

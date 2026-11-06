@@ -81,7 +81,15 @@ export function dataSourceOptionsOf(config: ForumConfig['db']): DataSourceOption
  * @returns the initialised data source.
  */
 export async function openDatabase(config: ForumConfig['db']): Promise<DataSource> {
-  const source = new DataSource(dataSourceOptionsOf(config))
+  const options = dataSourceOptionsOf(config)
+  if (process.env.FORUM_DEBUG_IDENTITY === '1') {
+    // 探针：把真正交给驱动的路径打出来。相对路径会被驱动按 `process.cwd()` 解析，而这正是「两个进程看着不同库」的来源。
+    // Probe: print the path actually handed to the driver. A relative path is resolved
+    // against `process.cwd()`, which is exactly how two processes end up reading
+    // different databases.
+    process.stderr.write(`[forum] openDatabase cwd=${process.cwd()} options=${JSON.stringify(options)}\n`)
+  }
+  const source = new DataSource(options)
   await source.initialize()
   return source
 }

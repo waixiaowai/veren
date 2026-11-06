@@ -30,12 +30,12 @@ describe('table coverage', () => {
     const expected = [
       'members', 'roles', 'permissions', 'role_permissions', 'member_roles',
       'categories', 'topics', 'articles', 'comments', 'votes', 'vote_options',
-      'vote_records', 'attachments', 'attachment_downloads',
+      'vote_records', 'attachments', 'attachment_downloads', 'tags', 'topic_tags',
       'likes', 'favorites', 'follows', 'feeds', 'check_ins',
       'tasks', 'task_progress', 'task_logs', 'badges', 'member_badges', 'levels',
       'score_logs', 'exp_logs',
       'messages', 'reports', 'forbidden_words', 'operate_logs', 'email_logs',
-      'sys_configs', 'dict_types', 'dicts', 'links', 'migrations',
+      'sys_configs', 'dict_types', 'dicts', 'links', 'migrations', 'search_documents',
     ].sort()
     expect(FORUM_TABLES).toEqual(expected)
   })

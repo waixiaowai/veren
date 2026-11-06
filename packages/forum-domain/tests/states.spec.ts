@@ -33,7 +33,22 @@ describe('content transitions', () => {
   })
 
   it('refuses an author trying to edit pending content to bypass review', () => {
-    expect(() => resolveContentTransition('pendingReview', 'edit', 'author')).toThrow(/不能执行/)
+    // 断言的是**行为**（拒绝），不是措辞：permissions.md §4 要求拒绝不泄露目标状态，因此信息里不该出现状态名。
+    // This asserts the behaviour (a refusal), not the wording: permissions.md §4 requires a
+    // refusal not to leak the target's state, so no status name may appear in it.
+    expect(() => resolveContentTransition('pendingReview', 'edit', 'author')).toThrow(ForumError)
+  })
+
+  it('keeps the internal status out of the refusal, which is what makes it safe to show', () => {
+    const message = (() => {
+      try {
+        resolveContentTransition('pendingReview', 'edit', 'author')
+        return ''
+      } catch (error: unknown) {
+        return String((error as { message?: unknown }).message)
+      }
+    })()
+    expect(message).not.toMatch(/pendingReview|published|deleted/u)
   })
 
   it('lets the author delete their own published content', () => {

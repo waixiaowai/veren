@@ -172,6 +172,50 @@ export interface PublishStore {
    * @returns the published facts.
    */
   approveArticle(id: ArticleId): Promise<ArticleFacts>
+  /**
+   * Insert one article.
+   *
+   * `publish.md` §3 gives articles their own create path rather than a fourth topic kind:
+   * an article has no category tree, no vote and no bounty, so its column set is different
+   * enough that sharing the topic insert would mean filling six columns with zeroes on every
+   * write and meaning none of them.
+   * 插入一篇文章。`publish.md` §3 给文章独立的创建路径而不是话题的第四种类型：文章没有节点树、没有投票、没有悬赏，它的列集
+   * 差异大到共用话题插入意味着每次写入都给六列填零、而其中没有一列有意义。
+   * @param draft - the assembled article.
+   * @returns what was written.
+   */
+  publishArticle(draft: ArticleDraft): Promise<ArticleFacts>
+
+  /**
+   * Apply one article edit.
+   * @param id - the article id.
+   * @param patch - the fields to write.
+   * @returns the updated facts.
+   */
+  editArticle(id: ArticleId, patch: ArticleEdit): Promise<ArticleFacts>
+}
+
+/** Everything one article is made of, assembled before the write. 一篇文章的全部构成，写入前组装完成。 */
+export interface ArticleDraft {
+  readonly id: ArticleId
+  readonly authorId: MemberId
+  readonly title: string
+  readonly summary: string
+  readonly content: string
+  readonly contentType: 'markdown' | 'html' | 'text'
+  readonly cover?: string | undefined
+  readonly sourceUrl?: string | undefined
+  readonly status: ContentStatus
+  readonly at: Timestamp
+}
+
+/** The fields one article edit may change. 一次文章编辑可改的字段。 */
+export interface ArticleEdit {
+  readonly title?: string | undefined
+  readonly summary?: string | undefined
+  readonly content?: string | undefined
+  readonly cover?: string | undefined
+  readonly sourceUrl?: string | undefined
 }
 
 /** The mutable facts of one topic, as moderation and editing read them. 一个话题的可变事实，供治理与编辑读取。 */

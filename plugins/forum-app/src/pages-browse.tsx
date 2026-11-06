@@ -35,6 +35,22 @@ export const HomePage: PageFC<Props> = (_props, agent) => {
     <>
       <h1>首页</h1>
       <p>站点的最新话题流。全部分类与节点请打开 <code>/apps/forum/topics</code>。</p>
+      <h2>可用页面</h2>
+      <ul>
+        <li><code>/apps/forum/topics</code> — 话题列表：按热度与时间列出话题</li>
+        <li><code>/apps/forum/topic/&lt;id&gt;</code> — 话题详情：正文、标签与两级回复树</li>
+        <li><code>/apps/forum/articles</code> — 文章列表</li>
+        <li><code>/apps/forum/article/&lt;id&gt;</code> — 文章详情</li>
+        <li><code>/apps/forum/search?q=&lt;关键词&gt;</code> — 搜索话题、文章与成员</li>
+        <li><code>/apps/forum/tasks</code> — 任务中心</li>
+        <li><code>/apps/forum/messages</code> — 我的消息</li>
+        <li><code>/apps/forum/favorites</code> — 我的收藏</li>
+        <li><code>/apps/forum/dashboard</code> — 运营概览（需 <code>dashboard.view</code>）</li>
+        <li><code>/apps/forum/dashboard-topics</code> — 话题管理（需 <code>dashboard.topic.view</code>）</li>
+        <li><code>/apps/forum/dashboard-users</code> — 成员管理（需 <code>dashboard.user.view</code>）</li>
+        <li><code>/apps/forum/dashboard-reports</code> — 举报处理（需 <code>dashboard.userReport.view</code>）</li>
+        <li><code>/apps/forum/dashboard-settings</code> — 站点设置（需 <code>dashboard.setting.view</code>）</li>
+      </ul>
       <p>正在读取最新话题……</p>
     </>
   )
@@ -131,9 +147,9 @@ export const SearchPage: PageFC<Props> = (props, agent) => {
  * @param label - what the list holds.
  * @returns the markdown.
  */
-async function renderFeed(face: ForumPageFace, label: string): Promise<string> {
+export async function renderFeed(face: ForumPageFace, label: string): Promise<string> {
   const page = await face.catalog({})
-  if (page.topics.length === 0) return `## ${label}\n\n站点还没有内容。发布第一条：打开 \`/apps/forum/topic/create\`。`
+  if (page.topics.length === 0) return `## ${label}\n\n站点还没有内容。发布页在这个应用里没有注册，因此发布需要直接调用接口；本页只能读。`
   const rows = page.topics.map(topic => [
     `- \`${topic.id}\` ${topic.pinned ? '[置顶] ' : ''}${topic.title}`,
     `  - 作者 ${topic.author} · 回复 ${topic.replyCount} · 浏览 ${topic.viewCount}`,

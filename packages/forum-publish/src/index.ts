@@ -18,8 +18,8 @@
  */
 
 export type {
-  ArticleFacts, CategoryDefinition, PublishStore, PublishedTopic, TopicDraft, TopicEdit, TopicFacts,
-  VoteToCreate,
+  ArticleDraft, ArticleEdit, ArticleFacts, CategoryDefinition, PublishStore, PublishedTopic,
+  TopicDraft, TopicEdit, TopicFacts, VoteToCreate,
 } from './ports.ts'
 
 export {
@@ -28,7 +28,7 @@ export {
   VOTE_OPTION_MAX_CHARS, VOTE_TITLE_MAX_CHARS, type VoteDraft,
 } from './tags.ts'
 
-export type { PublishDeps, PublishInput, PublishOutcome } from './create.ts'
+export type { ArticlePublishOutcome, PublishArticleInput, PublishDeps, PublishInput, PublishOutcome } from './create.ts'
 export { extractMentionNames, PUBLISHABLE_KINDS, PUBLISH_KINDS, PublishService, rethrow, toVote, type PublishKind } from './create.ts'
 
 export type { Actor } from './lifecycle.ts'

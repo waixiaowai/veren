@@ -18,7 +18,7 @@ import type { AuthContext, CreateAuthContextInput } from './context/auth-context
 import { createAuthContext } from './context/auth-context.ts'
 import { buildRouteTable, createAuthEndpoint, matchRoute } from './endpoint/endpoint.ts'
 import type { AuthEndpoint } from './endpoint/endpoint.ts'
-import type { EndpointContext, EndpointTable } from './endpoint/endpoint-types.ts'
+import type { EndpointContext, EndpointTable, Middleware } from './endpoint/endpoint-types.ts'
 import { dispatchAuthEndpoint, errorWithHeaders } from './endpoint/dispatch.ts'
 import { createRequestHandler } from './endpoint/handler.ts'
 import { collectHooksForRoute } from './endpoint/embedded.ts'
@@ -64,31 +64,70 @@ function routeDispatcher(context: AuthContext, table: EndpointTable) {
     if (match === null || match.endpoint.metadata?.SERVER_ONLY === true) {
       throw APIError.code('NOT_FOUND', 'Route not found.', 'NOT_FOUND')
     }
-    const headers = input.headers ?? new Headers()
-    const url = new URL(request.url)
-    const query = input.query !== undefined && typeof input.query === 'object' ? input.query as Record<string, unknown> : Object.fromEntries(url.searchParams)
-    const body = input.body !== undefined && typeof input.body === 'object' && input.body !== null ? input.body as Record<string, unknown> : {}
-    const ctx: EndpointContext = {
-      path: routePath,
-      params: match.params,
-      body,
-      query,
-      headers,
-      request,
-      setHeader: () => undefined,
-      redirect: () => {
-        throw new Error('redirects are unsupported in embedded calls')
-      },
-      context: cloneEmbeddedContext(context),
-    }
+    const ctx = endpointContextOf(context, routePath, request, input, match.params)
     const hooks = collectHooksForRoute(context, routePath)
     try {
+      await runEndpointUse(ctx, match.endpoint.use)
       const dispatched = await dispatchAuthEndpoint(ctx, hooks, match.endpoint.handler, input)
       return input.returnHeaders === true || input.asResponse === true ? dispatched : dispatched.response
     } catch (error) {
       throw errorWithHeaders(error, ctx)
     }
   }
+}
+
+/**
+ * Build the endpoint context for one call, reading body, query and headers off the input.
+ * 为一次调用构造端点上下文，从输入里读出正文、查询与请求头。
+ * @param context - the shared auth context (cloned per call).
+ * @param routePath - the endpoint path.
+ * @param request - the synthesized request.
+ * @param input - the embedded input.
+ * @param params - the matched path parameters.
+ * @returns the context.
+ */
+function endpointContextOf(
+  context: AuthContext,
+  routePath: string,
+  request: Request,
+  input: EmbeddedInput,
+  params: Record<string, string>,
+): EndpointContext {
+  const url = new URL(request.url)
+  const asRecord = (value: unknown): Record<string, unknown> =>
+    value !== undefined && typeof value === 'object' && value !== null ? value as Record<string, unknown> : {}
+  return {
+    path: routePath,
+    params,
+    body: asRecord(input.body),
+    query: input.query !== undefined && typeof input.query === 'object' ? asRecord(input.query) : Object.fromEntries(url.searchParams),
+    headers: input.headers ?? new Headers(),
+    request,
+    setHeader: () => undefined,
+    redirect: () => {
+      throw new Error('redirects are unsupported in embedded calls')
+    },
+    context: cloneEmbeddedContext(context),
+  }
+}
+
+/**
+ * Run an endpoint's own middleware chain before dispatch.
+ *
+ * `handleUpdateUser` and its peers read `ctx.context.session` directly, and only
+ * `sessionMiddleware` fills it. The HTTP face gets this from `runMiddlewares`; the embedded
+ * face used to skip it entirely, so every session-requiring embedded call failed with "a
+ * valid session is required" even though the caller carried a valid cookie.
+ * 分派前运行端点自己的中间件链。
+ *
+ * `handleUpdateUser` 这类处理器直接读 `ctx.context.session`，而只有 `sessionMiddleware` 会填充它。HTTP 面由
+ * `runMiddlewares` 负责这一步；内嵌面过去完全跳过，于是每个要求会话的内嵌调用都以「需要有效会话」失败——尽管调用方带着
+ * 有效 cookie。
+ * @param ctx - the endpoint context.
+ * @param middleware - the endpoint's own middleware list.
+ */
+async function runEndpointUse(ctx: EndpointContext, middleware: readonly Middleware[] | undefined): Promise<void> {
+  for (const each of middleware ?? []) await each(ctx)
 }
 
 /** 内嵌调用的请求期克隆体（与 HTTP 同构，决策 2）。 / The embedded clone (same shape as HTTP, decision 2). */
@@ -115,6 +154,12 @@ export async function createAuth(input: CreateAuthContextInput): Promise<Auth> {
     api[apiMethodKey(endpoint.path)] = async (input: EmbeddedInput) => {
       const url = new URL(`${context.baseURL}${routePath}`)
       const request = new Request(url, { method: endpoint.method, headers: input.headers ?? new Headers() })
+      // 端点级中间件必须在这里跑一遍：HTTP 面由 `runMiddlewares` 负责，内嵌面若跳过，任何要求会话的端点
+      // （`updateUser`、`changePassword`、`listSessions` …）都会以「需要有效会话」拒绝，尽管调用方明明带着 cookie。
+      // 这条差异曾让整组账号操作在论坛里全部失败，而 auth-core 自己的 HTTP 面完全正常。
+      // Endpoint-level middleware has to run here too: the HTTP face gets it from `runMiddlewares`,
+      // and an embedded call that skipped it made every session-requiring endpoint answer
+      // "a valid session is required" even though the caller carried a valid cookie.
       return dispatch(routePath, request, input)
     }
   }

@@ -79,7 +79,10 @@ export const FORUM_APP_DEFINITION: ApplicationDefinition = {
   name: '论坛',
   description: '一个可自托管的社区站点：话题、文章、问答、回复与采纳、点赞收藏关注签到、任务成长、站内信，'
     + '以及一个可审计的运营台。',
-  entry: FORUM_ENTRY_KEY as PageKey,
+  // 字面量与常量并列：审计按静态分析读这一行，而注册按常量取值，用例守住两者一致。
+  // The literal sits beside the constant: the audit reads this line by static analysis, the
+  // registration reads the constant, and a test keeps the two equal.
+  entry: 'home' as PageKey,
   instructions: '论坛站点的页面与会话一一对应：首页与列表页负责浏览与发布，话题详情页负责阅读、回复、采纳与投票，'
     + '运营台的页面负责治理与配置。所有写入以当前会话的主体名义进行，主体只来自会话，永不来自页面参数。',
   toolPrefix: FORUM_APP_ID,

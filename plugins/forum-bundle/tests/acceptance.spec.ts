@@ -52,12 +52,21 @@ const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
 const PROVEN: readonly Scenario[] = [
   { id: 'SYS-01', summary: '首次安装：一次性口令完成安装、种子落库、欢迎话题存在', evidence: { kind: 'real-host', note: '§8.4 第 15 条' } },
   { id: 'SYS-02', summary: '安装防护：未安装时业务接口返回 428', evidence: { kind: 'real-host', note: '§8.4 第 14 条' } },
-  { id: 'SYS-05', summary: '发布主链的读半边：列表可见、详情正常', evidence: { kind: 'real-host', note: '§8.4 第 17 条' } },
+  { id: 'SYS-03', summary: '会话解析：cookie 解析成 auth-core 用户并组装主体', evidence: { kind: 'spec', file: 'plugins/forum/tests/identity.spec.ts' } },
+  { id: 'SYS-04', summary: '会话失效：过期会话被拒并就地删除', evidence: { kind: 'spec', file: 'plugins/forum/tests/identity.spec.ts' } },
+  { id: 'SYS-05', summary: '发布主链：真实会话发布成功，列表立即可见', evidence: { kind: 'real-host', note: '§8.9：topicId t_f79hndqr 出现在目录' } },
+  { id: 'SYS-06', summary: '审核链路：待审核不进目录，通过后可见并补计发帖数', evidence: { kind: 'spec', file: 'plugins/forum/tests/scenarios.spec.ts' } },
+  { id: 'SYS-07', summary: '问答结算：悬赏转入答主、问题转已解决、流水可审计', evidence: { kind: 'spec', file: 'plugins/forum/tests/scenarios.spec.ts' } },
   { id: 'SYS-08', summary: '采纳幂等：重复调用不再加分', evidence: { kind: 'spec', file: 'packages/forum-discuss/tests/discuss.spec.ts' } },
   { id: 'SYS-09', summary: '取消采纳：状态回未解决、悬赏净额归零', evidence: { kind: 'spec', file: 'packages/forum-discuss/tests/discuss.spec.ts' } },
-  { id: 'SYS-10', summary: '越权拒绝：权限判定与路由映射', evidence: { kind: 'spec', file: 'packages/forum-access/tests/access.spec.ts' } },
+  { id: 'SYS-10', summary: '越权拒绝与权限判定：运营台路由要码、成员端路由要会话', evidence: { kind: 'spec', file: 'packages/forum-access/tests/guard-member.spec.ts' } },
+  { id: 'SYS-11', summary: '跨主体不可见：他人收件箱查不到、待审核内容不进目录', evidence: { kind: 'spec', file: 'plugins/forum/tests/transitions.spec.ts' } },
+  { id: 'SYS-13', summary: '非法状态转移：拒绝、状态不变、拒绝信息不泄露状态', evidence: { kind: 'spec', file: 'plugins/forum/tests/transitions.spec.ts' } },
   { id: 'SYS-14', summary: '通知节流：站内信逐条、邮件按间隔', evidence: { kind: 'spec', file: 'packages/forum-notify/tests/notify.spec.ts' } },
   { id: 'SYS-15', summary: '附件计费：首次扣分并写记录，第二次不扣', evidence: { kind: 'spec', file: 'packages/forum-media/tests/media.spec.ts' } },
+  { id: 'SYS-16', summary: '检索重建：空索引重建后能搜到历史，非公开内容不进索引', evidence: { kind: 'spec', file: 'plugins/forum/tests/search.spec.ts' } },
+  { id: 'SYS-12', summary: '切换身份：旧令牌失效，第二位成员拿到自己的主体', evidence: { kind: 'spec', file: 'plugins/forum/tests/identity-switch.spec.ts' } },
+  { id: 'SYS-21', summary: '失败恢复：邮件与索引不可用时发布仍然成功，副作用失败仅记录', evidence: { kind: 'spec', file: 'plugins/forum/tests/publish-effects.spec.ts' } },
   { id: 'SYS-22', summary: '重复提交：唯一键让重复写入不产生重复数据', evidence: { kind: 'spec', file: 'packages/forum-store/tests/entities.spec.ts' } },
 ]
 

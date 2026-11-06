@@ -28,6 +28,7 @@
     "test": "vitest run --no-fsModuleCache"
   },
   "dependencies": {
+    "@veren/forum-account": "workspace:^",
     "@veren/forum-access": "workspace:^",
     "@veren/forum-config": "workspace:^",
     "@veren/forum-domain": "workspace:^"

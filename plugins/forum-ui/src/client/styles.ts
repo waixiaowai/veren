@@ -55,6 +55,8 @@ const SITE_CSS = `
 .forum-list-item { padding: var(--forum-space-md); background: var(--forum-card); border: 1px solid var(--forum-border); border-radius: var(--forum-radius-md); }
 .forum-list-title { background: none; border: 0; padding: 0; font-size: 1rem; font-weight: 600; color: var(--forum-foreground); cursor: pointer; text-align: left; }
 .forum-list-title:focus-visible { outline: 2px solid var(--forum-ring); outline-offset: 2px; }
+.forum-load-more:focus-visible { outline: 2px solid var(--forum-ring); outline-offset: 2px; }
+.forum-retry:focus-visible { outline: 2px solid var(--forum-ring); outline-offset: 2px; }
 .forum-list-pin { display: inline-block; margin-right: var(--forum-space-sm); font-size: 0.75rem; color: var(--forum-primary); }
 .forum-list-meta { margin: var(--forum-space-xs) 0 0; font-size: 0.8125rem; color: var(--forum-muted-foreground); font-variant-numeric: tabular-nums; }
 .forum-list-tags { display: flex; flex-wrap: wrap; gap: var(--forum-space-xs); margin: var(--forum-space-sm) 0 0; }

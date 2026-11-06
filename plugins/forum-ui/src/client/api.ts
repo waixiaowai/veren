@@ -24,6 +24,34 @@
 /** The prefix the forum mounts under. 论坛挂载的公共前缀。 */
 export const API_PREFIX = '/forum/api'
 
+/**
+ * Why a read produced nothing.
+ *
+ * `readJson` used to answer `undefined` for all of these, which made four different worlds
+ * indistinguishable to the caller: a guest, a member without the permission, a network that is
+ * down, and a site with no content all collapsed into "no data". That is exactly the four states
+ * SYS-17 requires to be visibly different, so the reason is carried out instead of lost.
+ *
+ * 一次读取没有结果的原因。
+ *
+ * `readJson` 过去对所有情况都答 `undefined`，使调用方无法区分四种不同的世界：访客、无权限的成员、断网、以及没有
+ * 内容的站点——全都塌缩成「没有数据」。而这正是 SYS-17 要求**必须看起来不同**的四个状态，因此原因被带出来而不是丢掉。
+ */
+export type ReadFailure =
+  /** The caller has no session. 调用方没有会话。 */
+  | 'notLogin'
+  /** The caller is signed in but lacks the code. 调用方已登录但缺少权限码。 */
+  | 'noPermission'
+  /** The request never reached the site. 请求没有到达站点。 */
+  | 'network'
+  /** The site answered something that is not this API. 站点答的不是这个 API。 */
+  | 'unexpected'
+
+/** What one read produced: either data, or the reason there is none. 一次读取的结果：要么有数据，要么有原因。 */
+export type ReadResult<T> =
+  | { readonly ok: true, readonly data: T }
+  | { readonly ok: false, readonly failure: ReadFailure, readonly errorCode: number }
+
 /** One list row as the API returns it. API 返回的一条列表行。 */
 export interface ApiTopicRow {
   readonly id: string
@@ -80,6 +108,59 @@ export async function fetchFeed(options: {
 }
 
 /**
+ * Read the feed while keeping the reason a read produced nothing.
+ *
+ * The panel needs the reason: a guest must see a login prompt, a member without the code must be
+ * told to ask the owner, and a site with no topics must say so rather than spin. `fetchFeed`
+ * answers an empty list for all three, which is why the panel could not tell them apart.
+ * 读流，同时保留「没有结果」的原因。
+ *
+ * 面板需要这个原因：访客必须看到登录引导，缺权限的成员必须被告知去请站长授予，而没有话题的站点必须说出来而不是一直
+ * 转圈。`fetchFeed` 对三者都答空列表，这正是面板无法区分它们的原因。
+ * @param options - the fetch implementation and an abort signal.
+ * @returns the rows, or the failure.
+ */
+/**
+ * One page of the feed, with the cursor that continues it.
+ *
+ * The route answers `nextCursor` and `hasMore`; passing them through is what lets the panel offer
+ * "load more" instead of silently truncating at the first page.
+ * 一页流，以及继续它的游标。
+ *
+ * 路由答 `nextCursor` 与 `hasMore`；把它们透传出去，面板才能提供「加载更多」，而不是在第一页悄悄截断。
+ */
+export interface FeedPage {
+  readonly topics: readonly ApiTopicRow[]
+  readonly nextCursor: string
+  readonly hasMore: boolean
+}
+
+/**
+ * Read one page of the feed while keeping the reason a read produced nothing.
+ *
+ * The panel needs the reason: a guest must see a login prompt, a member without the code must be
+ * told to ask the owner, and a site with no topics must say so rather than spin. `fetchFeed`
+ * answers an empty list for all three, which is why the panel could not tell them apart.
+ * 读流的一页，同时保留「没有结果」的原因。
+ *
+ * 面板需要这个原因：访客必须看到登录引导，缺权限的成员必须被告知去请站长授予，而没有话题的站点必须说出来而不是一直
+ * 转圈。`fetchFeed` 对三者都答空列表，这正是面板无法区分它们的原因。
+ * @param options - the fetch implementation, an abort signal and the cursor to continue from.
+ * @returns the page, or the failure.
+ */
+export async function fetchFeedResult(options: {
+  readonly fetchImpl: typeof fetch
+  readonly signal?: AbortSignal
+  readonly cursor?: string
+}): Promise<ReadResult<FeedPage>> {
+  const query = options.cursor === undefined || options.cursor === '' ? '' : `?cursor=${encodeURIComponent(options.cursor)}`
+  const result = await readResult<FeedPage>(options, `${API_PREFIX}/topic/topics${query}`)
+  return result.ok
+    ? { ok: true, data: { topics: result.data.topics, nextCursor: result.data.nextCursor ?? '', hasMore: result.data.hasMore === true } }
+    : result
+}
+
+/**
  * Read one topic with its replies.
  * @param id - the topic id.
  * @param options - the fetch implementation and an abort signal.
@@ -125,21 +206,62 @@ export async function fetchInbox(options: {
  * @param path - the API path.
  * @returns the envelope's data, or `undefined`.
  */
-async function readJson<T>(
+/**
+ * Read one path and answer what happened, keeping the failure distinguishable.
+ *
+ * The error codes are the design's own (`errors.md`): `1` not logged in, `2` no permission. They
+ * are carried out rather than flattened, because a guest and a member without the code deserve
+ * different screens — one needs a login prompt, the other needs to be told to ask the owner.
+ * 读一条路径并答出发生了什么，同时保持失败可区分。
+ *
+ * 错误码是设计自己的（`errors.md`）：`1` 未登录、`2` 无权限。它们被带出来而不是抹平，因为访客与缺权限的成员应当看到
+ * 不同的屏——一个需要登录引导，另一个需要被告知去请站长授予。
+ * @param options - the fetch implementation and an abort signal.
+ * @param path - the request path.
+ * @returns the data, or the failure that explains its absence.
+ */
+async function readResult<T>(
   options: { readonly fetchImpl: typeof fetch, readonly signal?: AbortSignal },
   path: string,
-): Promise<T | undefined> {
+): Promise<ReadResult<T>> {
   try {
     const response = await options.fetchImpl(path, {
       headers: { accept: 'application/json' },
       ...options.signal === undefined ? {} : { signal: options.signal },
     })
-    if (!response.ok) return undefined
+    // 401 是「没有会话」，403 是「有会话但不够」，两者都不是网络问题。
+    // A 401 is "no session" and a 403 is "a session without enough"; neither is a network fault.
+    if (response.status === 401) return { ok: false, failure: 'notLogin', errorCode: 1 }
+    if (response.status === 403) return { ok: false, failure: 'noPermission', errorCode: 2 }
+    if (!response.ok) return { ok: false, failure: 'unexpected', errorCode: -1 }
     const envelope = await response.json() as Envelope<T>
-    return envelope.success ? envelope.data : undefined
+    if (envelope.success) return { ok: true, data: envelope.data }
+    const failure = envelope.errorCode === 1 ? 'notLogin' : envelope.errorCode === 2 ? 'noPermission' : 'unexpected'
+    return { ok: false, failure, errorCode: envelope.errorCode }
   } catch (error: unknown) {
-    // 中断是正常生命周期，不是故障。 / An abort is normal lifecycle, not a fault.
-    if (error instanceof DOMException && error.name === 'AbortError') return undefined
-    return undefined
+    // 中断是正常生命周期，不是故障；真正到不了站点才是 `network`。
+    // An abort is normal lifecycle, not a fault; only failing to reach the site is `network`.
+    if (error instanceof DOMException && error.name === 'AbortError') return { ok: false, failure: 'unexpected', errorCode: -1 }
+    return { ok: false, failure: 'network', errorCode: -1 }
   }
+}
+
+/**
+ * Read one path, answering `undefined` for every kind of absence.
+ *
+ * Kept for the callers that genuinely do not care why: a probe that only needs the body has no use
+ * for the distinction, and forcing it to handle four cases would add noise without adding a
+ * decision.
+ * 读一条路径，对所有「没有」都答 `undefined`。保留给确实不关心原因的调用方：只想要正文的探针用不上这个区分，强迫它
+ * 处理四种情况只会增加噪音而不增加判断。
+ * @param options - the fetch implementation and an abort signal.
+ * @param path - the request path.
+ * @returns the data, or `undefined`.
+ */
+async function readJson<T>(
+  options: { readonly fetchImpl: typeof fetch, readonly signal?: AbortSignal },
+  path: string,
+): Promise<T | undefined> {
+  const result = await readResult<T>(options, path)
+  return result.ok ? result.data : undefined
 }

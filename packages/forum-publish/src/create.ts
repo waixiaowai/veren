@@ -22,12 +22,14 @@ import { assertWritable } from '@veren/forum-account'
 import type { ConfigService } from '@veren/forum-config'
 import {
   asTopicId, domainError, ForumError,
-  type CategoryId, type Timestamp, type TopicId,
+  type ArticleId, type CategoryId, type Timestamp, type TopicId,
 } from '@veren/forum-domain'
 import { type AdmissionContext, ModerationGate } from '@veren/forum-trust'
 import type { PublishStore, VoteToCreate } from './ports.ts'
+import { publishArticleThrough } from './article.ts'
+import { topicDraftOf } from './draft.ts'
 import {
-  normalizeTags, validateBounty, validateTitle, validateVoteDraft, type VoteDraft,
+  validateBounty, validateTitle, validateVoteDraft, type VoteDraft,
 } from './tags.ts'
 
 /**
@@ -65,6 +67,25 @@ export interface PublishInput {
   readonly ip: string
   readonly userAgent?: string | undefined
   readonly now: Timestamp
+}
+
+/** What a member submits to publish an article. 成员提交的文章发布请求。 */
+export interface PublishArticleInput {
+  readonly principal: Principal
+  readonly title: string
+  readonly summary?: string | undefined
+  readonly content: string
+  readonly contentType?: 'markdown' | 'html' | 'text' | undefined
+  readonly cover?: string | undefined
+  readonly sourceUrl?: string | undefined
+  readonly ip: string
+  readonly now: Timestamp
+}
+
+/** What one article publish wrote. 一次文章发布写入了什么。 */
+export interface ArticlePublishOutcome {
+  readonly articleId: ArticleId
+  readonly status: 'published' | 'pendingReview'
 }
 
 /** The seams publishing needs besides storage and configuration. 发布除存储与配置外需要的接缝。 */
@@ -116,7 +137,6 @@ export class PublishService {
     const title = this.titleFor(input)
     this.assertShape(input, title)
     const category = await this.categoryFor(input)
-    const tags = normalizeTags(input.tags ?? [])
     const bounty = input.kind === 'qa' ? (input.bountyScore ?? 0) : 0
     if (bounty > 0) await this.assertAffordable(input.principal.memberId, bounty)
 
@@ -128,25 +148,20 @@ export class PublishService {
       ? toVote(validateVoteDraft(input.vote, input.now))
       : undefined
 
-    const published = await this.deps.store.publishTopic({
-      id: this.mintId(),
-      kind: input.kind,
-      categoryId: category.id,
-      authorId: input.principal.memberId,
-      ...(title === undefined ? {} : { title }),
-      content: input.content,
-      contentType: input.contentType ?? (input.kind === 'tweet' ? 'text' : 'markdown'),
-      imageList: input.images ?? [],
-      ...(input.kind === 'topic' && input.hideContent !== undefined ? { hideContent: input.hideContent } : {}),
-      tags,
-      mentioned: extractMentionNames(input.content),
-      attachmentIds: input.kind === 'topic' ? (input.attachmentIds ?? []) : [],
-      bounty,
-      status,
-      at: input.now,
-    }, vote)
-
+    const draft = topicDraftOf(input, { topicId: String(this.mintId()), categoryId: category.id, title, bounty, status, now: input.now })
+    const published = await this.deps.store.publishTopic(draft, vote)
     return { topicId: published.id, status, replayed: false }
+  }
+
+
+  /**
+   * Publish one article; the checks and the write live in `article.ts`.
+   * 发布一篇文章；检查与写入住在 `article.ts`。
+   * @param input - the submission.
+   * @returns what was written.
+   */
+  async publishArticle(input: PublishArticleInput): Promise<ArticlePublishOutcome> {
+    return await publishArticleThrough({ store: this.deps.store, config: this.deps.config, gate: this.deps.gate }, input)
   }
 
   /**

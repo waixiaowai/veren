@@ -103,20 +103,8 @@ export class ModerationGate {
     const snapshot = await this.config.snapshot()
     const kind = context.kind
 
-    if (this.mailboxRequired(snapshot, kind)) {
-      try {
-        assertMailboxVerified(context.principal, true)
-      } catch (error: unknown) {
-        return rejectOf(error)
-      }
-    }
-
-    if (kind === 'topic' && snapshot.publish.topicCaptcha) {
-      const proof = context.captcha
-      if (proof === undefined || !(await this.deps.verifyCaptcha(proof))) {
-        return rejectOf(new ForumError('captcha', '验证码错误，请重试'))
-      }
-    }
+    const early = await this.memberStateRejection(context, snapshot, kind)
+    if (early !== undefined) return early
 
     if (this.globalReview(snapshot, kind)) {
       return { decision: 'review', reason: 'GLOBAL_REVIEW' }
@@ -132,6 +120,39 @@ export class ModerationGate {
     if (limited !== undefined) return limited
 
     return { decision: 'pass' }
+  }
+
+  /**
+   * Judge the two member-state gates a publish has to clear before its content is examined.
+   *
+   * Mailbox verification and the captcha refusal share a shape — each may refuse and neither
+   * may pass — so they are answered together rather than inline in the main sequence.
+   * 判断一次发布在被检查内容之前必须清过的两道成员状态闸门。邮箱验证与验证码拒绝形状相同——各自可能拒绝、都不会放行
+   * ——因此合并作答，而不是塞进主序列里。
+   * @param context - the admission facts.
+   * @param snapshot - the effective configuration.
+   * @param kind - the content kind.
+   * @returns a rejection, or `undefined` to continue.
+   */
+  private async memberStateRejection(
+    context: AdmissionContext,
+    snapshot: Awaited<ReturnType<ConfigService['snapshot']>>,
+    kind: AdmissionContext['kind'],
+  ): Promise<Admission | undefined> {
+    if (this.mailboxRequired(snapshot, kind)) {
+      try {
+        assertMailboxVerified(context.principal, true)
+      } catch (error: unknown) {
+        return rejectOf(error)
+      }
+    }
+    if (kind === 'topic' && snapshot.publish.topicCaptcha) {
+      const proof = context.captcha
+      if (proof === undefined || !(await this.deps.verifyCaptcha(proof))) {
+        return rejectOf(new ForumError('captcha', '验证码错误，请重试'))
+      }
+    }
+    return undefined
   }
 
   /**

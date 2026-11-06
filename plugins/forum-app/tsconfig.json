@@ -19,9 +19,9 @@
     "exactOptionalPropertyTypes": true,
     "paths": {
       "@veren/forum": ["../forum/src/index.ts"],
-      "@veren/prompt-page": ["../../packages/prompt-page/src/index.ts"],
-      "@veren/prompt-core": ["../../packages/prompt-core/src/index.ts"],
-      "@veren/app-registry": ["../app-registry/src/index.ts"]
+      "@veren/prompt-page": ["../../packages/prompt-page/dist/index.d.ts"],
+      "@veren/prompt-core": ["../../packages/prompt-core/dist/index.d.ts"],
+      "@veren/app-registry": ["../app-registry/dist/index.d.ts"]
     }
   },
   "include": ["src/**/*.ts", "src/**/*.tsx", "tests/**/*.ts", "vitest.config.ts"],

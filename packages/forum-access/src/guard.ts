@@ -15,6 +15,7 @@
  */
 
 import { ForumError, type MemberId } from '@veren/forum-domain'
+import { codedRouteOf, isMemberRoute } from './member-routes.ts'
 import type { PermissionGroup } from './permissions.ts'
 
 /**
@@ -276,8 +277,22 @@ function matches(pattern: string, path: string): boolean {
  * @throws ForumError - `1` when not logged in, `2` when not allowed.
  */
 export function guard(principal: Principal | null, method: 'GET' | 'POST', path: string): void {
-  const required = requiredCodes(method, path)
-  if (required === null) throw noPermission()
+  // 社区侧带权限码的路由（置顶、推荐）不在运营台前缀下，运营台规则表覆盖不到它们。
+  // Community-side routes that carry their own code (pin, recommend) live outside the console
+  // prefix, so the console rule table cannot cover them.
+  const required = codedRouteOf(method, path) ?? requiredCodes(method, path)
+  // `null` 有两种含义，必须分开：**未登记的运营台路由**意味着「这条路由不该被运营台调用的路径匹配到」，
+  // 而**成员端路由**根本没有权限码要求——登录即写。把它一刀切成 noPermission 会让成员永远不能发帖。
+  // `null` means two different things and they must be told apart: an **unregistered
+  // console route** is a path the console rule table does not cover, while a **member
+  // route** simply requires no code — being logged in is enough to write. Collapsing both
+  // into noPermission is what made every member unable to publish.
+  if (required === null) {
+    if (!isMemberRoute(method, path)) throw noPermission()
+    if (principal === null) throw notLogin()
+    if (principal.status !== 'active') throw noPermission()
+    return
+  }
   if (principal === null) throw notLogin()
   if (isOwner(principal)) return
   if (principal.status !== 'active') throw noPermission()

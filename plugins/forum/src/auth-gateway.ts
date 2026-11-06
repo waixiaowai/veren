@@ -15,8 +15,8 @@
  */
 
 import type { EntityManager } from '@veren/orm'
-import type { AuthGateway, AuthUser, MemberProfileStore, RoleSeam } from '@veren/forum-account'
-import type { MemberId, MemberRecord } from '@veren/forum-domain'
+import type { AuthGateway, AuthUser, RoleSeam } from '@veren/forum-account'
+import type { MemberId } from '@veren/forum-domain'
 
 /**
  * The auth-core entity names, which are the model names and not the table names.
@@ -93,20 +93,80 @@ async function resolveUser(
   const manager = source()
   if (manager === undefined) return null
   const session = await manager.findOne(AUTH_ENTITY.session, { where: { token } as never })
+  await probeIdentity(headers, cookieName, token, session, manager)
   if (session === null || session === undefined) return null
-  const row = session as { user_id?: unknown, expires_at?: unknown }
-  if (Number(row.expires_at ?? 0) < now) {
-    await manager.delete(AUTH_ENTITY.session, { token }).catch(() => undefined)
-    return null
-  }
-  const user = await manager.findOne(AUTH_ENTITY.user, { where: { id: String(row.user_id) } as never })
+  if (!(await sessionIsLive(manager, session, token, now))) return null
+  return await userOf(manager, session)
+}
+
+/**
+ * Log what the identity seam actually saw, when the developer asks for it.
+ *
+ * Three different causes all surface as a 401 — no token from the cookie, no session row, an
+ * expired session — and this probe is what tells them apart.
+ * 在开发者要求时记录身份接缝到底看到了什么。
+ *
+ * 三种不同的原因都会表现为 401——cookie 没解出 token、查不到会话行、会话已过期——而本探针正是分辨它们的东西。
+ * @param headers - the request headers.
+ * @param cookieName - the session cookie name.
+ * @param token - the token read from the cookie.
+ * @param session - the session row, if any.
+ * @param manager - the entity manager.
+ */
+async function probeIdentity(
+  headers: Headers,
+  cookieName: string,
+  token: string,
+  session: object | null | undefined,
+  manager: EntityManager,
+): Promise<void> {
+  if (process.env.FORUM_DEBUG_IDENTITY !== '1') return
+  process.stderr.write(`[forum] cookie=${String(headers.get('cookie'))} name=${cookieName} token=${token}\n`)
+  process.stderr.write(`[forum] session row=${session === null || session === undefined ? 'none' : JSON.stringify(session)}\n`)
+  const all = await manager.find(AUTH_ENTITY.session, { where: {} as never }).catch(() => [])
+  process.stderr.write(`[forum] total session rows=${String(all.length)}\n`)
+}
+
+/**
+ * Whether a session row has not yet expired, deleting it when it has.
+ *
+ * The ORM decodes a row into **entity property names** (`userId`, `expiresAt`), not table
+ * columns, and `datetime` columns decode to a `Date` — `Number(...)` on one gives `NaN`, so the
+ * instant is compared directly.
+ * 会话行是否尚未过期；已过期则就地删除。
+ *
+ * ORM 把行解码成**实体属性名**（`userId`、`expiresAt`）而不是表列名，且 `datetime` 列解码为 `Date`——对它做
+ * `Number(...)` 会得到 `NaN`，因此直接比较时刻。
+ * @param manager - the entity manager.
+ * @param session - the session row.
+ * @param token - its token, for the deletion.
+ * @param now - the current instant.
+ * @returns true when the session may be used.
+ */
+async function sessionIsLive(manager: EntityManager, session: object, token: string, now: number): Promise<boolean> {
+  const expiresAt = (session as { expiresAt?: unknown }).expiresAt
+  const expiresMs = expiresAt instanceof Date ? expiresAt.getTime() : Date.parse(String(expiresAt ?? ''))
+  if (Number.isFinite(expiresMs) && expiresMs >= now) return true
+  await manager.delete(AUTH_ENTITY.session, { token } as never).catch(() => undefined)
+  return false
+}
+
+/**
+ * Read the user a session belongs to.
+ * @param manager - the entity manager.
+ * @param session - the session row.
+ * @returns the user, or `null` when the row is gone.
+ */
+async function userOf(manager: EntityManager, session: object): Promise<AuthUser | null> {
+  const userId = String((session as { userId?: unknown }).userId)
+  const user = await manager.findOne(AUTH_ENTITY.user, { where: { id: userId } as never })
   if (user === null || user === undefined) return null
-  const stored = user as { id?: unknown, name?: unknown, email?: unknown, email_verified?: unknown }
+  const stored = user as { id?: unknown, name?: unknown, email?: unknown, emailVerified?: unknown }
   return {
     id: String(stored.id),
     name: String(stored.name ?? ''),
     email: String(stored.email ?? ''),
-    emailVerified: Boolean(stored.email_verified),
+    emailVerified: Boolean(stored.emailVerified),
   }
 }
 
@@ -186,153 +246,3 @@ async function readGrants(
   return { roles, permissions: [...permissions] }
 }
 
-/**
- * Build the profile store the account adapter writes through.
- *
- * A profile is created on first sight with an observation window, which is account.md's
- * rule: a brand-new member is observed rather than trusted.
- * 构建账户适配层写入的资料存储。资料在首次出现时创建并带观察期，这是 account.md 的规则：全新成员被观察而不是被信任。
- * @param source - the entity manager source.
- * @param now - the clock.
- * @returns the store.
- */
-export function createProfileStore(source: () => EntityManager | undefined, now: () => number): MemberProfileStore {
-  return {
-    find: async (memberId: MemberId) => await readProfile(source, String(memberId)),
-    insert: async profile => await insertProfile(source, profile, now()),
-    update: async (memberId: MemberId, patch: Partial<MemberRecord>) => {
-      const manager = source()
-      if (manager === undefined) throw new Error('forum: the database is not open')
-      await manager.update('Member', { id: String(memberId) }, { ...profilePatchOf(patch), update_time: now() })
-      const updated = await readProfile(source, String(memberId))
-      if (updated === undefined) throw new Error(`forum: member ${String(memberId)} vanished during an update`)
-      return updated
-    },
-    findByNickname: async (nickname: string) => await findProfileByNickname(source, nickname),
-  }
-}
-
-/**
- * Translate a `MemberRecord` patch into storage column names.
- *
- * The record is the design's vocabulary (`emailVerified`, `homePage`); the table is
- * data.md's (`email_verified`, `home_page`). One translation point keeps every caller
- * speaking the record's names.
- * 把 `MemberRecord` 补丁翻译成存储列名。记录是设计的词汇（`emailVerified`、`homePage`），表是 data.md 的
- * （`email_verified`、`home_page`）。一个翻译点让每个调用方都说记录的名字。
- * @param patch - the proposed change.
- * @returns the storage columns.
- */
-function profilePatchOf(patch: Partial<MemberRecord>): Record<string, unknown> {
-  const columns: Record<string, unknown> = {}
-  const assign = (key: keyof MemberRecord, column: string): void => {
-    if (patch[key] !== undefined) columns[column] = patch[key]
-  }
-  assign('nickname', 'nickname')
-  assign('username', 'username')
-  assign('email', 'email')
-  assign('phone', 'phone')
-  assign('emailVerified', 'email_verified')
-  assign('avatar', 'avatar')
-  assign('gender', 'gender')
-  assign('birthday', 'birthday')
-  assign('backgroundImage', 'background_image')
-  assign('homePage', 'home_page')
-  assign('description', 'description')
-  assign('score', 'score')
-  assign('exp', 'exp')
-  assign('level', 'level')
-  return columns
-}
-
-/**
- * Read one member profile.
- * @param source - the entity manager source.
- * @param memberId - the member.
- * @returns the profile, or `undefined`.
- */
-async function readProfile(source: () => EntityManager | undefined, memberId: string): Promise<MemberRecord | undefined> {
-  const manager = source()
-  if (manager === undefined) return undefined
-  const row = await manager.findOne('Member', { where: { id: memberId } as never })
-  return row === null || row === undefined ? undefined : memberRecordOf(row as Record<string, unknown>)
-}
-
-/**
- * Find a profile by its display name.
- * @param source - the entity manager source.
- * @param nickname - the display name.
- * @returns the profile, or `undefined`.
- */
-async function findProfileByNickname(
-  source: () => EntityManager | undefined,
-  nickname: string,
-): Promise<MemberRecord | undefined> {
-  const manager = source()
-  if (manager === undefined) return undefined
-  const row = await manager.findOne('Member', { where: { nickname } as never })
-  return row === null || row === undefined ? undefined : memberRecordOf(row as Record<string, unknown>)
-}
-
-/**
- * Project a member row onto the design's record.
- * @param stored - the stored row.
- * @returns the record.
- */
-function memberRecordOf(stored: Record<string, unknown>): MemberRecord {
-  const text = (key: string): string | undefined => {
-    const value = stored[key]
-    return typeof value === 'string' && value !== '' ? value : undefined
-  }
-  return {
-    id: String(stored.id) as MemberId,
-    username: text('username'),
-    email: text('email'),
-    phone: text('phone'),
-    emailVerified: Boolean(stored.email_verified),
-    nickname: String(stored.nickname ?? ''),
-    avatar: text('avatar'),
-    backgroundImage: text('background_image'),
-    homePage: text('home_page'),
-    description: text('description'),
-    score: Number(stored.score ?? 0),
-    exp: Number(stored.exp ?? 0),
-    level: Number(stored.level ?? 1),
-    status: Number(stored.status ?? 0) === 0 ? 'active' as const : 'disabled' as const,
-    topicCount: Number(stored.topic_count ?? 0),
-    commentCount: Number(stored.comment_count ?? 0),
-    followCount: Number(stored.follow_count ?? 0),
-    fansCount: Number(stored.fans_count ?? 0),
-    // 角色码由 `roleSeam.grants` 单独提供；记录里的这份是读快照，读路径自己填。
-    // Role codes come from `roleSeam.grants`; the copy on the record is a read snapshot
-    // that the read path fills in.
-    roles: [],
-    forbiddenUntil: Number(stored.forbidden_until ?? 0),
-    createTime: Number(stored.create_time ?? 0),
-  }
-}
-
-/**
- * Insert the forum-side profile for a member auth-core already knows.
- * @param source - the entity manager source.
- * @param profile - the record to write.
- * @param at - the instant.
- * @returns the created record.
- */
-async function insertProfile(
-  source: () => EntityManager | undefined,
-  profile: MemberRecord,
-  at: number,
-): Promise<MemberRecord> {
-  const manager = source()
-  if (manager === undefined) throw new Error('forum: the database is not open')
-  await manager.insert('Member', {
-    id: String(profile.id),
-    ...profilePatchOf(profile),
-    topic_count: 0, comment_count: 0, follow_count: 0, fans_count: 0,
-    status: 0, forbidden_until: 0, create_time: at, update_time: at,
-  })
-  const created = await readProfile(source, String(profile.id))
-  if (created === undefined) throw new Error(`forum: member ${String(profile.id)} vanished during an insert`)
-  return created
-}

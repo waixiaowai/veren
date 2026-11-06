@@ -25,6 +25,7 @@ export { Config } from './config.ts'
 export type { DbDialect, ForumConfig } from './config.ts'
 export { FORUM_PLUGIN_NAME } from './meta.ts'
 export { dataSourceOptionsOf, openDatabase } from './database.ts'
+import type { ForumService as ForumServiceFace } from './service.ts'
 export { ForumService } from './service.ts'
 export { ForumService as default } from './service.ts'
 export {
@@ -45,3 +46,14 @@ export { bindOwner, seedSite, seedWelcomeTopic } from './installer.ts'
 export { createBootstrapStore, createTokenFile } from './installer-store.ts'
 export { buildRoutes, isPublicRoute, PUBLIC_ROUTES, ROUTE_TABLE, type RouteSpec } from './routes.ts'
 export { FORUM_HTTP_PREFIX, mountHttp, usePublicPatterns } from './http-mount.ts'
+
+/**
+ * The service face a consumer sees as `ctx.forum`.
+ * 使用方以 `ctx.forum` 看到的服务面。
+ */
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    /** The forum host service. 论坛宿主服务。 */
+    forum: ForumServiceFace
+  }
+}

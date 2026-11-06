@@ -46,6 +46,29 @@ const TABLES = {
 const OWNER_ROLE_CODE = 'owner'
 
 /**
+ * The role every newly registered member starts with.
+ *
+ * `owner` was the only role seeded, so a member who signed up held no role at all and the guard
+ * refused every write — a site where registering meant being unable to post. The default member
+ * role carries no console code: it exists to make "a member" a *thing the permission model can
+ * name*, not to grant anything beyond being signed in.
+ * 每位新注册成员起始持有的角色。
+ *
+ * 此前只种了 `owner`，于是注册出来的成员不持有任何角色，守卫拒绝每一次写入——一个「注册即无法发帖」的站点。
+ * 默认成员角色不含任何运营台权限码：它存在的意义是让「成员」成为**权限模型能指名的一种东西**，而不是在被登录之外
+ * 额外授予什么。
+ */
+const MEMBER_ROLE_CODE = 'member'
+
+/**
+ * The role a new member receives, readable by the account bridge.
+ * @returns the default role code.
+ */
+export function defaultMemberRoleCode(): string {
+  return MEMBER_ROLE_CODE
+}
+
+/**
  * Make one row exist, leaving an existing row alone.
  *
  * Every seed row goes through here, which is what makes a retried install safe:
@@ -82,7 +105,29 @@ export async function seedSite(
   await ensureRow(manager, TABLES.roles, { code: OWNER_ROLE_CODE }, {
     id: 'r-owner', code: OWNER_ROLE_CODE, type: 0, name: '站长', status: 0, create_time: Date.now(),
   })
+  // 默认成员角色与站长角色一起种下：注册流程要能授予它，而一条「注册时查不到角色」的分支比没有默认角色更糟。
+  // The default member role is seeded alongside the owner role: registration has to grant it, and
+  // a "no role found at sign-up" branch would be worse than having no default role at all.
+  await ensureRow(manager, TABLES.roles, { code: MEMBER_ROLE_CODE }, {
+    id: 'r-member', code: MEMBER_ROLE_CODE, type: 0, name: '成员', status: 0, create_time: Date.now(),
+  })
   await seedPermissions(manager)
+  await seedContentSeeds(manager)
+  await seedSiteConfig(manager, options)
+}
+
+/**
+ * Seed the rows an operator configures rather than one they author: categories, levels, badges
+ * and the task catalogue.
+ *
+ * Kept as one function because they share one rule — every row goes through `ensureRow`, so a
+ * retried install finds what the first wrote and changes nothing.
+ * 种下运营者配置而非撰写的行：节点、等级、徽章与任务目录。
+ *
+ * 合为一个函数，因为它们共用一条规则——每一行都经过 `ensureRow`，因此重试安装会找到第一次写的东西而什么都不改。
+ * @param manager - the entity manager.
+ */
+async function seedContentSeeds(manager: EntityManager): Promise<void> {
   for (const category of SEED_CATEGORIES) {
     await ensureRow(manager, TABLES.categories, { id: category.id }, {
       id: category.id, parent_id: '0', type: category.type, name: category.name,
@@ -108,7 +153,6 @@ export async function seedSite(
       start_time: 0, end_time: 0, status: 0, action_url: '',
     })
   }
-  await seedSiteConfig(manager, options)
 }
 
 /**
@@ -189,40 +233,70 @@ export async function seedWelcomeTopic(
   const id = 't-welcome'
   const existing = await manager.findOne(TABLES.topics, { where: { id } as never })
   if (existing !== null && existing !== undefined) return id
+  await manager.insert(TABLES.topics, welcomeTopicRow(id, options))
+  return id
+}
+
+/**
+ * The welcome topic's full row.
+ *
+ * Every column is written explicitly because `topics` carries no database defaults: a
+ * counter or timestamp left out fails the insert, and a failed insert during install surfaces
+ * as "installation failed" with no clue which column caused it.
+ * 欢迎话题的完整行。
+ *
+ * 每一列都显式写出，因为 `topics` 没有数据库默认值：漏掉一个计数器或时间戳就会插入失败，而安装在插入时失败只会
+ * 表现为「安装失败」，看不出是哪一列。
+ * @param id - the topic id.
+ * @param options - the author and the language.
+ * @returns the row.
+ */
+function welcomeTopicRow(id: string, options: { readonly authorId: string; readonly language: 'zh-CN' | 'en-US' }): Record<string, unknown> {
   const zh = options.language === 'zh-CN'
   const now = Date.now()
-  await manager.insert(TABLES.topics, {
+  return {
+    ...WELCOME_ZEROES,
     id,
     kind: 'topic',
     category_id: SEED_CATEGORIES[0]?.id ?? 'c-general',
-    qa_status: 'unsolved',
-    accepted_comment_id: '',
-    solved_at: 0,
-    bounty_score: 0,
     author_id: options.authorId,
     title: zh ? '欢迎来到这个社区' : 'Welcome to this community',
     content_type: 'markdown',
     content: zh
       ? '这是站点创建时自动发布的欢迎话题。\n\n发布一条话题，或者回复这一条，让这里开始有人气。'
       : 'This topic was published automatically when the site was created.\n\nPublish a topic, or reply to this one, to get things started.',
-    image_list: '[]',
-    hide_content: '',
-    vote_id: '',
-    recommend: false,
-    recommend_time: 0,
     sticky: true,
     sticky_time: now,
-    view_count: 0,
-    comment_count: 0,
-    like_count: 0,
-    status: 0,
-    last_comment_time: 0,
-    last_comment_user_id: '',
-    ip: '',
-    ip_location: '',
-    user_agent: '',
     create_time: now,
     update_time: now,
-  })
-  return id
+  }
+}
+
+/**
+ * The columns a fresh welcome topic leaves at zero.
+ *
+ * Named once rather than repeated in the row literal: they are all "no activity yet", and a
+ * reader can see at a glance that nothing here carries a value.
+ * 一条全新欢迎话题保持为零的列。一次性命名而不是在行字面量里重复：它们都是「尚无活动」，读者一眼就能看出这里没有哪个
+ * 带值。
+ */
+const WELCOME_ZEROES: Readonly<Record<string, unknown>> = {
+  qa_status: 'unsolved',
+  accepted_comment_id: '',
+  solved_at: 0,
+  bounty_score: 0,
+  image_list: '[]',
+  hide_content: '',
+  vote_id: '',
+  recommend: false,
+  recommend_time: 0,
+  view_count: 0,
+  comment_count: 0,
+  like_count: 0,
+  status: 0,
+  last_comment_time: 0,
+  last_comment_user_id: '',
+  ip: '',
+  ip_location: '',
+  user_agent: '',
 }

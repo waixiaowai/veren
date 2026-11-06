@@ -103,3 +103,45 @@ describe('application composition', () => {
     expect(ALL_PAGES.length + UNREGISTERED_EXPLICITLY.length).toBe(FORUM_PAGES.length)
   })
 })
+
+describe("application entry", () => {
+  it("names an entry page that the registry actually holds", async () => {
+    // 应用面板列出「论坛」却点不进去，最可能的原因是 entry 指向一个不存在的页。这条用例把入口名与已注册页面
+    // 对照，使这类缺陷在单测里失败而不是只在真机上表现为「点了没反应」。
+    // The app panel listing "论坛" while a click does nothing has one likely cause: the entry
+    // names a page the registry does not hold. This compares the entry key against the pages
+    // that really registered, so such a defect fails here instead of only on the real host as
+    // "a click that does nothing".
+    const { ctx, root } = await bootRegistries()
+    const disposers = registerApp(ctx)
+    try {
+      const entryKey = FORUM_APP_DEFINITION.entry
+      const pages = ctx.apps.listPageEntries(APP_ID)
+      const match = pages.find(entry => entry.page.name === entryKey)
+      expect(match, `entry ${String(entryKey)} must be a registered page`).toBeDefined()
+    } finally {
+      for (const dispose of [...disposers].reverse()) dispose()
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})
+describe("application catalogue row", () => {
+  it("answers an entry url, which is what appHost.open needs to open anything", async () => {
+    // `appHost.open` 先查 `catalog()` 找到 entryUrl，没有它就抛 app/entry-missing。页面注册正确但 url 为空时，
+    // 应用面板会列出这个应用、点下去却打不开——与本项目刚修过的 `stage`/`open` 缺陷是同一类症状。
+    // `appHost.open` looks the entryUrl up in `catalog()` and throws app/entry-missing without one.
+    // A page that registers correctly but answers no url leaves the app listed and unopenable —
+    // the same symptom as the `stage`/`open` defect this project just fixed.
+    const { ctx, root } = await bootRegistries()
+    const disposers = registerApp(ctx)
+    try {
+      const pages = ctx.apps.listPages(APP_ID)
+      const entry = pages.find(page => page.name === FORUM_APP_DEFINITION.entry)
+      expect(entry, "the entry page must resolve").toBeDefined()
+      expect(entry?.url, "the entry page must carry a url").toMatch(/^\/apps\/forum\//)
+    } finally {
+      for (const dispose of [...disposers].reverse()) dispose()
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})

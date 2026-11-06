@@ -129,11 +129,13 @@ export function resolveContentTransition(
 ): ContentStatus {
   const edge = CONTENT_TRANSITIONS.find(item => item.from === from && item.action === action)
   if (edge === undefined) {
-    throw domainError(
-      from === null
-        ? `内容不能以「${action}」开始`
-        : `「${from}」状态的内容不能执行「${action}」`,
-    )
+    // permissions.md §4：拒绝不泄露目标资源的状态。把内部状态名写进给用户看的信息里，等于告诉调用方这条内容
+    // 正处于待审核——这正是拒绝本该隐藏的事实。因此拒绝只说「现在不能」，不说「因为它是 X 状态」。
+    // permissions.md §4: a refusal must not leak the target's state. Naming the internal
+    // status in the message tells the caller this item is pending review — exactly the
+    // fact the refusal is meant to hide. So the refusal says "not now", not "because it
+    // is in state X".
+    throw domainError('当前状态不支持该操作')
   }
   if (!edge.actors.includes(actor)) throw new ForumError(edge.refusal, '没有操作权限')
   return edge.to

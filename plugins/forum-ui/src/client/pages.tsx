@@ -14,11 +14,15 @@
  * @module @veren/forum-ui/client/pages
  */
 
+import { Button } from './basic.tsx'
+import type { ForumKey } from './locales.ts'
 import { MainShell, PageState, TopicList, type TopicListItem } from './composite.tsx'
 import { ConsoleDataPage, InboxSection, ReplySection, type ReplyItem } from './business.tsx'
 
 /** What the feed page receives. 首页流页收到的内容。 */
 export interface FeedPageProps {
+  /** 翻译函数，使每句文字都跟着语言切换。 / The translator, so every sentence follows the language. */
+  readonly t?: ((key: ForumKey) => string) | undefined
   readonly title: string
   readonly topics: readonly TopicListItem[]
   readonly loading: boolean
@@ -27,6 +31,7 @@ export interface FeedPageProps {
   readonly onLoadMore: () => void
   readonly onOpen: (id: string) => void
   readonly onRetry: () => void
+  readonly onOpenInbox?: (() => void) | undefined
   readonly aside?: React.ReactNode
 }
 
@@ -38,20 +43,30 @@ export interface FeedPageProps {
 export function FeedPage(props: FeedPageProps) {
   return (
     <MainShell aside={props.aside}>
-      <h1 className="forum-page-title">{props.title}</h1>
+      <div className="forum-page-head">
+        <h1 className="forum-page-title">{props.title}</h1>
+        {props.onOpenInbox === undefined ? null : (
+          <Button variant="secondary" onPress={props.onOpenInbox}>{props.t?.('messages') ?? '我的消息'}</Button>
+        )}
+      </div>
       <PageState
-        state={props.errorText === undefined ? 'ready' : 'error'}
+        t={props.t}
+        // 加载时先答 loading：只判断 errorText 会让加载态走进 ready 分支，把加载指示和列表一起渲染出来。
+        // Answer loading first: judging by errorText alone sends the loading state down the ready
+        // branch, which renders the spinner and the list at the same time.
+        state={props.loading ? 'loading' : props.errorText === undefined ? 'ready' : 'error'}
         {...(props.errorText === undefined ? {} : { errorText: props.errorText })}
         onRetry={props.onRetry}
       >
         <TopicList
+          t={props.t}
           items={props.topics}
           loading={props.loading}
           hasMore={props.hasMore}
           onLoadMore={props.onLoadMore}
           onOpen={props.onOpen}
           emptyTitle="站点还没有内容"
-          emptyBody="发布第一条话题，让这里开始有内容。"
+          emptyBody="还没有人在这里发言，成为第一个。"
         />
       </PageState>
     </MainShell>
@@ -60,6 +75,9 @@ export function FeedPage(props: FeedPageProps) {
 
 /** What the topic detail page receives. 话题详情页收到的内容。 */
 export interface TopicPageProps {
+  /** 翻译函数。 / The translator. */
+  readonly t?: ((key: ForumKey) => string) | undefined
+  /** 翻译函数，使每句文字都跟着语言切换。 / The translator, so every sentence follows the language. */
   readonly title: string
   readonly author: string
   readonly body: string
@@ -72,6 +90,8 @@ export interface TopicPageProps {
   readonly submitting: boolean
   readonly errorText?: string
   readonly onSubmitReply: (body: string) => Promise<void>
+  /** Return to the feed, so a reader who opened a topic can get back. 回到流，使打开话题的读者能往回走。 */
+  readonly onBack?: (() => void) | undefined
   readonly onAccept?: ((commentId: string) => Promise<void>) | undefined
   readonly onRetry: () => void
 }
@@ -85,22 +105,22 @@ export function TopicPage(props: TopicPageProps) {
   return (
     <MainShell>
       <PageState
+        t={props.t}
         state={props.loading ? 'loading' : props.errorText === undefined ? 'ready' : 'error'}
         {...(props.errorText === undefined ? {} : { errorText: props.errorText })}
         onRetry={props.onRetry}
       >
         <article className="forum-topic">
+          {props.onBack === undefined ? null : <Button variant="secondary" onPress={props.onBack}>{props.t?.('back') ?? '返回列表'}</Button>}
           <h1 className="forum-page-title">{props.title}</h1>
           <p className="forum-topic-meta">
-            {props.author} · 浏览 {props.viewCount}
-            {props.qaStatus === 'solved' ? ' · 已解决' : ''}
+            {props.author} · 浏览 {props.viewCount}{props.qaStatus === 'solved' ? ' · 已解决' : ''}
           </p>
-          {props.tags.length === 0
-            ? null
-            : <p className="forum-list-tags">{props.tags.map(tag => <span key={tag} className="forum-tag">{tag}</span>)}</p>}
+          {props.tags.length === 0 ? null : <p className="forum-list-tags">{props.tags.map(tag => <span key={tag} className="forum-tag">{tag}</span>)}</p>}
           <div className="forum-topic-body">{props.body}</div>
         </article>
         <ReplySection
+          t={props.t}
           replies={props.replies}
           canReply={props.canReply}
           submitting={props.submitting}
@@ -114,7 +134,11 @@ export function TopicPage(props: TopicPageProps) {
 }
 
 /** What the inbox page receives. 收件箱页收到的内容。 */
+
 export interface InboxPageProps {
+  /** 翻译函数。 / The translator. */
+  readonly t?: ((key: ForumKey) => string) | undefined
+  /** 翻译函数，使每句文字都跟着语言切换。 / The translator, so every sentence follows the language. */
   readonly unread: number
   readonly messages: readonly {
     readonly id: string
@@ -122,6 +146,8 @@ export interface InboxPageProps {
     readonly status: 'unread' | 'read'
   }[]
   readonly onMarkAllRead: () => Promise<void>
+  /** Return to the feed, so a reader who opened the inbox can get back. 回到流，使打开收件箱的读者能往回走。 */
+  readonly onBack?: (() => void) | undefined
 }
 
 /**
@@ -132,7 +158,8 @@ export interface InboxPageProps {
 export function InboxPage(props: InboxPageProps) {
   return (
     <MainShell>
-      <h1 className="forum-page-title">我的消息</h1>
+      {props.onBack === undefined ? null : <Button variant="secondary" onPress={props.onBack}>{props.t?.('back') ?? '返回列表'}</Button>}
+      <h1 className="forum-page-title">{props.t?.('messages') ?? '我的消息'}</h1>
       <InboxSection unread={props.unread} messages={props.messages} onMarkAllRead={props.onMarkAllRead} />
     </MainShell>
   )

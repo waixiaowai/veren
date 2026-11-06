@@ -16,6 +16,7 @@
 
 import type { ReactNode } from 'react'
 import { EmptyState, Spinner } from './basic.tsx'
+import type { ForumKey } from './locales.ts'
 
 /**
  * The two-column shell: content plus an optional side rail.
@@ -64,6 +65,8 @@ export interface TopicListItem {
  * @returns the list.
  */
 export function TopicList(props: {
+  /** 翻译函数，使每句文字都跟着语言切换。 / The translator, so every sentence follows the language. */
+  readonly t?: ((key: ForumKey) => string) | undefined
   readonly items: readonly TopicListItem[]
   readonly loading: boolean
   readonly hasMore: boolean
@@ -81,20 +84,7 @@ export function TopicList(props: {
   return (
     <div className="forum-list">
       <ol className="forum-list-items">
-        {props.items.map(item => (
-          <li key={item.id} className="forum-list-item">
-            <button type="button" className="forum-list-title" onClick={() => props.onOpen(item.id)}>
-              {item.pinned ? <span className="forum-list-pin" aria-label="置顶">置顶</span> : null}
-              {item.title}
-            </button>
-            <p className="forum-list-meta">
-              {item.author} · 回复 {item.replyCount} · 浏览 {item.viewCount}
-            </p>
-            {item.tags.length === 0 ? null : (
-              <p className="forum-list-tags">{item.tags.map(tag => <span key={tag} className="forum-tag">{tag}</span>)}</p>
-            )}
-          </li>
-        ))}
+        {props.items.map(item => <TopicRow key={item.id} t={props.t} item={item} onOpen={props.onOpen} />)}
       </ol>
       {props.hasMore
         ? (
@@ -103,8 +93,33 @@ export function TopicList(props: {
             加载更多
           </button>
         )
-        : <p className="forum-list-end">已经到底了</p>}
+        : <p className="forum-list-end">{props.t?.('endOfList') ?? '已经到底了'}</p>}
     </div>
+  )
+}
+
+/**
+ * Render one row of the topic list.
+ * 渲染话题列表中的一行。
+ * @param props - the item and the open callback.
+ * @returns the element tree.
+ */
+function TopicRow(props: { readonly t?: ((key: ForumKey) => string) | undefined, readonly item: TopicListItem, readonly onOpen: (id: string) => void }) {
+  return (
+    <li className="forum-list-item">
+      <button type="button" className="forum-list-title" onClick={() => props.onOpen(props.item.id)}>
+        {props.item.pinned ? <span className="forum-list-pin" aria-label={props.t?.('pinned') ?? '置顶'}>{props.t?.('pinned') ?? '置顶'}</span> : null}
+        {props.item.title}
+      </button>
+      <p className="forum-list-meta">
+        {props.item.author} · 回复 {props.item.replyCount} · 浏览 {props.item.viewCount}
+      </p>
+      {props.item.tags.length === 0 ? null : (
+        <p className="forum-list-tags">
+          {props.item.tags.map(tag => <span key={tag} className="forum-tag">{tag}</span>)}
+        </p>
+      )}
+    </li>
   )
 }
 
@@ -121,6 +136,8 @@ export function TopicList(props: {
  * @returns the container.
  */
 export function PageState(props: {
+  /** 翻译函数。 / The translator. */
+  readonly t?: ((key: ForumKey) => string) | undefined
   readonly state: 'loading' | 'ready' | 'error'
   readonly errorText?: string
   readonly onRetry?: () => void
@@ -132,7 +149,7 @@ export function PageState(props: {
       <div className="forum-page-state is-error" role="alert">
         <p>{props.errorText ?? '加载失败，请重试。'}</p>
         {props.onRetry === undefined ? null : (
-          <button type="button" className="forum-retry" onClick={props.onRetry}>重试</button>
+          <button type="button" className="forum-retry" onClick={props.onRetry}>{props.t?.('retry') ?? '重试'}</button>
         )}
       </div>
     )
@@ -152,6 +169,8 @@ export function PageState(props: {
  * @returns the dialog.
  */
 export function ConfirmDialog(props: {
+  /** 翻译函数。 / The translator. */
+  readonly t?: ((key: ForumKey) => string) | undefined
   readonly open: boolean
   readonly title: string
   readonly description: string
@@ -168,7 +187,7 @@ export function ConfirmDialog(props: {
         <h2 className="forum-overlay-title">{props.title}</h2>
         <p className="forum-overlay-body">{props.description}</p>
         <div className="forum-overlay-actions">
-          <button type="button" className="forum-button is-secondary" onClick={props.onCancel}>取消</button>
+          <button type="button" className="forum-button is-secondary" onClick={props.onCancel}>{props.t?.('cancel') ?? '取消'}</button>
           <button
             type="button"
             className={`forum-button ${props.danger === true ? 'is-danger' : 'is-primary'}`}

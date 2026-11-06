@@ -76,6 +76,12 @@ export function fail(error: { readonly code: ErrorCode; readonly message: string
 export function envelopeOf(error: unknown): { readonly body: Envelope<null>; readonly known: boolean } {
   const known = asForumError(error)
   if (known !== undefined) return { body: fail(known), known: true }
+  // 通用码是报文该有的样子，但开发期需要知道**是哪个**异常被归到了通用码：否则一个装配缺陷会看起来像「站点坏了」。
+  // The generic code is right for the wire, but a developer still needs to know *which* throw
+  // became generic: otherwise a wiring defect looks like "the site is broken".
+  if (process.env.FORUM_DEBUG_ERRORS === '1') {
+    process.stderr.write(`[forum] uncaught: ${error instanceof Error ? error.stack ?? error.message : String(error)}\n`)
+  }
   return {
     body: { success: false, data: null, message: '服务器内部错误，请稍后再试', errorCode: ERROR_CODES.generic.code },
     known: false,

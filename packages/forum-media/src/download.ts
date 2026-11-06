@@ -21,7 +21,7 @@ import {
   asAttachmentId, asTopicId, domainError,
   type AttachmentId, type MemberId, type Timestamp, type TopicId,
 } from '@veren/forum-domain'
-import type { AttachmentStore } from './ports.ts'
+import type { AttachmentRow, AttachmentStore } from './ports.ts'
 
 /** The seams a billed download needs. 计费下载所需的接缝。 */
 export interface DownloadDeps {
@@ -57,23 +57,14 @@ export async function downloadAttachment(
   deps: DownloadDeps,
   input: { readonly memberId: MemberId; readonly attachmentId: AttachmentId },
 ): Promise<DownloadGrant> {
-  const found = await deps.store.find(input.attachmentId)
-  if (found === undefined || found.status !== 'active') throw domainError('附件不存在或已删除')
-  const attachment = found
-
-  const readable = attachment.topicId === null
-    ? false
-    : await deps.store.topicReadable(asTopicId(attachment.topicId))
-  if (!readable) throw domainError('附件不存在或已删除')
-
+  const attachment = await readableAttachment(deps, input.attachmentId)
   const now = deps.now()
   if (await deps.store.hasPurchased(input.memberId, input.attachmentId)) {
     await deps.store.incrementDownloadCount(input.attachmentId)
     return { url: attachment.fileUrl, charged: 0 }
   }
 
-  const free = attachment.uploaderId === input.memberId || attachment.downloadScore <= 0
-  if (free) {
+  if (isFreeFor(attachment, input.memberId)) {
     await deps.store.recordDownload({ memberId: input.memberId, attachmentId: input.attachmentId, at: now })
     await deps.store.incrementDownloadCount(input.attachmentId)
     return { url: attachment.fileUrl, charged: 0 }
@@ -111,4 +102,35 @@ export function asAttachment(raw: string): AttachmentId {
  */
 export function asTopic(raw: string): TopicId {
   return asTopicId(raw)
+}
+
+/**
+ * Read an attachment and refuse one that may not be downloaded.
+ *
+ * A missing attachment, a removed one and one whose topic is not readable all answer the same
+ * message: telling a stranger which of the three applies would leak whether the content exists.
+ * 读一个附件，并拒绝不可下载的那些。附件不存在、已删除、话题不可读三者回答同一句文案：告诉陌生人属于哪一种，
+ * 等于泄露内容是否存在。
+ * @param deps - store and clock.
+ * @param attachmentId - the attachment id.
+ * @returns the attachment.
+ */
+async function readableAttachment(deps: DownloadDeps, attachmentId: AttachmentId): Promise<AttachmentRow> {
+  const found = await deps.store.find(attachmentId)
+  if (found === undefined || found.status !== 'active') throw domainError('附件不存在或已删除')
+  const readable = found.topicId === null
+    ? false
+    : await deps.store.topicReadable(asTopicId(found.topicId))
+  if (!readable) throw domainError('附件不存在或已删除')
+  return found
+}
+
+/**
+ * Whether a download costs nothing for this member.
+ * @param attachment - the attachment.
+ * @param memberId - the member.
+ * @returns true when the uploader downloads their own file, or the price is zero.
+ */
+function isFreeFor(attachment: AttachmentRow, memberId: MemberId): boolean {
+  return attachment.uploaderId === memberId || attachment.downloadScore <= 0
 }

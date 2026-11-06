@@ -15,12 +15,13 @@
  */
 
 import { domainError } from './errors.ts'
-import type { TaskRecord } from './entities.ts'
+import type { TaskRecord } from './back-office-records.ts'
 
 export * from './ids.ts'
 export * from './errors.ts'
 export * from './states.ts'
 export * from './entities.ts'
+export * from './back-office-records.ts'
 
 /** The site's currency split: points are spendable, experience only grows. 站点的两种数值：积分可消费，经验只增。 */
 export interface ScoreAndExp {

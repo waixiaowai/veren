@@ -81,6 +81,3 @@ export const Config: z<ForumConfig> = z.object({
   http: z.boolean().default(true),
   remote: z.boolean().default(true),
 })
-
-/** The file name the one-time install token is written to, relative to the plugin's data directory. 一次性安装口令写入的文件名，相对于插件的数据目录。 */
-export const DEFAULT_SETUP_TOKEN_FILE = 'install-token'

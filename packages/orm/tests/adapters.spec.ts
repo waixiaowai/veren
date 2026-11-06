@@ -56,7 +56,7 @@ describe('thin adapters', () => {
   it('mounts onto a Cordis context and disposes with the fiber', async () => {
     const source = await createSource()
     const ctx = new Context()
-    const dispose = applyCordis(ctx, { dataSource: source, autoInitialize: false })
+    const dispose = await applyCordis(ctx, { dataSource: source, autoInitialize: false })
     expect(ctx.verenOrm).toBeInstanceOf(OrmService)
     expect(ctx.verenOrm.dataSource).toBe(source)
     await dispose()

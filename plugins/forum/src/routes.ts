@@ -16,7 +16,13 @@
  */
 
 import type { RouteEntry } from '@veren/forum-http'
+import { domainError } from '@veren/forum-domain'
 import type { InstallInput } from '@veren/forum-bootstrap'
+import { ACCOUNT_ROUTE_ROWS, ACCOUNT_FORWARDERS } from './account-routes.ts'
+import { ATTACHMENT_HANDLERS, ATTACHMENT_ROUTE_ROWS } from './service-attachment.ts'
+import { PROVIDER_HANDLERS, PROVIDER_ROUTE_ROWS } from './service-provider.ts'
+import { INBOX_HANDLERS, INBOX_ROUTE_ROWS } from './service-inbox.ts'
+import { catalogQueryOf, pageOf } from './query-params.ts'
 import type { Principal } from '@veren/forum-access'
 import type { ForumService } from './service.ts'
 
@@ -25,18 +31,16 @@ export interface RouteSpec {
   readonly key: string
   readonly method: 'GET' | 'POST'
   readonly pattern: string
-  /** Whether it answers without a session. 是否无需会话即可回答。 */
   readonly public: boolean
 }
 
 /**
  * Every route a site serves, in the design's product-end order.
  *
- * `public` is written on the row rather than kept in a second list, so a route and
- * its visibility can never drift apart — the list a test reads is the same list the
- * router serves.
- * 站点服务的每条路由，按设计的产品端顺序。`public` 写在行上而不是另存一份清单，因此一条路由与它的可见性永远不会
- * 漂移——测试读的清单就是路由服务的清单。
+ * `public` is written on the row rather than kept in a second list, so a route and its
+ * visibility can never drift apart: the list a test reads is the list the router serves.
+ * 站点服务的每条路由，按设计的产品端顺序。`public` 写在行上而不是另存一份清单，因此一条路由与它的可见性永远不会漂移：
+ * 测试读的清单就是路由服务的清单。
  */
 export const ROUTE_TABLE: readonly RouteSpec[] = [
   // 安装端：站点未安装时唯一可用的写入口，凭一次性口令 / Installer end: the only write open before installation, gated by the one-time token
@@ -44,22 +48,58 @@ export const ROUTE_TABLE: readonly RouteSpec[] = [
   { key: 'install.submit', method: 'POST', pattern: '/api/install/install', public: true },
 
   // 社区端：公开读取 / Community end: public reads
-  { key: 'config.public', method: 'GET', pattern: '/api/config/configs', public: true },
+  { key: 'config.public', method: 'GET', pattern: '/api/config/configs', public: true },  { key: 'category.tree', method: 'GET', pattern: '/api/topic/categories', public: true },
+  { key: 'category.navs', method: 'GET', pattern: '/api/topic/category_navs', public: true },
+  { key: 'category.one', method: 'GET', pattern: '/api/topic/category/:id', public: true },
   { key: 'topic.list', method: 'GET', pattern: '/api/topic/topics', public: true },
   { key: 'topic.detail', method: 'GET', pattern: '/api/topic/:id', public: true },
+  { key: 'article.list', method: 'GET', pattern: '/api/article/articles', public: true },
   { key: 'article.detail', method: 'GET', pattern: '/api/article/:id', public: true },
   { key: 'search.topics', method: 'GET', pattern: '/api/search/topic', public: true },
 
   // 成员端：需要会话 / Member end: session required
   { key: 'user.current', method: 'GET', pattern: '/api/user/current', public: false },
+  { key: 'user.update', method: 'POST', pattern: '/api/user/update/:id', public: false },
   { key: 'user.messages', method: 'GET', pattern: '/api/user/messages', public: false },
+  ...PROVIDER_ROUTE_ROWS,
+  ...INBOX_ROUTE_ROWS,
+  { key: 'user.favorites', method: 'GET', pattern: '/api/user/favorites', public: false },
+  { key: 'checkin.submit', method: 'POST', pattern: '/api/checkin/checkin', public: false },
+  { key: 'like.likedIds', method: 'GET', pattern: '/api/like/liked_ids', public: false },
+  { key: 'user.profile', method: 'GET', pattern: '/api/user/:id', public: false },
 
   // 写入端：需要会话，规则由领域包判定 / Write end: session required, rules decided by the domain packages
   { key: 'topic.create', method: 'POST', pattern: '/api/topic/create', public: false },
+  { key: 'comment.create', method: 'POST', pattern: '/api/comment/create', public: false },
+  { key: 'topic.acceptAnswer', method: 'POST', pattern: '/api/topic/accept_answer/:id', public: false },
+  { key: 'like.add', method: 'POST', pattern: '/api/like/like', public: false },
+  { key: 'like.remove', method: 'POST', pattern: '/api/like/unlike', public: false },
+  { key: 'favorite.add', method: 'POST', pattern: '/api/favorite/add', public: false },
+  { key: 'favorite.remove', method: 'POST', pattern: '/api/favorite/delete', public: false },
+  { key: 'fans.follow', method: 'POST', pattern: '/api/fans/follow', public: false },
+  { key: 'fans.unfollow', method: 'POST', pattern: '/api/fans/unfollow', public: false },
+  { key: 'article.create', method: 'POST', pattern: '/api/article/create', public: false },
+  { key: 'article.edit', method: 'POST', pattern: '/api/article/edit/:id', public: false },
+  { key: 'article.delete', method: 'POST', pattern: '/api/article/delete/:id', public: false },
+  { key: 'topic.edit', method: 'POST', pattern: '/api/topic/edit/:id', public: false },
+  { key: 'topic.sticky', method: 'POST', pattern: '/api/topic/sticky/:id', public: false },
+  { key: 'topic.recommend', method: 'POST', pattern: '/api/topic/recommend/:id', public: false },
+
+  // 账号端由 account-routes.ts 提供，运营端由 access 的路由映射判定。
+  ...ACCOUNT_ROUTE_ROWS,
+  ...ATTACHMENT_ROUTE_ROWS,
 
   // 运营端：权限由 @veren/forum-access 的路由映射判定 / Console end: permission via the access route map
   { key: 'admin.overview', method: 'GET', pattern: '/api/admin/common/overview', public: false },
   { key: 'admin.topics', method: 'POST', pattern: '/api/admin/topic/list', public: false },
+  { key: 'admin.topic.audit', method: 'POST', pattern: '/api/admin/topic/audit/:id', public: false },
+  { key: 'admin.topic.recommend', method: 'POST', pattern: '/api/admin/topic/recommend/:id', public: false },
+  { key: 'admin.topic.sticky', method: 'POST', pattern: '/api/admin/topic/sticky/:id', public: false },
+  { key: 'admin.topic.solve', method: 'POST', pattern: '/api/admin/topic/solve/:id', public: false },
+  { key: 'admin.topic.delete', method: 'POST', pattern: '/api/admin/topic/delete/:id', public: false },
+  { key: 'admin.topic.restore', method: 'POST', pattern: '/api/admin/topic/restore/:id', public: false },
+  { key: 'admin.search.reindex', method: 'POST', pattern: '/api/admin/search/reindex', public: false },
+  { key: 'admin.userReport.audit', method: 'POST', pattern: '/api/admin/user-report/audit', public: false },
   { key: 'admin.users', method: 'POST', pattern: '/api/admin/user/list', public: false },
   { key: 'admin.reports', method: 'POST', pattern: '/api/admin/user-report/list', public: false },
 ]
@@ -69,12 +109,7 @@ export const PUBLIC_ROUTES: readonly string[] = ROUTE_TABLE
   .filter(route => route.public)
   .map(route => route.pattern)
 
-/**
- * Whether a route answers without a session.
- * @param _method - the request method.
- * @param pattern - the matched route pattern.
- * @returns true when the route is public.
- */
+/** Whether a route answers without a session. 一条路由是否无需会话即可应答。 */
 export function isPublicRoute(_method: 'GET' | 'POST', pattern: string): boolean {
   return PUBLIC_ROUTES.includes(pattern)
 }
@@ -124,6 +159,8 @@ interface HandlerInput {
     readonly body: unknown
     /** The client address, for rate limiting and audit. 客户端地址，用于频控与审计。 */
     readonly ip: string
+    /** The original headers, which the identity seams read. 原始请求头，身份接缝读取它。 */
+    readonly headers: Headers
   }
   /** The path parameters the route pattern matched, e.g. `id` from `/api/topic/:id`. 路由模式匹配到的路径参数。 */
   readonly params: Readonly<Record<string, string>>
@@ -135,23 +172,32 @@ type Handler = (input: HandlerInput, service: ForumService) => Promise<unknown>
 
 /** The handlers, one per route key. 处理器，每个路由键一个。 */
 const HANDLERS: Readonly<Record<string, Handler>> = {
+  ...ATTACHMENT_HANDLERS,
+  ...PROVIDER_HANDLERS,
+  ...INBOX_HANDLERS,
   'install.status': async (_input, service) => ({ installed: await service.installed() }),
   'install.submit': async (input, service) => ({ owner: await service.install(installInputOf(input.request.body)) }),
   'config.public': async (_input, service) => await service.publicConfig(),
+  'category.tree': async (_input, service) => await service.run('categories.tree'),
+  'category.navs': async (_input, service) => await service.run('categories.navs'),
+  'category.one': async (input, service) => await service.run('categories.one', { id: input.params.id }),
   'topic.list': async (input, service) => await service.catalog(catalogQueryOf(input.request.query)),
-  'topic.detail': async (input, service) => await service.topic(input.params.id ?? ''),
-  'article.detail': async (input, service) => await service.article(input.params.id ?? ''),
+  'topic.detail': async (input, service) => await mustFind(await service.topic(input.params.id ?? ''), '话题不存在或已删除'),
+  'article.detail': async (input, service) => await mustFind(await service.article(input.params.id ?? ''), '文章不存在或已删除'),
   'search.topics': async (input, service) => await service.search(input.request.query.q ?? ''),
   'user.current': async input => input.principal,
+  'user.profile': async (input, service) => await service.run('profile.read', { id: input.params.id }),
+  'user.update': async (input, service) => await service.run('profile.update', { id: input.params.id, principal: input.principal, body: input.request.body }),
+  'user.favorites': async (input, service) => await service.run('favorites.list', { principal: input.principal }),
+  'checkin.submit': async (input, service) => await service.run('checkin', { principal: input.principal }),
+  'like.likedIds': async (input, service) => await service.run('like.likedIds', { principal: input.principal, body: { ...input.request.query } }),
   'user.messages': async (input, service) => {
     if (input.principal === null) throw new Error('forum: the inbox requires a session')
     return await service.inbox(input.principal.memberId)
   },
   'topic.create': async (input, service) => {
     if (input.principal === null) throw new Error('forum: publishing requires a session')
-    const body = typeof input.request.body === 'object' && input.request.body !== null
-      ? input.request.body as Record<string, unknown>
-      : {}
+    const body = bodyOf(input.request.body)
     const text = (key: string): string => (typeof body[key] === 'string' ? body[key] as string : '')
     return await service.publish({
       principal: input.principal,
@@ -161,44 +207,99 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
       content: text('content'),
       ...body.hideContent === undefined ? {} : { hideContent: text('hideContent') },
       ...Array.isArray(body.tags) ? { tags: body.tags.filter((tag): tag is string => typeof tag === 'string') } : {},
+      ...Array.isArray(body.attachmentIds)
+        ? { attachmentIds: body.attachmentIds.filter((id): id is string => typeof id === 'string') }
+        : {},
       ...typeof body.bountyScore === 'number' ? { bountyScore: body.bountyScore } : {},
       ip: input.request.ip,
     })
   },
+  'comment.create': async (input, service) => {
+    if (input.principal === null) throw new Error('forum: commenting requires a session')
+    const body = bodyOf(input.request.body)
+    const text = (key: string): string => (typeof body[key] === 'string' ? body[key] as string : '')
+    // 目标是话题还是评论由请求指明；缺省按话题处理，因为回复话题是最常见的一种。
+    // The request names whether the target is a topic or a comment; topic is the default
+    // because replying to a topic is the common case.
+    const targetKind = body.targetKind === 'comment' || body.targetKind === 'article' ? body.targetKind : 'topic'
+    return {
+      commentId: await service.writeComment({
+        principal: input.principal,
+        target: { kind: targetKind, id: text('targetId') },
+        postId: text('postId'),
+        content: text('content'),
+        ...body.quoteId === undefined ? {} : { quoteId: text('quoteId') },
+        ip: input.request.ip,
+      }),
+    }
+  },
+  'topic.acceptAnswer': async (input, service) => {
+    if (input.principal === null) throw new Error('forum: accepting an answer requires a session')
+    return await service.acceptAnswer(input.principal, input.params.id ?? '', bodyOf(input.request.body))
+  },
+  'like.add': async (input, service) => await service.run('react.like', { principal: input.principal, body: input.request.body }),
+  'like.remove': async (input, service) => await service.run('react.unlike', { principal: input.principal, body: input.request.body }),
+  'favorite.add': async (input, service) => await service.run('react.favorite', { principal: input.principal, body: input.request.body }),
+  'favorite.remove': async (input, service) => await service.run('react.unfavorite', { principal: input.principal, body: input.request.body }),
+  'fans.follow': async (input, service) => await service.run('follow.add', { principal: input.principal, body: input.request.body }),
+  'fans.unfollow': async (input, service) => await service.run('follow.remove', { principal: input.principal, body: input.request.body }),
+  'article.list': async (input, service) => await service.run('article.list', { body: { ...input.request.query } }),
+  'article.create': async (input, service) => await service.run('article.publish', { principal: input.principal, body: input.request.body, ip: input.request.ip }),
+  'article.edit': async (input, service) => await service.run('article.edit', { principal: input.principal, id: input.params.id, body: input.request.body }),
+  'article.delete': async (input, service) => await service.run('article.delete', { principal: input.principal, id: input.params.id }),
+  'topic.edit': async (input, service) => await service.run('topic.edit', { principal: input.principal, id: input.params.id, body: input.request.body }),
+  'topic.sticky': async (input, service) => await service.run('topic.sticky', { principal: input.principal, id: input.params.id, body: input.request.body }),
+  'topic.recommend': async (input, service) => await service.run('topic.recommend', { principal: input.principal, id: input.params.id, body: input.request.body }),
+  // 账号十条共用一次转发：它们都是「把请求交给 auth-core」，区别只在路径与字段。
+  // The ten account routes share one forwarder: each is "hand the request to auth-core", and
+  // only the path and the fields differ.
+  ...ACCOUNT_FORWARDERS,
   'admin.overview': async (_input, service) => await service.overview(),
   'admin.topics': async (input, service) => await service.list('topic', pageOf(input.request.query)),
+  'admin.topic.audit': async (input, service) => await service.topicAction('audit', input.params.id ?? '', input.request.body),
+  'admin.topic.recommend': async (input, service) => await service.topicAction('recommend', input.params.id ?? '', input.request.body),
+  'admin.topic.sticky': async (input, service) => await service.topicAction('sticky', input.params.id ?? '', input.request.body),
+  'admin.topic.solve': async (input, service) => await service.topicAction('solve', input.params.id ?? '', input.request.body),
+  'admin.topic.delete': async (input, service) => await service.topicAction('delete', input.params.id ?? '', input.request.body),
+  'admin.topic.restore': async (input, service) => await service.topicAction('restore', input.params.id ?? '', input.request.body),
+  'admin.search.reindex': async (_input, service) => await service.reindex(),
+  'admin.userReport.audit': async (input, service) => await service.auditReport(input.request.body, input.principal?.memberId ?? ''),
   'admin.users': async (input, service) => await service.list('user', pageOf(input.request.query)),
   'admin.reports': async (input, service) => await service.list('userReport', pageOf(input.request.query)),
 }
 
+
 /**
- * Build the catalog query from the request's query string.
- * @param query - the request query.
- * @returns the catalog query.
+ * Answer a read that found nothing as a refusal rather than as an empty success.
+ *
+ * A handler returning `undefined` produces `success: true` with no `data` — the front end cannot
+ * tell that from a value it forgot to read, and a reader cannot tell it from a page still loading.
+ * A missing resource is a refusal, so it is answered as one.
+ * 把「读到了空」答成一次拒绝，而不是一次空成功。
+ *
+ * 返回 `undefined` 的处理器产出的是 `success: true` 却没有 `data`——前端无法把这与「忘了读某个值」区分，读者也无法
+ * 把它与「页面还在加载」区分。资源不存在是一次拒绝，因此按拒绝来答。
+ * @param value - what the read found.
+ * @param message - the refusal text when it found nothing.
+ * @returns the value.
  */
-function catalogQueryOf(query: Readonly<Record<string, string>>): {
-  readonly boardId?: string
-  readonly keyword?: string
-  readonly tag?: string
-  readonly sort?: 'heat' | 'new' | 'views'
-} {
-  const sort = query.sort
-  return {
-    ...(query.categoryId === undefined || query.categoryId === '' ? {} : { boardId: query.categoryId }),
-    ...(query.q === undefined ? {} : { keyword: query.q }),
-    ...(query.tag === undefined ? {} : { tag: query.tag }),
-    ...(sort === 'heat' || sort === 'new' || sort === 'views' ? { sort } : {}),
-  }
+function mustFind<T>(value: T | undefined, message: string): T {
+  if (value === undefined) throw domainError(message)
+  return value
 }
 
 /**
- * Read the one-based page number from the request query.
- * @param query - the request query.
- * @returns the page number, defaulting to one.
+ * Read a request body as a plain record, or an empty one.
+ * Handlers read named fields rather than casting the body: an absent or non-object body then
+ * yields empty strings, which the domain refuses with its own message instead of the handler
+ * throwing on `undefined`.
+ * 把请求体读成普通记录，或空记录。处理器读具名字段而不是强转请求体：缺失或非对象的请求体会得到空串，由领域层用它自己的
+ * 信息拒绝，而不是处理器在 `undefined` 上抛错。
+ * @param body - the parsed request body.
+ * @returns the record.
  */
-function pageOf(query: Readonly<Record<string, string>>): number {
-  const raw = Number(query.page ?? '1')
-  return Number.isFinite(raw) && raw >= 1 ? Math.trunc(raw) : 1
+function bodyOf(body: unknown): Record<string, unknown> {
+  return typeof body === 'object' && body !== null ? body as Record<string, unknown> : {}
 }
 
 /**

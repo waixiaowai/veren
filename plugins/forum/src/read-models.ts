@@ -134,20 +134,47 @@ function asKind(kind: string): TopicSummaryView['kind'] {
  */
 export function commentTreeOf(rows: readonly CommentRow[]): readonly CommentView[] {
   const nodes = new Map<string, { view: CommentView, children: CommentView[] }>()
-  for (const row of rows) {
-    nodes.set(String(row.id), {
-      view: {
-        id: String(row.id),
-        depth: row.depth === 2 ? 2 : 1,
-        author: String(row.author_id),
-        body: String(row.content),
-        createdAt: Number(row.create_time ?? 0),
-        likeCount: Number(row.like_count ?? 0),
-        replies: [],
-      },
-      children: [],
-    })
+  for (const row of rows) nodes.set(String(row.id), { view: commentViewOf(row), children: [] })
+  const roots = attachChildren(rows, nodes)
+  for (const node of nodes.values()) {
+    ;(node.view as { replies: readonly CommentView[] }).replies = [...node.children]
+      .sort((left, right) => left.createdAt - right.createdAt)
   }
+  return roots.sort((left, right) => left.createdAt - right.createdAt)
+}
+
+/**
+ * Project one stored comment row onto the view.
+ * @param row - the stored row.
+ * @returns the view, with an empty reply list.
+ */
+function commentViewOf(row: CommentRow): CommentView {
+  return {
+    id: String(row.id),
+    depth: row.depth === 2 ? 2 : 1,
+    author: String(row.author_id),
+    body: String(row.content),
+    createdAt: Number(row.create_time ?? 0),
+    likeCount: Number(row.like_count ?? 0),
+    replies: [],
+  }
+}
+
+/**
+ * Attach each node to the parent it names, answering the top-level ones.
+ *
+ * A reply whose parent is missing is kept as a root rather than dropped: a reply that exists
+ * but is unreachable is a defect an operator should see, not one to hide.
+ * 把每个节点挂到它指名的父节点上，并给出顶层那些。父节点缺失的回复保留为根而不是丢弃：一条存在却无法到达的回复是
+ * 运营者应当看见的缺陷，而不是该被藏起来的东西。
+ * @param rows - the stored rows, for their parent ids.
+ * @param nodes - the indexed nodes.
+ * @returns the top-level replies.
+ */
+function attachChildren(
+  rows: readonly CommentRow[],
+  nodes: Map<string, { view: CommentView, children: CommentView[] }>,
+): CommentView[] {
   const roots: CommentView[] = []
   for (const row of rows) {
     const node = nodes.get(String(row.id))
@@ -159,11 +186,7 @@ export function commentTreeOf(rows: readonly CommentRow[]): readonly CommentView
     }
     parent.children.push(node.view)
   }
-  for (const node of nodes.values()) {
-    ;(node.view as { replies: readonly CommentView[] }).replies = [...node.children]
-      .sort((left, right) => left.createdAt - right.createdAt)
-  }
-  return roots.sort((left, right) => left.createdAt - right.createdAt)
+  return roots
 }
 
 /**

@@ -16,6 +16,7 @@
  */
 
 import { useState } from 'react'
+import type { ForumKey } from './locales.ts'
 import type { ReactNode } from 'react'
 import { Badge, Button, Card, EmptyState, Field, ToastStack, useToasts } from './basic.tsx'
 
@@ -45,6 +46,8 @@ export interface ReplyItem {
  * @returns the section.
  */
 export function ReplySection(props: {
+  /** 翻译函数。 / The translator. */
+  readonly t?: ((key: ForumKey) => string) | undefined
   readonly replies: readonly ReplyItem[]
   readonly canReply: boolean
   readonly submitting: boolean
@@ -64,56 +67,101 @@ export function ReplySection(props: {
 
   return (
     <Card title="回复">
-      {accepted === undefined ? null : (
-        <div className="forum-accepted">
-          <Badge tone="success">已采纳</Badge>
-          <p className="forum-accepted-author">{accepted.author}</p>
-          <p className="forum-accepted-body">{accepted.body}</p>
-        </div>
-      )}
-      {rest.length === 0 && accepted === undefined
-        ? <EmptyState title="还没有回复" body="成为第一个回复的人。" />
-        : (
-          <ol className="forum-replies">
-            {rest.map(reply => (
-              <li key={reply.id} className="forum-reply" data-depth={reply.depth}>
-                <p className="forum-reply-author">{reply.author}</p>
-                <p className="forum-reply-body">{reply.body}</p>
-                {props.onAccept === undefined ? null : (
-                  <Button variant="secondary" onPress={() => { void props.onAccept?.(reply.id) }}>采纳这个答案</Button>
-                )}
-                {reply.replies.length === 0 ? null : (
-                  <ul className="forum-reply-children">
-                    {reply.replies.map(child => (
-                      <li key={child.id} className="forum-reply">
-                        <p className="forum-reply-author">{child.author}</p>
-                        <p className="forum-reply-body">{child.body}</p>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </li>
-            ))}
-          </ol>
-        )}
+      <AcceptedAnswer reply={accepted} />
+      <ReplyList replies={rest} hasAccepted={accepted !== undefined} onAccept={props.onAccept} />
       {props.canReply
         ? (
-          <div className="forum-reply-form">
-            <Field id="forum-reply" label="写下你的回复">
-              <textarea
-                id="forum-reply"
-                className="forum-textarea"
-                value={draft}
-                onChange={event => setDraft(event.target.value)}
-                rows={4}
-              />
-            </Field>
-            {props.errorText === undefined ? null : <p className="forum-field-error" role="alert">{props.errorText}</p>}
-            <Button loading={props.submitting} onPress={() => { void submit() }}>发表回复</Button>
-          </div>
+          <ReplyForm
+            draft={draft} submitting={props.submitting} errorText={props.errorText}
+            onDraft={setDraft} onSubmit={submit}
+          />
         )
-        : <p className="forum-reply-blocked">登录后即可回复。</p>}
+        : <p className="forum-reply-blocked">{props.t?.('loginToReply') ?? '登录后即可回复。'}</p>}
     </Card>
+  )
+}
+
+/**
+ * Render the accepted answer above the rest, so the settled one reads first.
+ * 把被采纳的答案渲染在其余之上，使已定论的那条先被读到。
+ * @param props - the accepted reply, if any.
+ * @returns the element tree.
+ */
+function AcceptedAnswer(props: { readonly reply: ReplyItem | undefined, readonly t?: (key: ForumKey) => string }) {
+  if (props.reply === undefined) return null
+  return (
+    <div className="forum-accepted">
+      <Badge tone="success">{props.t?.('accepted') ?? '已采纳'}</Badge>
+      <p className="forum-accepted-author">{props.reply.author}</p>
+      <p className="forum-accepted-body">{props.reply.body}</p>
+    </div>
+  )
+}
+
+/**
+ * Render the replies below the accepted answer, or the empty state.
+ * 渲染被采纳答案之下的回复，或空状态。
+ * @param props - the replies, whether one was accepted, and the accept action.
+ * @returns the element tree.
+ */
+function ReplyList(props: {
+  /** 翻译函数。 / The translator. */
+  readonly t?: ((key: ForumKey) => string) | undefined
+  readonly replies: readonly ReplyItem[]
+  readonly hasAccepted: boolean
+  readonly onAccept: ((commentId: string) => Promise<void>) | undefined
+}) {
+  if (props.replies.length === 0 && !props.hasAccepted) {
+    return <EmptyState title="还没有回复" body="成为第一个回复的人。" />
+  }
+  return (
+    <ol className="forum-replies">
+      {props.replies.map(reply => (
+        <li key={reply.id} className="forum-reply" data-depth={reply.depth}>
+          <p className="forum-reply-author">{reply.author}</p>
+          <p className="forum-reply-body">{reply.body}</p>
+          {props.onAccept === undefined ? null : (
+            <Button variant="secondary" onPress={() => { void props.onAccept?.(reply.id) }}>{props.t?.('acceptAnswer') ?? '采纳这个答案'}</Button>
+          )}
+          {reply.replies.length === 0 ? null : (
+            <ul className="forum-reply-children">
+              {reply.replies.map(child => (
+                <li key={child.id} className="forum-reply">
+                  <p className="forum-reply-author">{child.author}</p>
+                  <p className="forum-reply-body">{child.body}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+/**
+ * Render the reply composer.
+ * 渲染回复输入区。
+ * @param props - the draft, its setter, the submit action and the current failure.
+ * @returns the element tree.
+ */
+function ReplyForm(props: {
+  readonly draft: string
+  readonly submitting: boolean
+  readonly errorText: string | undefined
+  /** 翻译函数，使每句文字都跟着语言切换。 / The translator, so every sentence follows the language. */
+  readonly t?: ((key: ForumKey) => string) | undefined
+  readonly onDraft: (value: string) => void
+  readonly onSubmit: () => Promise<void>
+}) {
+  return (
+    <div className="forum-reply-form">
+      <Field id="forum-reply" label="写下你的回复">
+        <textarea id="forum-reply" className="forum-textarea" value={props.draft} onChange={event => props.onDraft(event.target.value)} rows={4} />
+      </Field>
+      {props.errorText === undefined ? null : <p className="forum-field-error" role="alert">{props.errorText}</p>}
+      <Button loading={props.submitting} onPress={() => { void props.onSubmit() }}>{props.t?.('submitReply') ?? '发表回复'}</Button>
+    </div>
   )
 }
 
@@ -141,53 +189,111 @@ export function ConsoleDataPage(props: {
   readonly errorText?: string
   readonly canView: boolean
   readonly onPage: (page: number) => void
+  /** 翻译函数，使每句文字都跟着语言切换。 / The translator, so every sentence follows the language. */
+  readonly t: (key: ForumKey) => string
   readonly onRefresh: () => void
+  /** Return to the feed, so a reader who opened the console can get back. 回到流，使打开运营台的读者能往回走。 */
+  readonly onBack?: (() => void) | undefined
 }) {
   const toasts = useToasts()
   if (!props.canView) {
-    return <EmptyState title="没有操作权限" body="当前主体缺少该资源所需的读取权限，请联系站长授予。" />
+    // 无权限也必须能离开：一个「请联系站长授予」的屏如果没有返回，读者只能关掉整个面板。
+    // A permission refusal must still let the reader leave: a screen that only says "ask the owner"
+    // with no way back forces them to close the whole panel.
+    return (
+      <div className="forum-console-page">
+        {props.onBack === undefined ? null : <Button variant="secondary" onPress={props.onBack}>{props.t?.('back') ?? '返回列表'}</Button>}
+        <EmptyState title="没有操作权限" body="当前主体缺少该资源所需的读取权限，请联系站长授予。" />
+      </div>
+    )
   }
   return (
     <div className="forum-console-page">
-      <div className="forum-console-bar">
-        <h1 className="forum-page-title">{props.title}</h1>
-        <Button variant="secondary" onPress={props.onRefresh}>刷新</Button>
-      </div>
+      {props.onBack === undefined ? null : <Button variant="secondary" onPress={props.onBack}>{props.t?.('back') ?? '返回列表'}</Button>}
+      <ConsoleBar title={props.title} onRefresh={props.onRefresh} t={props.t} />
       {props.errorText === undefined ? null : <p className="forum-field-error" role="alert">{props.errorText}</p>}
       {props.rows.length === 0
         ? <EmptyState title="没有记录" body={props.loading ? '正在读取……' : '当前筛选没有结果，可以清除筛选后重试。'} />
-        : (
-          <table className="forum-table">
-            <thead>
-              <tr>{props.columns.map(column => <th key={column.key} scope="col">{column.header}</th>)}</tr>
-            </thead>
-            <tbody>
-              {props.rows.map((row, index) => (
-                <tr key={String(row.id ?? index)}>
-                  {props.columns.map(column => <td key={column.key}>{column.render(row)}</td>)}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      <div className="forum-pager">
-        <span>第 {props.page.page} 页 · 每页 {props.page.limit} 条 · 共 {props.page.total} 条</span>
-        <Button
-          variant="secondary"
-          disabled={props.page.page <= 1}
-          onPress={() => { toasts.push('success', '已切换到上一页'); props.onPage(props.page.page - 1) }}
-        >
-          上一页
-        </Button>
-        <Button
-          variant="secondary"
-          disabled={props.page.page * props.page.limit >= props.page.total}
-          onPress={() => { props.onPage(props.page.page + 1) }}
-        >
-          下一页
-        </Button>
-      </div>
+        : <ConsoleTable columns={props.columns} rows={props.rows} />}
+      <ConsolePager page={props.page} onPage={props.onPage} onNotice={message => toasts.push('success', message)} />
       <ToastStack toasts={toasts.toasts} />
+    </div>
+  )
+}
+
+/**
+ * Render the console page's title bar with its refresh action.
+ * 渲染运营台页面的标题栏与刷新动作。
+ * @param props - the title and the refresh callback.
+ * @returns the element tree.
+ */
+function ConsoleBar(props: { readonly title: string, readonly onRefresh: () => void, readonly t: (key: ForumKey) => string }) {
+  return (
+    <div className="forum-console-bar">
+      <h1 className="forum-page-title">{props.title}</h1>
+      <Button variant="secondary" onPress={props.onRefresh}>{props.t?.('refresh') ?? '刷新'}</Button>
+    </div>
+  )
+}
+
+/** The shape one console column has: a key, a header and a cell renderer. 运营台列的构成：键、表头与单元格渲染器。 */
+type ConsoleColumnLike = {
+  readonly key: string
+  readonly header: string
+  readonly render: (row: Readonly<Record<string, unknown>>) => ReactNode
+}
+
+/**
+ * Render one page of console rows as a table.
+ * 把一页运营台行渲染成表格。
+ * @param props - the column definitions and the rows.
+ * @returns the element tree.
+ */
+function ConsoleTable(props: {
+  readonly columns: readonly ConsoleColumnLike[]
+  readonly rows: readonly Readonly<Record<string, unknown>>[]
+}) {
+  return (
+    <table className="forum-table">
+      <thead>
+        <tr>{props.columns.map(column => <th key={column.key} scope="col">{column.header}</th>)}</tr>
+      </thead>
+      <tbody>
+        {props.rows.map((row, index) => (
+          <tr key={String(row.id ?? index)}>
+            {props.columns.map(column => <td key={column.key}>{column.render(row)}</td>)}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
+/**
+ * Render the console pager.
+ * 渲染运营台分页器。
+ * @param props - the page facts, the page callback and the notice sink.
+ * @returns the element tree.
+ */
+function ConsolePager(props: {
+  readonly page: { readonly page: number; readonly limit: number; readonly total: number }
+  readonly onPage: (page: number) => void
+  readonly onNotice: (message: string) => void
+}) {
+  const atEnd = props.page.page * props.page.limit >= props.page.total
+  return (
+    <div className="forum-pager">
+      <span>第 {props.page.page} 页 · 每页 {props.page.limit} 条 · 共 {props.page.total} 条</span>
+      <Button
+        variant="secondary"
+        disabled={props.page.page <= 1}
+        onPress={() => { props.onNotice('已切换到上一页'); props.onPage(props.page.page - 1) }}
+      >
+        上一页
+      </Button>
+      <Button variant="secondary" disabled={atEnd} onPress={() => { props.onPage(props.page.page + 1) }}>
+        下一页
+      </Button>
     </div>
   )
 }

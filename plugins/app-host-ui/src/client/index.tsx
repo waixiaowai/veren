@@ -101,11 +101,25 @@ function unwrapEnvelope<Value>(raw: unknown): AppHostResult<Value> {
     : { ok: true as const, value: raw as Value }
 }
 
-/** 「选择应用 = 暂存意图」回调工厂：会话不立刻开始，用户发送首条消息时宿主把它提升为页面会话（PAGE 块作为那一轮的决策消息进入上下文）。
- * / the "picking stages an intent" callback factory: the session does not start right away; the user's first message has the host promote it into a page session (the PAGE block enters that round's decision). */
-function stageIntent(appHost: AppHostRemoteApi): (appId: string, sessionId: string) => Promise<string | undefined> {
-  return async (appId: string, sessionId: string) => {
-    const result = unwrapEnvelope<AppEntryView>(await appHost.stage(appId, sessionId))
+/**
+ * 「选择应用 = 打开页面会话」回调工厂。
+ *
+ * 走 `appHost.open` 而不是 `appHost.stage`：`app-host` 的网关已明确「一次性渲染语义」——选中应用就立刻打开页面会话，
+ * 旧的「先暂存、首条消息再提升」中间态**已不存在**（`stage` 的 `sessionId` 参数如今只是兼容占位）。此前这里仍调
+ * `stage`，于是选中应用后页面不会打开，看起来像「点了没反应」。
+ * / the "picking opens the page session" callback factory.
+ *
+ * It calls `appHost.open`, not `appHost.stage`: the gateway states the one-shot render semantics —
+ * picking an app opens the page session right away, and the old "stage first, promote on the first
+ * message" intermediate state no longer exists (`stage`'s `sessionId` is now a compatibility
+ * placeholder). This used to call `stage`, so picking an app opened nothing and looked like a click
+ * that did nothing.
+ * @param appHost - the mounted remote face.
+ * @returns the callback the picker invokes.
+ */
+function openIntent(appHost: AppHostRemoteApi): (appId: string, sessionId: string) => Promise<string | undefined> {
+  return async (appId: string, _sessionId: string) => {
+    const result = unwrapEnvelope<AppEntryView>(await appHost.open(appId))
     if (!result.ok) return `${result.error.code}: ${result.error.message}`
     return undefined
   }
@@ -113,7 +127,7 @@ function stageIntent(appHost: AppHostRemoteApi): (appId: string, sessionId: stri
 
 /** 组装 slot 的 hooks 注入面：catalog 快照、暂存/重试回调与当前会话应用解析。
  * / assemble the slot's inject hooks face: the catalog snapshot, the stage/retry callbacks and the current session's app resolution. */
-function pickerHooks(appHost: AppHostRemoteApi, catalog: AppCatalogSource, onStage: ReturnType<typeof stageIntent>) {
+function pickerHooks(appHost: AppHostRemoteApi, catalog: AppCatalogSource, onStage: ReturnType<typeof openIntent>) {
   return {
     hooks: { catalog: { getSnapshot: catalog.getSnapshot, subscribe: catalog.subscribe } },
     onStage,
@@ -133,7 +147,7 @@ function pickerHooks(appHost: AppHostRemoteApi, catalog: AppCatalogSource, onSta
 /** 把下拉注册进输入工具栏 slot（铁律一：往别人的 slot 注册必须走 ctx.slots.inject）。
  * / register the dropdown into the input-toolbar slot (rule one: registering into someone else's slot must go through ctx.slots.inject). */
 function registerPickerSlot(ctx: Context, appHost: AppHostRemoteApi, catalog: AppCatalogSource): void {
-  const onStage = stageIntent(appHost)
+  const onStage = openIntent(appHost)
   ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
     name: 'conversation.input.left',
     id: PICKER_ID,

@@ -1,34 +1,41 @@
 /**
- * The publish store over the site's real tables.
+ * The publish store's write side: commit, edit, delete, approve and flag.
  *
- * `@veren/forum-publish` fixed the order of checks and the atomic commit; this module
- * only answers "where does that land". Every method is one transaction where the design
- * says so — a topic with a vote, tags and a bounty deduction must appear whole or not at
- * all, and a soft delete must settle its consequences in the same unit of work.
+ * `@veren/forum-publish` fixed the order of checks and the atomic commit; this module only
+ * answers "where does that land". Every method is one transaction where the design says so —
+ * a topic with a vote, tags and a bounty deduction must appear whole or not at all, and a
+ * soft delete must settle its consequences in the same unit of work.
  *
- * 基于站点真实表的发布存储。
+ * Reads live in `topic-facts.ts`: a moderation queue reads facts and an author writes them,
+ * and neither should have to load the other's code to do its own.
  *
- * `@veren/forum-publish` 固定了检查顺序与原子提交；本模块只回答「落到哪里」。设计要求事务的地方，每个方法就是一个
- * 事务——带投票、标签与悬赏扣减的话题必须整体出现或整体不出现，软删除必须在同一个工作单元里结清后果。
+ * 发布存储的写侧：提交、编辑、删除、审核通过与置顶推荐。
+ *
+ * `@veren/forum-publish` 固定了检查顺序与原子提交；本模块只回答「落到哪里」。设计要求事务的地方，每个方法就是一个事务——
+ * 带投票、标签与悬赏扣减的话题必须整体出现或整体不出现，软删除必须在同一个工作单元里结清后果。
+ *
+ * 读取住在 `topic-facts.ts`：审核队列读事实、作者写事实，两者都不该为了自己的事加载对方的代码。
  *
  * @module @veren/forum/publish-store
  */
 
 import type { DataSource, EntityManager } from '@veren/orm'
 import type {
-  ArticleFacts, CategoryDefinition, PublishStore, PublishedTopic, TopicDraft, TopicEdit, TopicFacts,
-  VoteToCreate,
+  PublishStore, PublishedTopic, TopicDraft, TopicEdit, TopicFacts, VoteToCreate,
 } from '@veren/forum-publish'
 import type { ArticleId, CategoryId, ContentStatus, MemberId, TopicId } from '@veren/forum-domain'
+import { bindTags } from './tags.ts'
+import {
+  approveArticle as approveArticleRow, editArticle as editArticleRow,
+  insertArticle as insertArticleRow, readArticleFacts, removeArticle as removeArticleRow,
+} from './article-store.ts'
+import { readCategory, readDefaultCategory, readScore, readTopicFacts, STATUS_CODE } from './topic-facts.ts'
 
-/** The published status code. 已发布状态码。 */
+/** The published status name. 已发布状态名。 */
 const PUBLISHED: ContentStatus = 'published'
 
-/** The deleted status code. 已删除状态码。 */
+/** The deleted status name. 已删除状态名。 */
 const DELETED: ContentStatus = 'deleted'
-
-/** The numeric code each status stores (data.md §3.1). 每种状态存储的数字码。 */
-const STATUS_CODE: Readonly<Record<ContentStatus, number>> = { published: 0, deleted: 1, pendingReview: 2 }
 
 /**
  * Build the publish store over the site's data source.
@@ -57,102 +64,63 @@ export function createPublishStore(source: () => DataSource | undefined, now: ()
     markSolved: async (id: TopicId, commentId: string, at: number) => await setSolved(manager(), String(id), commentId, at),
     clearSolved: async (id: TopicId) => await setSolved(manager(), String(id), '', 0),
     articleFacts: async (id: ArticleId) => await readArticleFacts(manager(), String(id)),
-    removeArticle: async (id: ArticleId) => await removeArticle(manager(), String(id), now()),
-    approveArticle: async (id: ArticleId) => await approveArticle(manager(), String(id), now()),
+    publishArticle: async draft => await insertArticleRow(manager(), draft),
+    editArticle: async (id: ArticleId, patch) => await editArticleRow(manager(), String(id), patch, now()),
+    removeArticle: async (id: ArticleId) => await removeArticleRow(manager(), String(id), now()),
+    approveArticle: async (id: ArticleId) => await approveArticleRow(manager(), String(id), now()),
   }
 }
 
-/**
- * Read one category.
- * @param manager - the entity manager.
- * @param id - the category id.
- * @returns the definition, or `undefined`.
- */
-async function readCategory(manager: EntityManager, id: string): Promise<CategoryDefinition | undefined> {
-  const row = await manager.findOne('Category', { where: { id } as never })
-  return row === null || row === undefined ? undefined : categoryOf(row as Record<string, unknown>)
+/** The columns a freshly published topic leaves at zero. 一条刚发布的话题保持为零的列。 */
+const FRESH_TOPIC_ZEROES: Readonly<Record<string, unknown>> = {
+  qa_status: 'unsolved',
+  accepted_comment_id: '',
+  solved_at: 0,
+  vote_id: '',
+  recommend: false,
+  recommend_time: 0,
+  sticky: false,
+  sticky_time: 0,
+  view_count: 0,
+  comment_count: 0,
+  like_count: 0,
+  last_comment_time: 0,
+  last_comment_user_id: '',
+  ip: '',
+  ip_location: '',
+  user_agent: '',
 }
 
 /**
- * Read the site's default category: the first node by sort order.
- * @param manager - the entity manager.
- * @returns the definition, or `undefined`.
- */
-async function readDefaultCategory(manager: EntityManager): Promise<CategoryDefinition | undefined> {
-  const rows = await manager.find('Category', { order: { sort_no: 'ASC' } as never, take: 1 })
-  const first = rows[0]
-  return first === undefined ? undefined : categoryOf(first as Record<string, unknown>)
-}
-
-/**
- * Project a category row onto the definition publishing reads.
- * @param row - the stored row.
- * @returns the definition.
- */
-function categoryOf(row: Record<string, unknown>): CategoryDefinition {
-  return {
-    id: String(row.id) as CategoryId,
-    type: row.type === 'qa' ? 'qa' : 'normal',
-    name: String(row.name ?? ''),
-    // 设计的分类状态是 `active`/`disabled`，存储里是数字码 `0`。在边界处翻译一次。
-    // The design's category state is `active`/`disabled` while storage keeps the numeric
-    // code `0`; it is translated once, here at the boundary.
-    status: Number(row.status ?? 0) === 0 ? 'active' : 'disabled',
-  }
-}
-
-/**
- * Read a member's points balance.
- * @param manager - the entity manager.
- * @param memberId - the member.
- * @returns the balance, or zero for an unknown member.
- */
-async function readScore(manager: EntityManager, memberId: string): Promise<number> {
-  const row = await manager.findOne('Member', { where: { id: memberId } as never })
-  return Number((row as { score?: unknown } | undefined)?.score ?? 0)
-}
-
-/**
- * Read one topic's mutable facts, with its tag set.
- * @param manager - the entity manager.
+ * Project one topic draft onto the stored row.
+ *
+ * Every column is written explicitly because `topics` carries no database defaults, so a
+ * column left out fails the insert rather than taking a default. The zero-valued ones are
+ * named once above: a reader can see at a glance that none of them carries a value yet.
+ * 把一条话题草稿投影成存储行。每一列都显式写出，因为 `topics` 没有数据库默认值，漏一列会插入失败而不是取默认值。
+ * 那些零值列在上方一次性命名：读者一眼就能看出它们都还没有值。
  * @param id - the topic id.
- * @returns the facts, or `undefined`.
+ * @param draft - the assembled draft.
+ * @param now - the instant.
+ * @returns the row.
  */
-async function readTopicFacts(manager: EntityManager, id: string): Promise<TopicFacts | undefined> {
-  const row = await manager.findOne('Topic', { where: { id } as never })
-  if (row === null || row === undefined) return undefined
-  const stored = row as Record<string, unknown>
+function topicRowOf(id: string, draft: TopicDraft, now: number): Record<string, unknown> {
   return {
-    id: String(stored.id) as TopicId,
-    kind: asKind(stored.kind),
-    authorId: String(stored.author_id) as MemberId,
-    status: statusOf(stored.status),
-    qaStatus: stored.qa_status === 'solved' ? 'solved' : 'unsolved',
-    acceptedCommentId: stored.accepted_comment_id === '' ? null : String(stored.accepted_comment_id ?? ''),
-    bounty: Number(stored.bounty_score ?? 0),
-    tags: await readTags(manager, id),
-    categoryId: String(stored.category_id ?? '') as CategoryId,
+    ...FRESH_TOPIC_ZEROES,
+    id,
+    kind: draft.kind,
+    category_id: String(draft.categoryId ?? ''),
+    bounty_score: Number(draft.bounty ?? 0),
+    author_id: String(draft.authorId),
+    title: String(draft.title ?? ''),
+    content_type: draft.contentType,
+    content: String(draft.content),
+    image_list: JSON.stringify(draft.imageList ?? []),
+    hide_content: String(draft.hideContent ?? ''),
+    status: STATUS_CODE[draft.status],
+    create_time: now,
+    update_time: now,
   }
-}
-
-/**
- * Read one topic's tag set.
- * @param manager - the entity manager.
- * @param topicId - the topic.
- * @returns the tag names.
- */
-async function readTags(manager: EntityManager, topicId: string): Promise<readonly string[]> {
-  const rows = await manager.find('TopicTag', { where: { topic_id: topicId } as never })
-  return rows.map(row => String((row as { tag_name?: unknown }).tag_name ?? ''))
-}
-
-/**
- * Narrow a stored kind to the three the design publishes.
- * @param kind - the stored value.
- * @returns the narrowed kind.
- */
-function asKind(kind: unknown): TopicFacts['kind'] {
-  return kind === 'tweet' || kind === 'qa' ? kind : 'topic'
 }
 
 /**
@@ -168,43 +136,34 @@ async function commitTopic(
   manager: EntityManager, draft: TopicDraft, vote: VoteToCreate | undefined, now: number,
 ): Promise<PublishedTopic> {
   const id = String(draft.id)
-  await manager.insert('Topic', {
-    id,
-    kind: draft.kind,
-    category_id: String(draft.categoryId ?? ''),
-    qa_status: 'unsolved',
-    accepted_comment_id: '',
-    solved_at: 0,
-    bounty_score: Number(draft.bounty ?? 0),
-    author_id: String(draft.authorId),
-    title: String(draft.title ?? ''),
-    content_type: draft.contentType,
-    content: String(draft.content),
-    image_list: JSON.stringify(draft.imageList ?? []),
-    hide_content: String(draft.hideContent ?? ''),
-    vote_id: '',
-    recommend: false,
-    recommend_time: 0,
-    sticky: false,
-    sticky_time: 0,
-    view_count: 0,
-    comment_count: 0,
-    like_count: 0,
-    status: STATUS_CODE[draft.status],
-    last_comment_time: 0,
-    last_comment_user_id: '',
-    ip: '',
-    ip_location: '',
-    user_agent: '',
-    create_time: now,
-    update_time: now,
-  })
+  await manager.insert('Topic', topicRowOf(id, draft, now))
   const voteId = vote === undefined ? undefined : await insertVote(manager, id, vote, now)
-  for (const name of draft.tags ?? []) {
-    await manager.insert('TopicTag', { id: `tt-${id}-${name}`, topic_id: id, tag_name: name })
-  }
+  await bindTags(manager, id, draft.tags ?? [])
+  await bindAttachments(manager, id, draft.attachmentIds ?? [])
   await bumpAuthor(manager, String(draft.authorId), Number(draft.bounty ?? 0), 1)
   return { id: draft.id, status: draft.status, ...voteId === undefined ? {} : { voteId: voteId as never } }
+}
+
+/**
+ * Point the named attachments at the topic that carries them.
+ *
+ * Without this the upload succeeds and the file is unreachable: `downloadAttachment` refuses an
+ * attachment whose `topicId` is still null, so an unbound upload is bytes on disk that nobody can
+ * ever fetch. The binding runs in the same commit as the topic for that reason.
+ * 把指名附件指向承载它们的话题。没有这一步，上传会成功而文件不可达：`downloadAttachment` 拒绝 `topicId` 仍为 null
+ * 的附件，因此未绑定的上传就是磁盘上谁也取不到的字节。正因如此，绑定与话题在同一次提交里完成。
+ * @param manager - the entity manager.
+ * @param topicId - the topic that now carries them.
+ * @param attachmentIds - the attachment ids.
+ */
+async function bindAttachments(manager: EntityManager, topicId: string, attachmentIds: readonly string[]): Promise<void> {
+  for (const attachmentId of attachmentIds) {
+    if (attachmentId === '') continue
+    await manager.update('Attachment', { id: attachmentId }, { topic_id: topicId }).catch((error: unknown) => {
+      const reason = error instanceof Error ? error.message : String(error)
+      process.stderr.write(`[forum] attachment bind failed: ${reason}` + '\n')
+    })
+  }
 }
 
 /**
@@ -267,10 +226,7 @@ async function applyEdit(manager: EntityManager, id: string, patch: TopicEdit, n
   await manager.update('Topic', { id }, values)
   // 标签整体替换：设计把标签当集合而不是增量。
   // Tags are replaced wholesale: the design treats them as a set rather than a delta.
-  await manager.delete('TopicTag', { topic_id: id })
-  for (const name of patch.tags ?? []) {
-    await manager.insert('TopicTag', { id: `tt-${id}-${name}`, topic_id: id, tag_name: name })
-  }
+  await bindTags(manager, id, patch.tags ?? [])
   const facts = await readTopicFacts(manager, id)
   if (facts === undefined) throw new Error(`forum: topic ${id} vanished during an edit`)
   return facts
@@ -313,28 +269,10 @@ async function approveTopic(manager: EntityManager, id: string, now: number): Pr
 }
 
 /**
- * Translate a stored numeric status into the design's status name.
- *
- * The design's states are named (`published`/`deleted`/`pendingReview`) while storage
- * keeps the numbers data.md §3.1 fixes. Translating at the boundary keeps every domain
- * function reading names and every query writing numbers.
- * 把存储的数字状态翻译成设计里的状态名。设计的状态是命名的（`published`/`deleted`/`pendingReview`），而存储保留
- * data.md §3.1 固定的数字。在边界翻译，使每个领域函数读名字、每个查询写数字。
- * @param stored - the stored value.
- * @returns the status name.
- */
-function statusOf(stored: unknown): ContentStatus {
-  const code = Number(stored ?? 0)
-  if (code === STATUS_CODE.deleted) return 'deleted'
-  if (code === STATUS_CODE.pendingReview) return 'pendingReview'
-  return 'published'
-}
-
-/**
  * Record or clear a question's acceptance.
  *
- * Accepting writes the answer id and the solve time; clearing empties both and returns
- * the question to unsolved, which is what makes a mistaken acceptance reversible.
+ * Accepting writes the answer id and the solve time; clearing empties both and returns the
+ * question to unsolved, which is what makes a mistaken acceptance reversible.
  * 记录或清除问答的采纳。采纳写入答案编号与解决时间；清除把两者清空并让问题回到未解决，这正是误采纳可撤销的原因。
  * @param manager - the entity manager.
  * @param id - the topic id.
@@ -371,49 +309,4 @@ async function setFlag(
   const facts = await readTopicFacts(manager, id)
   if (facts === undefined) throw new Error(`forum: topic ${id} does not exist`)
   return facts
-}
-
-/**
- * Read one article's mutable facts.
- * @param manager - the entity manager.
- * @param id - the article id.
- * @returns the facts, or `undefined`.
- */
-async function readArticleFacts(manager: EntityManager, id: string): Promise<ArticleFacts | undefined> {
-  const row = await manager.findOne('Article', { where: { id } as never })
-  if (row === null || row === undefined) return undefined
-  const stored = row as Record<string, unknown>
-  return {
-    id: String(stored.id) as ArticleId,
-    authorId: String(stored.author_id) as MemberId,
-    status: statusOf(stored.status),
-  }
-}
-
-/**
- * Soft-delete an article and roll back its author counter.
- * @param manager - the entity manager.
- * @param id - the article id.
- * @param now - the instant.
- * @returns the deleted facts.
- */
-async function removeArticle(manager: EntityManager, id: string, now: number): Promise<ArticleFacts> {
-  const facts = await readArticleFacts(manager, id)
-  if (facts === undefined) throw new Error(`forum: article ${id} does not exist`)
-  await manager.update('Article', { id }, { status: STATUS_CODE.deleted, update_time: now })
-  return { ...facts, status: DELETED }
-}
-
-/**
- * Publish a pending article and add its author-counter contribution.
- * @param manager - the entity manager.
- * @param id - the article id.
- * @param now - the instant.
- * @returns the published facts.
- */
-async function approveArticle(manager: EntityManager, id: string, now: number): Promise<ArticleFacts> {
-  const facts = await readArticleFacts(manager, id)
-  if (facts === undefined) throw new Error(`forum: article ${id} does not exist`)
-  await manager.update('Article', { id }, { status: STATUS_CODE.published, update_time: now })
-  return { ...facts, status: PUBLISHED }
 }

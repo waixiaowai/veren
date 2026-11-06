@@ -20,7 +20,7 @@ export const NS = 'forum'
 export type ForumKey =
   | 'site' | 'siteSubtitle' | 'home' | 'topics' | 'articles' | 'search' | 'messages' | 'favorites' | 'console'
   | 'consoleOverview' | 'consoleTopics' | 'consoleUsers' | 'consoleReports' | 'consoleSettings'
-  | 'loading' | 'failed' | 'retry' | 'loadMore' | 'endOfList'
+  | 'loading' | 'failed' | 'retry' | 'loadMore' | 'endOfList' | 'back' | 'pinned'
   | 'emptyTopicsTitle' | 'emptyTopicsBody' | 'emptyMessagesTitle' | 'emptyMessagesBody'
   | 'noPermissionTitle' | 'noPermissionBody' | 'noRecordsTitle' | 'noRecordsBody'
   | 'replies' | 'noReplies' | 'replyPlaceholder' | 'submitReply' | 'accepted' | 'acceptAnswer' | 'loginToReply'
@@ -37,6 +37,7 @@ export const en: Readonly<Record<ForumKey, string>> = {
   articles: 'Articles',
   search: 'Search',
   messages: 'Messages',
+  back: 'Back to list',
   favorites: 'Favorites',
   console: 'Console',
   consoleOverview: 'Overview',
@@ -62,6 +63,7 @@ export const en: Readonly<Record<ForumKey, string>> = {
   replyPlaceholder: 'Write your reply',
   submitReply: 'Post reply',
   accepted: 'Accepted',
+  pinned: 'Pinned',
   acceptAnswer: 'Accept this answer',
   loginToReply: 'Sign in to reply.',
   markAllRead: 'Mark all as read',
@@ -86,6 +88,7 @@ export const zh: Readonly<Record<ForumKey, string>> = {
   articles: '文章',
   search: '搜索',
   messages: '我的消息',
+  back: '返回列表',
   favorites: '我的收藏',
   console: '运营台',
   consoleOverview: '概览',
@@ -111,6 +114,7 @@ export const zh: Readonly<Record<ForumKey, string>> = {
   replyPlaceholder: '写下你的回复',
   submitReply: '发表回复',
   accepted: '已采纳',
+  pinned: '置顶',
   acceptAnswer: '采纳这个答案',
   loginToReply: '登录后即可回复。',
   markAllRead: '全部标为已读',

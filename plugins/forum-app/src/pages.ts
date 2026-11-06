@@ -29,6 +29,7 @@ import { FORUM_APP_ID, FORUM_PAGES, type ForumPage } from './catalog.ts'
 import {
   ArticleDetailPage, ArticleListPage, HomePage, SearchPage, TopicDetailPage, TopicListPage,
 } from './pages-browse.tsx'
+import { TasksPage } from './pages-extended.tsx'
 import {
   DashboardReportsPage, DashboardSettingsPage, DashboardTopicsPage, DashboardUsersPage,
   FavoritesPage, MessagesPage, OverviewPage,
@@ -81,6 +82,7 @@ export const BROWSE_PAGES: readonly PagePair[] = [
   { body: ArticleListPage, meta: metaOf('articles', '文章列表：站点的长文。', false) },
   { body: ArticleDetailPage, meta: metaOf('article', '文章详情：标题、作者与正文。', false) },
   { body: SearchPage, meta: metaOf('search', '搜索：在 URL 上带 `?q=关键词` 检索话题、文章与成员。', false) },
+  { body: TasksPage, meta: metaOf('tasks', '任务中心：站点的积分任务、周期与奖励。', false) },
 ]
 
 /** The member and console pages, each paired with its body. 成员与运营台页面，各与正文配对。 */
@@ -88,14 +90,14 @@ export const MEMBER_PAGES: readonly PagePair[] = [
   { body: MessagesPage, meta: metaOf('messages', '我的消息：发给当前会话主体的站内信与未读数。', false) },
   { body: FavoritesPage, meta: metaOf('favorites', '我的收藏：当前会话主体收藏的内容。', false) },
   { body: OverviewPage, meta: metaOf('dashboard', '运营概览：指标、待办与最近内容。需要 `dashboard.view`。', false) },
-  { body: DashboardTopicsPage, meta: metaOf('dashboard-topics', '话题管理：分页的话题列表，审核与删除都以编号为目标。需要 `dashboard.topic.view`。', false) },
-  { body: DashboardUsersPage, meta: metaOf('dashboard-users', '成员管理：分页的成员列表，禁言以成员编号为目标。需要 `dashboard.user.view`。', false) },
-  { body: DashboardReportsPage, meta: metaOf('dashboard-reports', '举报处理：待处理与已处理的举报。需要 `dashboard.userReport.view`。', false) },
-  { body: DashboardSettingsPage, meta: metaOf('dashboard-settings', '站点设置：分区表单；保存是一次提交，任一字段非法则整份不写入。需要 `dashboard.setting.view`。', false) },
+  { body: DashboardTopicsPage, meta: metaOf('dashboard-topics', '话题管理：分页的话题列表，只读；审核与删除的接口尚未实现。需要 `dashboard.topic.view`。', false) },
+  { body: DashboardUsersPage, meta: metaOf('dashboard-users', '成员管理：分页的成员列表，只读；禁言与改密的接口尚未实现。需要 `dashboard.user.view`。', false) },
+  { body: DashboardReportsPage, meta: metaOf('dashboard-reports', '举报处理：待处理与已处理的举报列表，只读；裁决接口尚未实现。需要 `dashboard.userReport.view`。', false) },
+  { body: DashboardSettingsPage, meta: metaOf('dashboard-settings', '站点设置：读取公开配置（标题、描述、内容模块开关），只读；其余分区与写入接口尚未实现。需要 `dashboard.setting.view`。', false) },
 ]
 
 /** Pages the catalogue names but this application deliberately does not register. 目录点名但本应用刻意不登记的页面。 */
-export const UNREGISTERED_EXPLICITLY: readonly string[] = ['compose', 'tasks']
+export const UNREGISTERED_EXPLICITLY: readonly string[] = ['compose']
 
 /** Every page the application registers, in catalogue order. 应用登记的每个页面，按目录顺序。 */
 export const ALL_PAGES: readonly PagePair[] = [...BROWSE_PAGES, ...MEMBER_PAGES]

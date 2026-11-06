@@ -19,7 +19,7 @@ import {
   asAttachmentId, domainError,
   type AttachmentId, type MemberId, type Timestamp,
 } from '@veren/forum-domain'
-import type { MediaDeps } from './ports.ts'
+import type { AttachmentRow, MediaDeps } from './ports.ts'
 import {
   assertDownloadScore, assertExtensionAllowed, assertFileName, assertSizeWithin, sniffImageType,
 } from './policy.ts'
@@ -99,11 +99,7 @@ export async function uploadAttachment(
 ): Promise<UploadedAttachment> {
   const snapshot = await deps.config.snapshot()
   if (!snapshot.attachment.enabled) throw domainError('本站未开启附件功能')
-  assertFileName(input.fileName)
-  assertExtensionAllowed(input.fileName, snapshot.attachment.allowedTypes)
-  assertSizeWithin(input.bytes.length, snapshot.attachment.maxSizeMB)
-  const downloadScore = input.downloadScore ?? 0
-  assertDownloadScore(downloadScore)
+  const downloadScore = assertUploadShape(input, snapshot.attachment.allowedTypes, snapshot.attachment.maxSizeMB)
 
   const stored = await deps.driver.put({
     fileName: input.fileName,
@@ -111,7 +107,61 @@ export async function uploadAttachment(
     size: input.bytes.length,
     bytes: input.bytes,
   })
-  const row = await deps.attachments.insert({
+  const row = await deps.attachments.insert(attachmentRowOf(input, stored, downloadScore))
+  return {
+    id: row.id,
+    fileName: row.fileName,
+    fileSize: row.fileSize,
+    fileType: row.fileType,
+    downloadScore: row.downloadScore,
+    url: row.fileUrl,
+  }
+}
+
+/** What one upload request carries, as the checks and the row both read it. 一次上传请求携带的事实，供检查与行共同读取。 */
+interface UploadShape {
+  readonly memberId: MemberId
+  readonly fileName: string
+  readonly id: string
+  readonly bytes: Uint8Array
+  readonly downloadScore?: number | undefined
+  readonly contentType: string
+}
+
+/**
+ * Refuse an upload that breaks the site's rules, answering the price it will carry.
+ *
+ * Every check runs before the driver writes a byte: a refused upload leaves no orphan object in
+ * storage, which is the whole reason this is separate from the write.
+ * 拒绝不合站点规则的上传，并给出它将携带的价格。每一项检查都在驱动写入任何字节之前运行：被拒的上传不会在存储里留下
+ * 孤儿对象，而这正是它与写入分开的全部理由。
+ * @param input - the upload request.
+ * @param allowedTypes - the extensions the site accepts.
+ * @param maxSizeMB - the largest accepted upload, in megabytes.
+ * @returns the download price.
+ */
+function assertUploadShape(input: UploadShape, allowedTypes: readonly string[], maxSizeMB: number): number {
+  assertFileName(input.fileName)
+  assertExtensionAllowed(input.fileName, allowedTypes)
+  assertSizeWithin(input.bytes.length, maxSizeMB)
+  const downloadScore = input.downloadScore ?? 0
+  assertDownloadScore(downloadScore)
+  return downloadScore
+}
+
+/**
+ * Project one upload onto the stored attachment row.
+ * @param input - the upload request.
+ * @param stored - where the driver put the bytes.
+ * @param downloadScore - the price the checks settled.
+ * @returns the row.
+ */
+function attachmentRowOf(
+  input: UploadShape,
+  stored: { readonly url: string, readonly key: string },
+  downloadScore: number,
+): AttachmentRow {
+  return {
     id: asAttachmentId(input.id),
     topicId: null,
     uploaderId: input.memberId,
@@ -123,14 +173,6 @@ export async function uploadAttachment(
     downloadCount: 0,
     status: 'active',
     storageKey: stored.key,
-  })
-  return {
-    id: row.id,
-    fileName: row.fileName,
-    fileSize: row.fileSize,
-    fileType: row.fileType,
-    downloadScore: row.downloadScore,
-    url: row.fileUrl,
   }
 }
 

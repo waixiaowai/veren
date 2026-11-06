@@ -145,3 +145,43 @@ export const MigrationSchema = new EntitySchema<MigrationEntity>({
   },
   indices: [unique('forum_migrations_version_uq', ['version'])],
 })
+
+
+/**
+ * The `search_documents` table: the index the search backend reads (discover.md §3).
+ *
+ * A table rather than an in-memory map so a rebuild survives a restart. The row keeps the
+ * plain-text body the indexer produced, which is why `body` is not the topic's content
+ * column: markup must not be matched.
+ * `search_documents` 表：检索后端读取的索引（discover.md §3）。是一张表而不是内存映射，因此重建能跨重启存活。
+ * 行里保存索引器产出的纯文本正文，这正是 `body` 不是话题内容列的原因：标记不该参与匹配。
+ */
+export interface SearchDocumentEntity {
+  id: string
+  kind: string
+  doc_id: string
+  title: string
+  body: string
+  tags: string
+  category_id: string
+  published_at: number
+  indexed_at: number
+}
+
+/** The `search_documents` table. `search_documents` 表。 */
+export const SearchDocumentSchema = new EntitySchema<SearchDocumentEntity>({
+  name: 'SearchDocument',
+  tableName: 'search_documents',
+  columns: {
+    id: { type: 'varchar', length: 96, primary: true },
+    kind: { type: 'varchar', length: 16 },
+    doc_id: { type: 'varchar', length: 64 },
+    title: { type: 'varchar', length: 255 },
+    body: { type: 'text' },
+    tags: { type: 'text', default: '[]' },
+    category_id: { type: 'varchar', length: 64, default: '' },
+    published_at: { type: 'bigint', default: 0 },
+    indexed_at: { type: 'bigint', default: 0 },
+  },
+  indices: [unique('forum_search_documents_uq', ['kind', 'doc_id'])],
+})

@@ -75,6 +75,13 @@ const PAGE_MAP_EXEMPT = new Map([
  */
 const KNOWN_DRIFTS = [
   {
+    owner: 'forum-app (metaOf 工厂产物)',
+    key: 'entry@forum',
+    reason: '论坛应用的 meta 全部由 metaOf(key, …) 生成，审计只解析传给 pages.register 的对象字面量、看不见工厂里的 name，'
+      + '因此 entry: \'home\' 与其注册页对不上；应用确实注册了 home（plugins/forum-app/tests 有用例守住），'
+      + '等审计支持工厂产物或元数据改为字面量后删行',
+  },
+  {
     owner: 'page-registry/page-block.ts (taskBlock)',
     key: 'host-text:task_complete@',
     reason: 'TASK 块文本指名 task_complete/task_fail，但 task-workbench 与 sub2api/person-agent 的页面挂自己的 complete/abandon 面'
