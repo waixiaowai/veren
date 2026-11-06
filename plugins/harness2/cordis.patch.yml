@@ -1,0 +1,18 @@
+# @veren/harness2 profile overlay — the three read-only core domains.
+# @veren/harness2 的 profile 叠加层 —— 三个只读核心域。
+#
+# 本组合包挂载后提供 catalog / recursion / score 三个服务：它们只从运行根
+# 目录产物重建读模型，不写产物、不改分数、不生成新事实。配置只声明运行
+# 根路径与页面默认分页；其余口径一律来自产物本身（单一事实来源）。
+# Mounting provides the catalog / recursion / score services: they only rebuild
+# a read model from runs-root artifacts, never write artifacts, recompute scores,
+# or invent facts. Config declares just the runs root and default page size;
+# every other caliber fact comes from the artifacts themselves.
+- insert:
+    - id: harness2
+      name: '@veren/harness2'
+      config:
+        # 运行根目录（唯一事实来源）绝对路径 / absolute runs-root path
+        runsRoot: ''
+        # 列表默认分页 / default list page size
+        defaultLimit: 50

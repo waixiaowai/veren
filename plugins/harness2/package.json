@@ -1,0 +1,53 @@
+{
+  "name": "@veren/harness2",
+  "displayName": "Harness² Core Domains",
+  "version": "0.1.0",
+  "description": "Use when a DSH composition must expose the read-only core domains of the Harness² experiment console over a runs-root of CLI-produced artifacts: it provides the catalog (consistent indexing), recursion (evidence-chain reconstruction) and score (measurement + warnings) services that every console page queries, rebuilt only from files and never writing new facts; skip it when you only need the peripheral modules (gateway/stream/launch/browse/export) or a different experiment backend.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml"
+  },
+  "files": [
+    "dist",
+    "cordis.patch.yml",
+    "README.md",
+    "README.cn.md"
+  ],
+  "engines": {
+    "dsh": ">=0.2.1-rc.2 <0.3.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "pnpm run build",
+    "test": "vitest run --no-fsModuleCache",
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.5"
+  },
+  "dependencies": {
+    "@deepseek-ai/schemastery": "^3.18.4",
+    "@veren/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "^4.0.5",
+    "@deepseek-ai/schemastery": "^3.18.4",
+    "@types/node": "^26.6.5",
+    "@veren/core": "workspace:*",
+    "typescript": "^5.9.3",
+    "vitest": "^5.0.4"
+  },
+  "license": "MIT"
+}
