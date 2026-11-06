@@ -88,28 +88,88 @@ export const BREAKPOINTS = { sm: 640, md: 768, lg: 1024, xl: 1280 } as const
  * Render the token block as CSS declarations.
  *
  * Emitted once per activation into the page's stylesheet, so every rule below can
- * write `var(--forum-primary)` and never a literal.
+ * write `var(--forum-primary)` and never a literal. The dark palette follows the host
+ * two ways: `body[data-ds-dark-theme]` is what the host's theme presenter writes, and
+ * the media query covers a guest preview outside the host shell — the attribute wins
+ * because it appears later and names the host's actual choice.
  * 把令牌块渲染成 CSS 声明。每次激活注入页面样式表一次，因此下面每条规则都可以写 `var(--forum-primary)` 而永不写
- * 字面值。
+ * 字面值。暗色调色板以两种方式跟随宿主：`body[data-ds-dark-theme]` 是宿主主题呈现器写入的属性，媒体查询则覆盖宿主外壳
+ * 之外的访客预览——属性写在后面且直接指名宿主的真实选择，因此属性获胜。
  * @returns the `:root` and dark-theme declarations.
  */
 export function tokenCss(): string {
-  const light = Object.entries(COLOR_TOKENS)
-    .map(([name, value]) => `  --forum-${kebab(name)}: ${value.light};`)
+  return [
+    ':root {',
+    colourBlock('light'), spacingBlock(), radiusBlock(), motionBlock(), layoutBlock(), typeBlock(), shadowBlock(),
+    '}',
+    '@media (prefers-color-scheme: dark) {',
+    ':root {', colourBlock('dark'), '}',
+    '}',
+    // 宿主暗色主题：跟随 `body[data-ds-dark-theme]`（ThemePresenter 写入），亮色令牌在宿主明确选暗时被覆盖。
+    // Host dark theme: follow `body[data-ds-dark-theme]` (written by the ThemePresenter); the
+    // light tokens are overridden when the host has explicitly chosen dark.
+    'body[data-ds-dark-theme] {',
+    colourBlock('dark'),
+    '}',
+    // 减少动态效果时全部动画降级为直接切换（ui.md §2）。
+    '@media (prefers-reduced-motion: reduce) {',
+    ':root {', '  --forum-motion-fast: 0ms linear;', '  --forum-motion-base: 0ms linear;', '  --forum-motion-slow: 0ms linear;', '}',
+    '}',
+  ].join('\n')
+}
+
+/**
+ * The colour tokens as declarations, for one theme.
+ * 一套主题下的颜色令牌声明。
+ * @param theme - which of the two sets to emit.
+ * @returns the declarations.
+ */
+function colourBlock(theme: 'light' | 'dark'): string {
+  return Object.entries(COLOR_TOKENS)
+    .map(([name, value]) => `  --forum-${kebab(name)}: ${value[theme]};`)
     .join('\n')
-  const dark = Object.entries(COLOR_TOKENS)
-    .map(([name, value]) => `  --forum-${kebab(name)}: ${value.dark};`)
-    .join('\n')
-  const spacing = Object.entries(SPACING)
+}
+
+/**
+ * The spacing steps as declarations.
+ * 间距档的声明。
+ * @returns the declarations.
+ */
+function spacingBlock(): string {
+  return Object.entries(SPACING)
     .map(([name, value]) => `  --forum-space-${name}: ${value}px;`)
     .join('\n')
-  const radius = Object.entries(RADIUS)
+}
+
+/**
+ * The radius steps as declarations.
+ * 圆角档的声明。
+ * @returns the declarations.
+ */
+function radiusBlock(): string {
+  return Object.entries(RADIUS)
     .map(([name, value]) => `  --forum-radius-${name}: ${value}rem;`)
     .join('\n')
-  const motion = Object.entries(MOTION)
+}
+
+/**
+ * The motion tiers as declarations.
+ * 动效档的声明。
+ * @returns the declarations.
+ */
+function motionBlock(): string {
+  return Object.entries(MOTION)
     .map(([name, value]) => `  --forum-motion-${name}: ${value.ms}ms ${value.curve};`)
     .join('\n')
-  const layout = [
+}
+
+/**
+ * The layout metrics and the avatar ladder as declarations.
+ * 布局度量与头像档的声明。
+ * @returns the declarations.
+ */
+function layoutBlock(): string {
+  return [
     `  --forum-content-max: ${LAYOUT.contentMax}px;`,
     `  --forum-content-reading: ${LAYOUT.readingMax}px;`,
     `  --forum-content-prose: ${LAYOUT.proseMax}px;`,
@@ -117,25 +177,29 @@ export function tokenCss(): string {
     `  --forum-avatar-md: ${AVATAR.md}px;`,
     `  --forum-avatar-lg: ${AVATAR.lg}px;`,
   ].join('\n')
-  const type = Object.entries(TYPE_SCALE)
+}
+
+/**
+ * The type scale as declarations: a size and a weight per level.
+ * 字号层级的声明：每一级一个字号与一个字重。
+ * @returns the declarations.
+ */
+function typeBlock(): string {
+  return Object.entries(TYPE_SCALE)
     .map(([name, value]) => `  --forum-type-${kebab(name)}-size: ${value.size}rem;\n  --forum-type-${kebab(name)}-weight: ${value.weight};`)
     .join('\n')
-  const shadows = [
+}
+
+/**
+ * The three elevation shadows as declarations.
+ * 三档高程阴影的声明。
+ * @returns the declarations.
+ */
+function shadowBlock(): string {
+  return [
     '  --forum-shadow-card: 0 1px 2px color-mix(in oklch, var(--forum-foreground) 6%, transparent);',
     '  --forum-shadow-hover: 0 6px 20px color-mix(in oklch, var(--forum-foreground) 10%, transparent);',
     '  --forum-shadow-overlay: 0 18px 48px color-mix(in oklch, var(--forum-foreground) 20%, transparent);',
-  ].join('\n')
-  return [
-    ':root {',
-    light, spacing, radius, motion, layout, type, shadows,
-    '}',
-    '@media (prefers-color-scheme: dark) {',
-    ':root {', dark, '}',
-    '}',
-    // 减少动态效果时全部动画降级为直接切换（ui.md §2）。
-    '@media (prefers-reduced-motion: reduce) {',
-    ':root {', '  --forum-motion-fast: 0ms linear;', '  --forum-motion-base: 0ms linear;', '  --forum-motion-slow: 0ms linear;', '}',
-    '}',
   ].join('\n')
 }
 

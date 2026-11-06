@@ -13,7 +13,7 @@ import type {} from '@deepseek-ai/dsh-llm'
 import z from '@deepseek-ai/schemastery'
 import { WorkbuddyAdapter } from './adapter.ts'
 import { WorkbuddyCatalog } from './catalog.ts'
-import { resolveConfig, type Config as ConfigShape } from './config.ts'
+import { resolveConfig, type Config as ConfigShape, type ResolvedConfig } from './config.ts'
 import { registerWorkbuddyFlow } from './auth-flow.ts'
 import { WorkbuddyGatewayService } from './gateway-remote.ts'
 import { WorkbuddyAccounts } from './state-store.ts'
@@ -61,7 +61,29 @@ export function apply(ctx: Context, config: ConfigShape): void {
   const accounts = new WorkbuddyAccounts(ctx)
   const catalog = new WorkbuddyCatalog(resolved, accounts)
   registerWorkbuddyFlow(ctx, { config: resolved, accounts, catalog })
-  const adapter = new WorkbuddyAdapter({
+  const disposeRoutes = registerRoute(ctx, buildAdapter(ctx, resolved, accounts, catalog))
+  if (disposeRoutes === undefined) return
+  ctx.effect(() => disposeRoutes, 'workbuddy-auth.registerAdapter')
+  ctx.plugin(WorkbuddyGatewayService, accounts)
+}
+
+/**
+ * 构造适配器：配置、账号仓、目录，以及可选的附件接缝。
+ * Build the adapter: the configuration, the account store, the catalog and the
+ * optional attachment seam.
+ * @param ctx - the host context.
+ * @param resolved - the resolved configuration.
+ * @param accounts - the account store.
+ * @param catalog - the model catalog.
+ * @returns the adapter.
+ */
+function buildAdapter(
+  ctx: Context,
+  resolved: ResolvedConfig,
+  accounts: WorkbuddyAccounts,
+  catalog: WorkbuddyCatalog,
+): WorkbuddyAdapter {
+  return new WorkbuddyAdapter({
     config: resolved,
     accounts,
     catalog,
@@ -70,16 +92,23 @@ export function apply(ctx: Context, config: ConfigShape): void {
     // as usual and only image requests fail loud.
     resolveAttachments: () => ctx.get('attachments'),
   })
-  let disposeRoutes: (() => void) | undefined
+}
+
+/**
+ * 注册 `workbuddy` 路由；宿主已占用该路由时让位。
+ * Register the `workbuddy` route, yielding when the host already owns it.
+ * @param ctx - the host context.
+ * @param adapter - the adapter to register.
+ * @returns the disposer, or `undefined` when the route was already owned.
+ */
+function registerRoute(ctx: Context, adapter: WorkbuddyAdapter): (() => void) | undefined {
   try {
-    disposeRoutes = ctx.llm.registerAdapter(['workbuddy'], adapter)
+    return ctx.llm.registerAdapter(['workbuddy'], adapter)
   } catch (error) {
     if (error instanceof LlmError && error.code === 'DUPLICATE_ADAPTER') {
       ctx.logger.warn({ eq: 'workbuddy-auth' }, 'the "workbuddy" route is already owned; yielding')
-      return
+      return undefined
     }
     throw error
   }
-  ctx.effect(() => disposeRoutes, 'workbuddy-auth.registerAdapter')
-  ctx.plugin(WorkbuddyGatewayService, accounts)
 }

@@ -19,6 +19,8 @@ const VISIBLE = [
   'messages', 'back', 'retry', 'endOfList', 'pinned',
   'accepted', 'acceptAnswer', 'loginToReply', 'cancel',
   'submitReply', 'refresh', 'markAllRead',
+  'replies', 'noReplies', 'noRepliesBody',
+  'replyTo', 'replyToComment', 'collapseThread', 'expandThread', 'replyDepthLimit',
 ] as const
 
 describe('every visible label follows the language', () => {

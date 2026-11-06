@@ -61,10 +61,21 @@ export function requireServices(): {
   return services
 }
 
-/** 归属解析：会话头 agentPreset——与页面工具取调用者的口径同源；身份不进 URL
- * / owner resolution: the session header's agentPreset — the same face the page tools read their caller from; identity never enters the url */
-export function ownerOf(agent: Agent): string | null {
-  return (agent.session as { header?: { agentPreset?: string } } | undefined)?.header?.agentPreset ?? null
+/** 归属解析：绑定的人优先（agent-person 认识时），否则会话头钉住的职业——与页面
+ * 工具取调用者的口径同源（person:/preset: 命名空间）；身份不进 URL
+ * / owner resolution: the bound person first (when agent-person knows one),
+ * else the session header's pinned profession — the same face the page tools
+ * read their caller from (person:/preset: namespaces); identity never enters the url */
+export async function ownerOf(agent: Agent): Promise<string | null> {
+  const persons = agent.ctx.get('agent-person') as { personOf?: (sessionId: string) => Promise<{ id: string } | null> } | undefined
+  if (persons?.personOf !== undefined) {
+    try {
+      const person = await persons.personOf(agent.session.header.id)
+      if (person !== null) return `person:${person.id}`
+    } catch { /* fall through to the profession view 退回职业视图 */ }
+  }
+  const preset = (agent.session as { header?: { agentPreset?: string } } | undefined)?.header?.agentPreset
+  return preset === undefined ? null : `preset:${preset}`
 }
 
 /** 列表页首屏快照形状（归属未知时 available=false，不编造数据）
@@ -96,7 +107,7 @@ export function renderListFirstScreen(snap: NotebookListFirstScreen): string {
     return '归属未知：本页拿不到当前会话的预设。如实告知用户；可用 list_notes 自行取列表，但不要编造笔记。'
   }
   if (snap.notes.length === 0 && snap.intake.fleet.length === 0) {
-    return `预设 ${snap.owner ?? '未知'} 的卡片盒还是空的——有原始想法就用 capture_note 捕获闪念，想清楚了一卡一想法就用 write_note 写永久卡。`
+    return `归属 ${snap.owner ?? '未知'} 的卡片盒还是空的——有原始想法就用 capture_note 捕获闪念，想清楚了一卡一想法就用 write_note 写永久卡。`
   }
   const rows = snap.notes.map((note) => `- **${note.id}** ${note.title}（${note.kind === 'fleeting' ? '闪念' : note.kind === 'project' ? '项目' : '永久'}，更新于 ${note.updatedAt}）\n  ${note.excerpt}`)
   const hubs = renderHubs(snap.hubs)
@@ -185,7 +196,7 @@ function renderIncoming(links: CardLinkView | null): string {
 /** 列表页首屏读取（组件体 lifecycle 的读半边；失败态也是信息）
  * / the list page's first-screen read (the read half of the body's lifecycle; failures are information too) */
 export async function listFirstScreenText(agent: Agent): Promise<string> {
-  const owner = ownerOf(agent)
+  const owner = await ownerOf(agent)
   if (owner === null) {
     return renderListFirstScreen({ available: false, owner: null, notes: [], hubs: [], stale: [], riddles: [], intake: { fleet: [], overdue: [] } })
   }
@@ -212,7 +223,7 @@ export async function listFirstScreenText(agent: Agent): Promise<string> {
 
 /** 详情页首屏读取 / the note page's first-screen read */
 export async function noteFirstScreenText(agent: Agent, noteId: string): Promise<string> {
-  const owner = ownerOf(agent)
+  const owner = await ownerOf(agent)
   if (owner === null) return renderNoteFirstScreen({ owner: null, note: null }, noteId)
   const port = requireServices().port()
   try {

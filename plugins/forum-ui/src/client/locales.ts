@@ -23,7 +23,8 @@ export type ForumKey =
   | 'loading' | 'failed' | 'retry' | 'loadMore' | 'endOfList' | 'back' | 'pinned'
   | 'emptyTopicsTitle' | 'emptyTopicsBody' | 'emptyMessagesTitle' | 'emptyMessagesBody'
   | 'noPermissionTitle' | 'noPermissionBody' | 'noRecordsTitle' | 'noRecordsBody'
-  | 'replies' | 'noReplies' | 'replyPlaceholder' | 'submitReply' | 'accepted' | 'acceptAnswer' | 'loginToReply'
+  | 'replies' | 'noReplies' | 'noRepliesBody' | 'replyPlaceholder' | 'submitReply' | 'accepted' | 'acceptAnswer' | 'loginToReply'
+  | 'replyTo' | 'replyToComment' | 'collapseThread' | 'expandThread' | 'replyDepthLimit'
   | 'markAllRead' | 'unread' | 'read'
   | 'previousPage' | 'nextPage' | 'refresh' | 'cancel' | 'confirm' | 'delete'
   | 'settingsSections' | 'settingsSaveOnce'
@@ -32,6 +33,15 @@ export type ForumKey =
   | 'justNow' | 'minuteAgo' | 'minutesAgo' | 'hourAgo' | 'hoursAgo' | 'dayAgo' | 'daysAgo'
   | 'latest' | 'hot' | 'categories' | 'allCategories' | 'recommended' | 'solved' | 'trending' | 'noTrending'
   | 'inboxSubtitle' | 'emptyFilteredTitle' | 'emptyFilteredBody' | 'clearFilter' | 'joinDiscussion'
+  | 'compose' | 'publish' | 'publishFailed' | 'publishDone' | 'postKind' | 'kindTopic' | 'chooseCategory'
+  | 'titleLabel' | 'titlePlaceholder' | 'contentLabel' | 'contentPlaceholder' | 'tagsLabel' | 'tagsPlaceholder'
+  | 'titleTooShort' | 'contentTooShort' | 'categoryRequired'
+  | 'like' | 'liked' | 'favorite' | 'favorited' | 'loginToAct'
+  | 'searchPlaceholder' | 'member' | 'searchIdleTitle' | 'searchIdleBody' | 'noHitsTitle' | 'noHitsBody'
+  | 'statusLabel' | 'statusPublished' | 'statusPending' | 'statusDeleted' | 'createdAtLabel' | 'actionsLabel'
+  | 'actRecommend' | 'actSticky' | 'actSolve' | 'actRestore' | 'actAudit'
+  | 'profileOf' | 'joinedAt' | 'scoreLabel' | 'levelLabel' | 'myFavorites'
+  | 'noFavoritesTitle' | 'noFavoritesBody' | 'favoriteGone' | 'profileMissing'
 
 /** The English dictionary. 英文字典。 */
 export const en: Readonly<Record<ForumKey, string>> = {
@@ -65,12 +75,18 @@ export const en: Readonly<Record<ForumKey, string>> = {
   noRecordsBody: 'This filter has no results; clear it and try again.',
   replies: 'Replies',
   noReplies: 'No replies yet',
+  noRepliesBody: 'Be the first to reply.',
   replyPlaceholder: 'Write your reply',
   submitReply: 'Post reply',
   accepted: 'Accepted',
   pinned: 'Pinned',
   acceptAnswer: 'Accept this answer',
   loginToReply: 'Sign in to reply.',
+  replyTo: 'Reply',
+  replyToComment: 'Reply to this comment',
+  collapseThread: 'Collapse replies',
+  expandThread: 'Expand replies',
+  replyDepthLimit: 'This comment is at the deepest reply level, so it cannot be answered.',
   markAllRead: 'Mark all as read',
   unread: 'Unread',
   read: 'Read',
@@ -116,6 +132,53 @@ export const en: Readonly<Record<ForumKey, string>> = {
   emptyFilteredBody: 'Try another sort or board, or clear the filters to see everything.',
   clearFilter: 'Clear filters',
   joinDiscussion: 'Join the discussion',
+  compose: 'Compose',
+  publish: 'Publish',
+  publishFailed: 'The post was not published.',
+  publishDone: 'Published. Opening your topic…',
+  postKind: 'Kind',
+  kindTopic: 'Discussion',
+  chooseCategory: 'Choose a board…',
+  titleLabel: 'Title',
+  titlePlaceholder: 'Say what this post is in one line',
+  contentLabel: 'Body',
+  contentPlaceholder: 'Write the context, the question and your thoughts here.',
+  tagsLabel: 'Tags',
+  tagsPlaceholder: 'Comma separated, e.g. attachments, config',
+  titleTooShort: 'The title needs at least 3 characters.',
+  contentTooShort: 'The body needs at least 5 characters.',
+  categoryRequired: 'Choose a board for this post.',
+  like: 'Like',
+  liked: 'Liked',
+  favorite: 'Favorite',
+  favorited: 'Favorited',
+  loginToAct: 'Sign in to react.',
+  searchPlaceholder: 'Search topics…',
+  member: 'Member',
+  searchIdleTitle: 'Search this community',
+  searchIdleBody: 'Type a keyword to find what has been discussed here.',
+  noHitsTitle: 'Nothing matched',
+  noHitsBody: 'Try a shorter keyword.',
+  statusLabel: 'Status',
+  statusPublished: 'Published',
+  statusPending: 'Pending review',
+  statusDeleted: 'Deleted',
+  createdAtLabel: 'Created',
+  actionsLabel: 'Actions',
+  actRecommend: 'Feature',
+  actSticky: 'Pin',
+  actSolve: 'Mark solved',
+  actRestore: 'Restore',
+  actAudit: 'Review',
+  profileOf: 'Member',
+  joinedAt: 'joined',
+  scoreLabel: 'Points',
+  levelLabel: 'Level',
+  myFavorites: 'My favorites',
+  noFavoritesTitle: 'Nothing saved yet',
+  noFavoritesBody: 'Press "Favorite" on a topic and it will appear here.',
+  favoriteGone: 'Deleted',
+  profileMissing: 'This member could not be found.',
 }
 
 /** The Simplified Chinese dictionary. 简体中文字典。 */
@@ -150,12 +213,18 @@ export const zh: Readonly<Record<ForumKey, string>> = {
   noRecordsBody: '当前筛选没有结果，可以清除筛选后重试。',
   replies: '回复',
   noReplies: '还没有回复',
+  noRepliesBody: '成为第一个回复的人。',
   replyPlaceholder: '写下你的回复',
   submitReply: '发表回复',
   accepted: '已采纳',
   pinned: '置顶',
   acceptAnswer: '采纳这个答案',
   loginToReply: '登录后即可回复。',
+  replyTo: '回复',
+  replyToComment: '回复这条评论',
+  collapseThread: '收起回复',
+  expandThread: '展开回复',
+  replyDepthLimit: '这条评论已处在回复的最深层级，不能再被回复。',
   markAllRead: '全部标为已读',
   unread: '未读',
   read: '已读',
@@ -201,4 +270,51 @@ export const zh: Readonly<Record<ForumKey, string>> = {
   emptyFilteredBody: '换个排序或板块，或者清除筛选看看全部话题。',
   clearFilter: '清除筛选',
   joinDiscussion: '参与讨论',
+  compose: '发布话题',
+  publish: '发布',
+  publishFailed: '帖子没有发布成功。',
+  publishDone: '已发布，正在打开你的话题…',
+  postKind: '类型',
+  kindTopic: '讨论',
+  chooseCategory: '选择板块…',
+  titleLabel: '标题',
+  titlePlaceholder: '用一句话说清这条帖子',
+  contentLabel: '正文',
+  contentPlaceholder: '把背景、问题和你的想法写在这里。',
+  tagsLabel: '标签',
+  tagsPlaceholder: '用逗号分隔，如：附件, 配置',
+  titleTooShort: '标题至少需要 3 个字。',
+  contentTooShort: '正文至少需要 5 个字。',
+  categoryRequired: '请为这条帖子选择一个板块。',
+  like: '点赞',
+  liked: '已赞',
+  favorite: '收藏',
+  favorited: '已收藏',
+  loginToAct: '登录后即可操作。',
+  searchPlaceholder: '搜索话题…',
+  member: '成员',
+  searchIdleTitle: '搜索这个社区',
+  searchIdleBody: '输入关键词，找一找这里讨论过的话题。',
+  noHitsTitle: '没有找到相关内容',
+  noHitsBody: '换个更短的关键词再试一次。',
+  statusLabel: '状态',
+  statusPublished: '已发布',
+  statusPending: '待审核',
+  statusDeleted: '已删除',
+  createdAtLabel: '发布时间',
+  actionsLabel: '动作',
+  actRecommend: '推荐',
+  actSticky: '置顶',
+  actSolve: '标记解决',
+  actRestore: '恢复',
+  actAudit: '审核',
+  profileOf: '成员',
+  joinedAt: '加入于',
+  scoreLabel: '积分',
+  levelLabel: '等级',
+  myFavorites: '我的收藏',
+  noFavoritesTitle: '还没有收藏',
+  noFavoritesBody: '在话题详情页点「收藏」，它就会出现在这里。',
+  favoriteGone: '已删除',
+  profileMissing: '找不到这位成员。',
 }

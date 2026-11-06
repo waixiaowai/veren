@@ -20,8 +20,9 @@
  */
 
 import type {
-  ArticleSummaryView, CommentView, SearchHit, TopicDetailView, TopicSummaryView,
+  ArticleSummaryView, SearchHit, TopicDetailView, TopicSummaryView,
 } from './views.ts'
+import { commentTreeOf, type CommentRow } from './comment-tree.ts'
 
 /** The published status code. 已发布状态码。 */
 const PUBLISHED = 0
@@ -42,22 +43,6 @@ export interface TopicRow {
   readonly like_count: number
   readonly qa_status: string
   readonly bounty_score: number
-  readonly status: number
-  readonly create_time: number
-}
-
-/** One stored comment row. 一条存储的评论行。 */
-export interface CommentRow {
-  readonly id: string
-  /** The entity kind the comment hangs off; comments are polymorphic per data.md. 评论挂靠的实体类型；按 data.md 评论是多态的。 */
-  readonly entity_type: string
-  /** The entity the comment hangs off (a topic or an article id). 评论挂靠的实体编号（话题或文章）。 */
-  readonly entity_id: string
-  readonly parent_id: string
-  readonly depth: number
-  readonly author_id: string
-  readonly content: string
-  readonly like_count: number
   readonly status: number
   readonly create_time: number
 }
@@ -125,72 +110,6 @@ export function topicSummaryOf(row: TopicRow, tags: readonly string[] = []): Top
  */
 function asKind(kind: string): TopicSummaryView['kind'] {
   return kind === 'tweet' || kind === 'qa' ? kind : 'topic'
-}
-
-/**
- * Build a reply tree from flat comment rows.
- *
- * Two passes: index every node, then attach children. A single pass would need the
- * parent to exist already, and comment ordering is not guaranteed by the query.
- * 从扁平的评论行构建回复树。两遍：先索引每个节点，再挂接子节点。单遍需要父节点已存在，而查询并不保证评论顺序。
- * @param rows - the stored comment rows, already filtered to published.
- * @returns the top-level replies, oldest first, each with its own tree.
- */
-export function commentTreeOf(rows: readonly CommentRow[]): readonly CommentView[] {
-  const nodes = new Map<string, { view: CommentView, children: CommentView[] }>()
-  for (const row of rows) nodes.set(String(row.id), { view: commentViewOf(row), children: [] })
-  const roots = attachChildren(rows, nodes)
-  for (const node of nodes.values()) {
-    ;(node.view as { replies: readonly CommentView[] }).replies = [...node.children]
-      .sort((left, right) => left.createdAt - right.createdAt)
-  }
-  return roots.sort((left, right) => left.createdAt - right.createdAt)
-}
-
-/**
- * Project one stored comment row onto the view.
- * @param row - the stored row.
- * @returns the view, with an empty reply list.
- */
-function commentViewOf(row: CommentRow): CommentView {
-  return {
-    id: String(row.id),
-    depth: row.depth === 2 ? 2 : 1,
-    author: String(row.author_id),
-    body: String(row.content),
-    createdAt: Number(row.create_time ?? 0),
-    likeCount: Number(row.like_count ?? 0),
-    replies: [],
-  }
-}
-
-/**
- * Attach each node to the parent it names, answering the top-level ones.
- *
- * A reply whose parent is missing is kept as a root rather than dropped: a reply that exists
- * but is unreachable is a defect an operator should see, not one to hide.
- * 把每个节点挂到它指名的父节点上，并给出顶层那些。父节点缺失的回复保留为根而不是丢弃：一条存在却无法到达的回复是
- * 运营者应当看见的缺陷，而不是该被藏起来的东西。
- * @param rows - the stored rows, for their parent ids.
- * @param nodes - the indexed nodes.
- * @returns the top-level replies.
- */
-function attachChildren(
-  rows: readonly CommentRow[],
-  nodes: Map<string, { view: CommentView, children: CommentView[] }>,
-): CommentView[] {
-  const roots: CommentView[] = []
-  for (const row of rows) {
-    const node = nodes.get(String(row.id))
-    if (node === undefined) continue
-    const parent = nodes.get(String(row.parent_id))
-    if (parent === undefined) {
-      roots.push(node.view)
-      continue
-    }
-    parent.children.push(node.view)
-  }
-  return roots
 }
 
 /**

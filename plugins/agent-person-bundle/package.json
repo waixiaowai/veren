@@ -1,0 +1,29 @@
+{
+  "name": "@veren/agent-person-bundle",
+  "displayName": "Veren Agent Person Bundle",
+  "version": "0.1.0",
+  "description": "Use when a profile wants the agent-person capability installed as one bundle row: it inserts the host plugin (persons, session bindings, and prompt injection) above the profile tree; skip it when the host plugin is composed by other means.",
+  "type": "module",
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "files": [
+    "cordis.patch.yml",
+    "README.md",
+    "README.cn.md"
+  ],
+  "engines": {
+    "dsh": ">=0.2.1-rc.2 <0.3.0"
+  },
+  "peerDependencies": {
+    "@veren/agent-person": "workspace:*"
+  },
+  "devDependencies": {
+    "@veren/agent-person": "workspace:*"
+  },
+  "scripts": {
+    "test": "vitest run --no-fsModuleCache"
+  }
+}

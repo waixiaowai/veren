@@ -119,8 +119,26 @@ describe('layout contract (ui.md §1.4, composite.md §4)', () => {
     expect(SITE_SHEET).toMatch(/\.forum-frame\s*\{[^}]*margin-inline:\s*auto/u)
   })
 
-  it('narrows the frame for prose pages', () => {
-    expect(SITE_SHEET).toContain('.forum-frame[data-width="reading"] { max-width: var(--forum-content-reading); }')
+  it('keeps one frame width and sizes the prose column like the feed column', () => {
+    // 正文页不再缩外框：外框宽度、留白与断点必须与列表页一致，否则切换页面时整页会跳动。
+    // 宽容器下主列按同一网格算式取宽（外框 − 留白 − 侧栏轨位 − 栏间距），与首页主列逐像素一致。
+    // Prose pages no longer narrow the frame: width, gutters and breakpoints must match list
+    // pages, otherwise switching pages makes the whole page jump. In a wide container the main
+    // column is solved from the same grid (frame − gutters − rail track − gap), so it matches
+    // the feed's main column pixel for pixel.
+    expect(SITE_SHEET).not.toMatch(/\.forum-frame\[data-width="reading"\]\s*\{[^}]*max-width/u)
+    expect(SITE_SHEET).toContain('@container (min-width: 1025px)')
+    expect(SITE_SHEET).toContain('--forum-rail-size: 320px')
+    expect(SITE_SHEET).toMatch(/\.forum-frame\[data-width="reading"\] \.forum-shell-main\s*\{[^}]*max-width:\s*min\(\s*var\(--forum-content-reading\)/u)
+  })
+
+  it('gives the panel the only scroll container, so long pages can scroll', () => {
+    // 宿主把中间列的高度固定并裁掉溢出；没有面板级滚动容器，页面既不能滚也没有滚动条。
+    // The host fixes the centre column's height and clips overflow; without a panel-level
+    // scroll container the page neither scrolls nor shows a scrollbar.
+    expect(SITE_SHEET).toMatch(/\.forum-panel\s*\{[^}]*overflow-y:\s*auto/u)
+    expect(SITE_SHEET).toMatch(/\.forum-panel\s*\{[^}]*min-height:\s*0/u)
+    expect(SITE_SHEET).toMatch(/\.forum-panel\s*\{[^}]*scrollbar-gutter:\s*stable/u)
   })
 
   it('tiers the shell by the container width the host grants, not the viewport', () => {

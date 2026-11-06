@@ -1,11 +1,11 @@
 /**
  * discuss.md's acceptance table, one case per row: a first-level comment counts
- * on its topic, a reply counts on its comment, a third level is refused, an
- * unanswered bounty settles on acceptance, repeating the same acceptance pays
- * nothing, a non-asker is refused, revoking reverses the payout, and vote rules
- * hold for single, multiple, late and repeated ballots.
+ * on its topic, a reply counts on its comment, a third level nests while a level
+ * past the cap is refused, an unanswered bounty settles on acceptance, repeating
+ * the same acceptance pays nothing, a non-asker is refused, revoking reverses the
+ * payout, and vote rules hold for single, multiple, late and repeated ballots.
  *
- * discuss.md 的验收表，每行一个用例：一级评论计入话题、回复计入评论、第三层被拒、未采纳悬赏在采纳时结算、
+ * discuss.md 的验收表，每行一个用例：一级评论计入话题、回复计入评论、第三层继续嵌套而越过上限的一层被拒、未采纳悬赏在采纳时结算、
  * 重复采纳同一答案不再付钱、非题主被拒、取消采纳冲正、投票规则对单选、多选、逾期与重复投递成立。
  */
 
@@ -44,16 +44,22 @@ function principalOf(overrides: Partial<Principal> = {}): Principal {
 function storeOf(options: {
   targetDeleted?: boolean
   parentDepth?: number
+  parentPostId?: string
   topic?: AcceptanceFacts
   answers?: Readonly<Record<string, AnswerFacts>>
   vote?: VoteFacts
   voted?: boolean
 } = {}) {
   const writes: string[] = []
+  const placements: { depth: number, postId: string }[] = []
   const store: DiscussStore = {
     targetStatus: async () => ({ deleted: options.targetDeleted ?? false }),
-    commentFacts: async () => ({ depth: options.parentDepth ?? 1 }),
-    insertComment: async input => { writes.push(`comment:${input.target.kind}`); return { id: input.id } },
+    commentFacts: async () => ({ depth: options.parentDepth ?? 1, postId: options.parentPostId ?? 't1' }),
+    insertComment: async input => {
+      writes.push(`comment:${input.target.kind}`)
+      placements.push({ depth: input.depth, postId: input.postId })
+      return { id: input.id }
+    },
     commentOwner: async commentId => ({ authorId: asMemberId('m-author'), deleted: false, ...{ id: commentId } }),
     deleteComment: async () => { writes.push('delete-comment') },
     acceptanceFacts: async (topicId, commentId) => {
@@ -70,7 +76,7 @@ function storeOf(options: {
     voteFacts: async () => options.vote,
     castVote: async input => { writes.push(`ballot:${input.optionIds.join(',')}`); return { alreadyVoted: options.voted ?? false } },
   }
-  return { store, writes }
+  return { store, writes, placements }
 }
 
 /**
@@ -95,23 +101,40 @@ describe('writeComment (DS-1, DS-2)', () => {
   }
 
   it('writes a first-level comment on a topic', async () => {
-    const { store, writes } = storeOf()
+    const { store, writes, placements } = storeOf()
     const outcome = await writeComment(commentDepsOf(store), { ...base, target: { kind: 'topic', id: 't1' } })
     expect(outcome.id).toBe('c1')
     expect(writes).toEqual(['comment:topic'])
+    expect(placements).toEqual([{ depth: 1, postId: 't1' }])
   })
 
   it('writes a reply to a first-level comment', async () => {
-    const { store, writes } = storeOf({ parentDepth: 1 })
+    const { store, writes, placements } = storeOf({ parentDepth: 1 })
     await writeComment(commentDepsOf(store), { ...base, target: { kind: 'comment', id: 'c1' } })
     expect(writes).toEqual(['comment:comment'])
+    expect(placements).toEqual([{ depth: 2, postId: 't1' }])
   })
 
-  it('refuses a third level rather than flattening it', async () => {
+  it('writes a third-level reply, because the thread nests', async () => {
+    const { store, writes, placements } = storeOf({ parentDepth: 2 })
+    await writeComment(commentDepsOf(store), { ...base, target: { kind: 'comment', id: 'c9' } })
+    expect(writes).toEqual(['comment:comment'])
+    expect(placements).toEqual([{ depth: 3, postId: 't1' }])
+  })
+
+  it('refuses a reply beyond the depth cap rather than flattening it', async () => {
     const { store, writes } = storeOf({ parentDepth: MAX_COMMENT_DEPTH })
     await expect(writeComment(commentDepsOf(store), { ...base, target: { kind: 'comment', id: 'c9' } }))
       .rejects.toThrowError()
     expect(writes).toEqual([])
+  })
+
+  it('takes the thread from the parent, not from the post the client named', async () => {
+    const { store, placements } = storeOf({ parentDepth: 3, parentPostId: 't-other' })
+    await writeComment(commentDepsOf(store), {
+      ...base, postId: 't-named-by-the-client', target: { kind: 'comment', id: 'c9' },
+    })
+    expect(placements).toEqual([{ depth: 4, postId: 't-other' }])
   })
 
   it('refuses a deleted target without writing', async () => {

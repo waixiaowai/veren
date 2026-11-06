@@ -1,14 +1,16 @@
 /**
- * SYS-06 (the moderation path) and SYS-07 (question settlement), against a real database.
+ * SYS-06 (the moderation path), SYS-07 (question settlement) and SYS-11 (the reply
+ * thread), against a real database.
  *
- * Both scenarios were "trust the domain package" rows. They are provable here because the
+ * The scenarios are "trust the domain package" rows. They are provable here because the
  * rules live in the domain and the facts come from real tables: a pending topic approved
- * through the publish path, a question whose bounty really moves between two members' rows.
+ * through the publish path, a question whose bounty really moves between two members'
+ * rows, and a thread whose nested replies really come back as a tree.
  *
- * SYS-06（审核链路）与 SYS-07（问答结算），对真实数据库运行。
+ * SYS-06（审核链路）、SYS-07（问答结算）与 SYS-11（回复楼层），对真实数据库运行。
  *
- * 两条场景过去都只是「相信领域包」的行。它们在这里可证，因为规则在领域层、事实来自真实表：一条待审核话题经发布路径被通过，
- * 一笔悬赏真的在两位成员的行之间移动。
+ * 这些场景过去都只是「相信领域包」的行。它们在这里可证，因为规则在领域层、事实来自真实表：一条待审核话题经发布路径被通过，
+ * 一笔悬赏真的在两位成员的行之间移动，而一条楼层的嵌套回复真的以树的形式回来。
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -19,11 +21,12 @@ import { DataSource } from '@veren/orm'
 import '@veren/orm/driver/sqlite'
 import { createAuthEntities, getAuthTables } from '@veren/auth-core'
 import { FORUM_ENTITIES } from '@veren/forum-store'
-import { acceptAnswer } from '@veren/forum-discuss'
+import { acceptAnswer, writeComment } from '@veren/forum-discuss'
 import { approveTopic } from '@veren/forum-publish'
 import type { Principal } from '@veren/forum-access'
 import { createPublishStore } from '../src/publish-store.ts'
 import { createDiscussStore } from '../src/discuss-store.ts'
+import { readTopic } from '../src/service-reads-live.ts'
 
 let source: DataSource
 let root: string
@@ -161,6 +164,85 @@ describe('SYS-07: question settlement', () => {
     const store = createDiscussStore(() => source, () => NOW)
     await expect(acceptAnswer(store, {
       principal: member('u_answerer'), topicId: 't-qa' as never, commentId: 'm-1' as never, now: NOW as never,
+    })).rejects.toThrow()
+  })
+})
+
+describe('SYS-11: the reply thread', () => {
+  /** Insert one comment row. 插入一条评论行。 */
+  async function comment(id: string, entityType: string, entityId: string, body: string, at: number): Promise<void> {
+    await source.manager.insert('Comment', {
+      id, author_id: 'u_author', entity_type: entityType, entity_id: entityId,
+      content: body, image_list: '[]', content_type: 'text', quote_id: '',
+      like_count: 0, reply_count: 0, status: 0, ip: '', ip_location: '', create_time: at,
+    })
+  }
+
+  /** Seed a question with a root comment, a reply to it and a reply to that reply. 写入一个问答、一条一级评论、对它的回复与对回复的回复。 */
+  async function seedThread(): Promise<void> {
+    const now = Date.now()
+    await source.manager.insert('Topic', {
+      id: 't-thread', kind: 'qa', category_id: 'c-general', qa_status: 'unsolved',
+      accepted_comment_id: '', solved_at: 0, bounty_score: 0, author_id: 'u_author',
+      title: '有楼层的帖子', content_type: 'markdown', content: '正文', image_list: '[]',
+      hide_content: '', vote_id: '', recommend: false, recommend_time: 0, sticky: false,
+      sticky_time: 0, view_count: 0, comment_count: 0, like_count: 0,
+      status: 0, last_comment_time: 0, last_comment_user_id: '', ip: '', ip_location: '',
+      user_agent: '', create_time: now, update_time: now,
+    })
+    await comment('c-1', 'topic', 't-thread', '第一条', now)
+    await comment('c-2', 'comment', 'c-1', '第二条', now + 1)
+    await comment('c-3', 'comment', 'c-2', '第三条', now + 2)
+  }
+
+  /** Read the topic detail of a topic. 读出一个话题的详情。 */
+  function topicOf(topicId: string): Promise<Awaited<ReturnType<typeof readTopic>>> {
+    return readTopic({ manager: () => source.manager, snapshot: async () => ({}) as never }, topicId)
+  }
+
+  it('reads the whole thread as a nested tree, not only its top level', async () => {
+    await seedThread()
+    const detail = await topicOf('t-thread')
+    expect(detail?.comments).toHaveLength(1)
+    expect(detail?.comments[0]?.depth).toBe(1)
+    expect(detail?.comments[0]?.replies[0]?.depth).toBe(2)
+    expect(detail?.comments[0]?.replies[0]?.replies[0]?.depth).toBe(3)
+    expect(detail?.comments[0]?.replies[0]?.replies[0]?.body).toBe('第三条')
+  })
+
+  it('keeps a published reply whose parent was deleted, at the top of the tree', async () => {
+    await seedThread()
+    await source.manager.update('Comment', { id: 'c-1' }, { status: 1 })
+    const detail = await topicOf('t-thread')
+    expect(detail?.comments.map(node => node.id)).toEqual(['c-2'])
+    expect(detail?.comments[0]?.depth).toBe(1)
+    expect(detail?.comments[0]?.replies[0]?.id).toBe('c-3')
+  })
+
+  it('counts a nested reply on the thread, so the list card matches the thread', async () => {
+    await seedThread()
+    const store = createDiscussStore(() => source, () => NOW)
+    await writeComment({
+      store,
+      mintId: () => 'c-4',
+      gateComment: async () => ({ decision: 'pass' as const }),
+    }, {
+      principal: member('u_author'), target: { kind: 'comment', id: 'c-1' }, postId: 't-thread',
+      content: '回复', ip: '10.0.0.1', now: NOW as never,
+    })
+    const topic = await source.manager.findOne('Topic', { where: { id: 't-thread' } })
+    expect(Number((topic as { comment_count?: unknown }).comment_count)).toBe(1)
+    const parent = await source.manager.findOne('Comment', { where: { id: 'c-1' } })
+    expect(Number((parent as { reply_count?: unknown }).reply_count)).toBe(1)
+  })
+
+  it('reports the real depth of an answer, so a nested reply is never accepted', async () => {
+    await seedThread()
+    const store = createDiscussStore(() => source, () => NOW)
+    const facts = await store.acceptanceFacts('t-thread' as never, 'c-2' as never)
+    expect(facts?.answer.depth).toBe(2)
+    await expect(acceptAnswer(store, {
+      principal: member('u_author'), topicId: 't-thread' as never, commentId: 'c-2' as never, now: NOW as never,
     })).rejects.toThrow()
   })
 })

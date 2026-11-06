@@ -10,22 +10,25 @@
  *
  * pages.md §1 明确页面只负责路由参数解析、组件组装与页面级编排——绝不做业务请求。因此这里每个组件接收一个 `data` 属性与
  * 一组回调，由真正拥有远端调用的客户端插件提供两者。
- *
  * @module @veren/forum-ui/client/pages
  */
 
-import { Button } from './basic.tsx'
 import { HomeAside } from './aside.tsx'
 import type { ForumKey } from './locales.ts'
-import { MainShell, PageState, TopicList, TopicSkeletonList, type TopicListItem } from './composite.tsx'
-import { ReplySection, type ReplyItem } from './business.tsx'
+import { MainShell, PageState, TopicSkeletonList, type TopicListItem } from './composite.tsx'
+import { ReplySection } from './business.tsx'
+import { InboxSection } from './business.tsx'
 import { ConsoleDataPage } from './console.tsx'
-import { InboxSection } from './inbox.tsx'
-import { Avatar, Chip, Skeleton, Stat, Tag } from './display.tsx'
 import { Icon } from './icons.tsx'
-import { CategoryChips, FeedTabs, type FeedSort } from './toolbar.tsx'
+import { FeedControls, FeedHeading, FeedList, emptyStateOf } from './page-feed.tsx'
+import { DetailSkeleton, TopicArticle } from './page-topic.tsx'
+import { ComposeForm, INITIAL_DRAFT, type ComposeDraft } from './page-compose.tsx'
+import { SearchForm, SearchResults, SearchState } from './page-search.tsx'
+import type { SearchHitView } from './api-actions.ts'
+import type { ReplyItem } from './reply-tree.ts'
+import { countComments } from './reply-tree.ts'
 import type { ApiCategory } from './api.ts'
-import { absoluteTimeOf, isoTimeOf, relativeTimeLabel, relativeTimeOf, TIME_FALLBACK } from './time.ts'
+import type { FeedSort } from './toolbar.tsx'
 
 /** What the feed page receives. 首页流页收到的内容。 */
 export interface FeedPageProps {
@@ -40,6 +43,9 @@ export interface FeedPageProps {
   readonly onOpen: (id: string) => void
   readonly onRetry: () => void
   readonly onOpenInbox?: (() => void) | undefined
+  readonly onCompose?: (() => void) | undefined
+  readonly onSearch?: (() => void) | undefined
+  readonly onConsole?: (() => void) | undefined
   readonly categories: readonly ApiCategory[]
   readonly sort: FeedSort
   readonly categoryId: string
@@ -54,41 +60,24 @@ export interface FeedPageProps {
  * The toolbar answers the two questions a content community is navigated by — newest or
  * hottest, which board — before the reader starts scanning; the cards carry the identity
  * a plain list lacks: a face, a board, a time and the counts.
- * 首页流页：工具栏 + 社区卡片列表，旁边是首页侧栏。
- *
- * 工具栏在读者开始扫读前回答内容社区的两个导航问题——最新还是最热、哪个板块；卡片携带纯列表缺少的身份信息：一张脸、
- * 一个板块、一个时间与计数。
  * @param props - the list, the filter and their callbacks.
  * @returns the page.
  */
 export function FeedPage(props: FeedPageProps) {
-  const categoryNameOf = (categoryId: string): string => props.categories.find(category => category.id === categoryId)?.name ?? ''
   const filtered = props.sort !== 'new' || props.categoryId !== ''
+  const empty = emptyStateOf(props, filtered)
   return (
-    <MainShell aside={<HomeAside t={props.t} topics={props.topics} loading={props.loading} onOpen={props.onOpen} />}>
-      <div className="forum-feed-head">
-        <div className="forum-feed-heading">
-          <h1 className="forum-page-title">{props.title}</h1>
-          <p className="forum-page-subtitle">{props.t?.('feedSubtitle') ?? '社区最新话题，点开任意一条即可阅读与回复。'}</p>
-        </div>
-        {props.onOpenInbox === undefined ? null : (
-          <div className="forum-feed-actions">
-            <Button variant="secondary" onPress={props.onOpenInbox}>
-              <Icon name="mail" />
-              {props.t?.('messages') ?? '我的消息'}
-            </Button>
-          </div>
-        )}
-      </div>
-      <div className="forum-feed-controls">
-        <div className="forum-feed-toolbar">
-          <FeedTabs t={props.t} value={props.sort} onChange={props.onSort} />
-          <span className="forum-feed-count">{props.topics.length} {props.t?.('topicUnit') ?? '个话题'}</span>
-        </div>
-        {props.categories.length === 0 ? null : (
-          <CategoryChips t={props.t} categories={props.categories} value={props.categoryId} onChange={props.onCategory} />
-        )}
-      </div>
+    <MainShell width="wide" aside={<HomeAside t={props.t} topics={props.topics} loading={props.loading} onOpen={props.onOpen} />}>
+      <FeedHeading title={props.title} t={props.t} onOpenInbox={props.onOpenInbox} onCompose={props.onCompose} onSearch={props.onSearch} onConsole={props.onConsole} />
+      <FeedControls
+        count={props.topics.length}
+        categories={props.categories}
+        sort={props.sort}
+        categoryId={props.categoryId}
+        t={props.t}
+        onSort={props.onSort}
+        onCategory={props.onCategory}
+      />
       <PageState
         t={props.t}
         state={props.loading && props.topics.length === 0 ? 'loading' : props.errorText === undefined ? 'ready' : 'error'}
@@ -96,20 +85,7 @@ export function FeedPage(props: FeedPageProps) {
         onRetry={props.onRetry}
         loadingContent={<TopicSkeletonList />}
       >
-        <TopicList
-          t={props.t}
-          items={props.topics}
-          loading={props.loading}
-          hasMore={props.hasMore}
-          onLoadMore={props.onLoadMore}
-          onOpen={props.onOpen}
-          categoryNameOf={categoryNameOf}
-          emptyTitle={filtered ? (props.t?.('emptyFilteredTitle') ?? '没有符合条件的话题') : (props.t?.('emptyTopicsTitle') ?? '站点还没有内容')}
-          emptyBody={filtered ? (props.t?.('emptyFilteredBody') ?? '换个排序或板块，或者清除筛选看看全部话题。') : (props.t?.('emptyTopicsBody') ?? '还没有人在这里发言，成为第一个。')}
-          emptyAction={filtered
-            ? <Button variant="secondary" onPress={props.onClearFilters}>{props.t?.('clearFilter') ?? '清除筛选'}</Button>
-            : undefined}
-        />
+        <FeedList page={props} empty={empty} />
       </PageState>
     </MainShell>
   )
@@ -117,7 +93,7 @@ export function FeedPage(props: FeedPageProps) {
 
 /** What the topic detail page receives. 话题详情页收到的内容。 */
 export interface TopicPageProps {
-  /** 翻译函数。 / The translator. */
+  /** 翻译函数，使每句文字都跟着语言切换。 / The translator, so every sentence follows the language. */
   readonly t?: ((key: ForumKey) => string) | undefined
   readonly title: string
   readonly author: string
@@ -135,9 +111,10 @@ export interface TopicPageProps {
   readonly canReply: boolean
   readonly submitting: boolean
   readonly errorText?: string
-  readonly onSubmitReply: (body: string) => Promise<void>
+  readonly onSubmitReply: (body: string, parentId?: string) => Promise<boolean>
   readonly onBack?: (() => void) | undefined
   readonly onAccept?: ((commentId: string) => Promise<void>) | undefined
+  readonly onReact?: ((action: 'like' | 'unlike' | 'favorite' | 'unfavorite') => Promise<boolean>) | undefined
   readonly onRetry: () => void
 }
 
@@ -155,17 +132,9 @@ export interface TopicPageProps {
  * @returns the page.
  */
 export function TopicPage(props: TopicPageProps) {
-  const relative = relativeTimeLabel(relativeTimeOf(props.createdAt, Date.now()), key => props.t?.(key) ?? TIME_FALLBACK[key])
   return (
     <MainShell width="reading">
-      {props.onBack === undefined ? null : (
-        <div className="forum-detail-back">
-          <button type="button" className="forum-back-link" onClick={props.onBack}>
-            <Icon name="arrow-left" />
-            {props.t?.('back') ?? '返回列表'}
-          </button>
-        </div>
-      )}
+      {props.onBack === undefined ? null : <BackLink t={props.t} onBack={props.onBack} />}
       <PageState
         t={props.t}
         state={props.loading ? 'loading' : props.errorText === undefined ? 'ready' : 'error'}
@@ -173,37 +142,7 @@ export function TopicPage(props: TopicPageProps) {
         onRetry={props.onRetry}
         loadingContent={<DetailSkeleton />}
       >
-        <article className="forum-detail">
-          <div className="forum-detail-chips">
-            {props.kind === 'qa' ? <Chip tone="info" icon="sparkles">{props.t?.('kindQa') ?? '问答'}</Chip> : null}
-            {props.kind === 'tweet' ? <Chip tone="info">{props.t?.('kindTweet') ?? '动态'}</Chip> : null}
-            {props.kind === 'qa' && props.qaStatus === 'solved' ? <Chip tone="success" icon="check">{props.t?.('solved') ?? '已解决'}</Chip> : null}
-            {props.bounty > 0 ? <Chip tone="warning">{props.t?.('bountyLabel') ?? '悬赏'} {props.bounty}</Chip> : null}
-          </div>
-          <h1 className="forum-detail-title">{props.title}</h1>
-          <div className="forum-detail-byline">
-            <Avatar name={props.author} size="lg" />
-            <div className="forum-detail-author">
-              <span className="forum-detail-author-name">{props.author}</span>
-              <span className="forum-detail-meta">
-                {props.categoryName === '' ? null : <>{props.categoryName}<span aria-hidden="true"> · </span></>}
-                <time dateTime={isoTimeOf(props.createdAt)} title={absoluteTimeOf(props.createdAt)}>{relative}</time>
-              </span>
-            </div>
-            <div className="forum-detail-stats">
-              <Stat icon="reply" value={props.replies.length} label={props.t?.('metaReplies') ?? '回复'} />
-              <Stat icon="eye" value={props.viewCount} label={props.t?.('metaViews') ?? '浏览'} />
-              <Stat icon="like" value={props.likeCount} label={props.t?.('metaLikes') ?? '赞'} />
-            </div>
-          </div>
-          {props.tags.length === 0 ? null : (
-            <div className="forum-detail-tags">{props.tags.map(tag => <Tag key={tag}>{tag}</Tag>)}</div>
-          )}
-          <div className="forum-prose">{props.body}</div>
-          <div className="forum-detail-actions">
-            <Button onPress={focusComposer}>{props.t?.('joinDiscussion') ?? '参与讨论'}</Button>
-          </div>
-        </article>
+        <TopicArticle {...props} replyCount={countComments(props.replies)} />
         <ReplySection
           t={props.t}
           replies={props.replies}
@@ -219,43 +158,28 @@ export function TopicPage(props: TopicPageProps) {
 }
 
 /**
- * Move the reader to the composer without leaving the page.
- *
- * The detail page's main action is replying; putting a "join the discussion" button
- * at the end of the body saves a scroll to a composer that is already on the page.
- * 把读者带到输入框而不离开页面。
- *
- * 详情页的主动作是回复；在正文末尾放一个「参与讨论」按钮，省掉滚到页尾输入框的那一步，而输入框本来就在本页。
+ * The way back to the feed.
+ * 回到流的那条路。
+ * @param props - the translator and the back action.
+ * @returns the element tree.
  */
-function focusComposer(): void {
-  const field = document.getElementById('forum-reply')
-  if (field === null) return
-  field.scrollIntoView({ block: 'center' })
-  field.focus()
-}
-
-/**
- * The detail page's loading shape: title, byline, prose lines and one reply.
- * 详情页的加载形状：标题、作者行、正文行与一条回复。
- * @returns the skeleton.
- */
-function DetailSkeleton() {  return (
-    <div className="forum-detail-skeleton" aria-hidden="true">
-      <Skeleton variant="title" />
-      <div className="forum-detail-byline">
-        <Skeleton variant="avatar" />
-        <Skeleton variant="line" />
-      </div>
-      <Skeleton variant="line" />
-      <Skeleton variant="line" />
-      <Skeleton variant="line" />
+function BackLink(props: {
+  readonly t?: ((key: ForumKey) => string) | undefined
+  readonly onBack: () => void
+}) {
+  return (
+    <div className="forum-detail-back">
+      <button type="button" className="forum-back-link" onClick={props.onBack}>
+        <Icon name="arrow-left" />
+        {props.t?.('back') ?? '返回列表'}
+      </button>
     </div>
   )
 }
 
 /** What the inbox page receives. 收件箱页收到的内容。 */
 export interface InboxPageProps {
-  /** 翻译函数。 / The translator. */
+  /** 翻译函数，使每句文字都跟着语言切换。 / The translator, so every sentence follows the language. */
   readonly t?: ((key: ForumKey) => string) | undefined
   readonly unread: number
   readonly messages: readonly {
@@ -277,14 +201,7 @@ export interface InboxPageProps {
 export function InboxPage(props: InboxPageProps) {
   return (
     <MainShell width="reading">
-      {props.onBack === undefined ? null : (
-        <div className="forum-detail-back">
-          <button type="button" className="forum-back-link" onClick={props.onBack}>
-            <Icon name="arrow-left" />
-            {props.t?.('back') ?? '返回列表'}
-          </button>
-        </div>
-      )}
+      {props.onBack === undefined ? null : <BackLink t={props.t} onBack={props.onBack} />}
       <div className="forum-feed-head">
         <div className="forum-feed-heading">
           <h1 className="forum-page-title">{props.t?.('messages') ?? '我的消息'}</h1>
@@ -305,6 +222,76 @@ export function ConsolePage(props: Parameters<typeof ConsoleDataPage>[0]) {
   return (
     <MainShell>
       <ConsoleDataPage {...props} />
+    </MainShell>
+  )
+}
+
+/** What the compose page receives. 发布页收到的内容。 */
+export interface ComposePageProps {
+  /** 翻译函数，使每句文字都跟着语言切换。 / The translator, so every sentence follows the language. */
+  readonly t?: ((key: ForumKey) => string) | undefined
+  readonly categories: readonly ApiCategory[]
+  readonly busy: boolean
+  readonly problems: readonly string[]
+  readonly onSubmit: (draft: ComposeDraft) => void
+  readonly onCancel: () => void
+}
+
+/**
+ * The compose page: one form on the reading measure, because writing is prose work.
+ * 发布页：阅读度量上的一张表单，因为写作是正文的工作。
+ * @param props - the boards, the draft state and the actions.
+ * @returns the page.
+ */
+export function ComposePage(props: ComposePageProps) {
+  return (
+    <MainShell width="reading">
+      <BackLink t={props.t} onBack={props.onCancel} />
+      <div className="forum-feed-head">
+        <div className="forum-feed-heading">
+          <h1 className="forum-page-title">{props.t?.('compose') ?? '发布话题'}</h1>
+        </div>
+      </div>
+      <ComposeForm
+        draft={INITIAL_DRAFT}
+        categories={props.categories}
+        problems={props.problems}
+        busy={props.busy}
+        t={props.t}
+        onDraft={() => undefined}
+        onSubmit={() => props.onSubmit(INITIAL_DRAFT)}
+        onCancel={props.onCancel}
+      />
+    </MainShell>
+  )
+}
+
+/** What the search page receives. 搜索页收到的内容。 */
+export interface SearchPageProps {
+  /** 翻译函数，使每句文字都跟着语言切换。 / The translator, so every sentence follows the language. */
+  readonly t?: ((key: ForumKey) => string) | undefined
+  readonly hits: readonly SearchHitView[]
+  readonly busy: boolean
+  readonly searched: boolean
+  readonly onSubmit: (keyword: string) => void
+  readonly onOpen: (hit: SearchHitView) => void
+  readonly onBack: () => void
+}
+
+/**
+ * The search page: one field above the same cards the feed opens.
+ * 搜索页：一个输入框，下面是流里打开的同一些卡片。
+ * @param props - the hits and their actions.
+ * @returns the page.
+ */
+export function SearchPage(props: SearchPageProps) {
+  return (
+    <MainShell width="reading">
+      <BackLink t={props.t} onBack={props.onBack} />
+      <h1 className="forum-page-title">{props.t?.('search') ?? '搜索'}</h1>
+      <SearchForm keyword={''} busy={props.busy} t={props.t} onKeyword={() => undefined} onSubmit={props.onSubmit} />
+      <SearchState searched={props.searched} busy={props.busy} hits={props.hits} t={props.t} />
+      <SearchResults hits={props.hits} t={props.t} onOpen={props.onOpen} />
     </MainShell>
   )
 }

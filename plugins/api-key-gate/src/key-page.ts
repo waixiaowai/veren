@@ -35,8 +35,8 @@ function pageTokens(): string {
 `
 }
 
-/** Render the page scaffold, card, field and button rules. 渲染页面骨架、卡片、字段与按钮规则。 */
-function pageLayout(): string {
+/** Render the page scaffold and the card rules. 渲染页面骨架与卡片规则。 */
+function pageScaffold(): string {
   return `  * { box-sizing: border-box; }
   html, body { height: 100%; }
   body {
@@ -51,7 +51,12 @@ function pageLayout(): string {
   .brand h1 { font-size: 18px; font-weight: 700; letter-spacing: .01em; margin: 0; }
   .brand small { color: var(--text-dim); font-size: 12px; }
   .hint { color: var(--text-dim); font-size: 12px; margin: 0 0 24px; }
-  label { display: grid; gap: 6px; font-size: 12px; color: var(--text-dim); }
+`
+}
+
+/** Render the field, button and footer rules. 渲染字段、按钮与页脚规则。 */
+function pageControls(): string {
+  return `  label { display: grid; gap: 6px; font-size: 12px; color: var(--text-dim); }
   input {
     font: inherit; color: var(--text); background: var(--field-bg);
     border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px;
@@ -119,7 +124,7 @@ export function renderKeyPage(options: { readonly failed: boolean, readonly expi
 <meta name="robots" content="noindex">
 <title>dsh Web · Access key / 访问密钥</title>
 <style>
-${pageTokens()}${pageLayout()}</style>
+${pageTokens()}${pageScaffold()}${pageControls()}</style>
 </head>
 <body>
 <main>

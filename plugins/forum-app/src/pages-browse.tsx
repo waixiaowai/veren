@@ -18,6 +18,7 @@
  */
 
 import type { PageFC } from '@veren/prompt-page'
+import type { CommentView } from '@veren/forum'
 import { firstScreen, type ForumPageFace } from './runtime.ts'
 
 /** The props every browsing page receives; `id` or `q` carries the URL parameter. 每个浏览页收到的属性；`id` 或 `q` 承载 URL 参数。 */
@@ -38,7 +39,7 @@ export const HomePage: PageFC<Props> = (_props, agent) => {
       <h2>可用页面</h2>
       <ul>
         <li><code>/apps/forum/topics</code> — 话题列表：按热度与时间列出话题</li>
-        <li><code>/apps/forum/topic/&lt;id&gt;</code> — 话题详情：正文、标签与两级回复树</li>
+        <li><code>/apps/forum/topic/&lt;id&gt;</code> — 话题详情：正文、标签与多级回复树</li>
         <li><code>/apps/forum/articles</code> — 文章列表</li>
         <li><code>/apps/forum/article/&lt;id&gt;</code> — 文章详情</li>
         <li><code>/apps/forum/search?q=&lt;关键词&gt;</code> — 搜索话题、文章与成员</li>
@@ -164,7 +165,7 @@ export async function renderFeed(face: ForumPageFace, label: string): Promise<st
  * @param id - the topic id.
  * @returns the markdown.
  */
-async function renderTopic(face: ForumPageFace, id: string): Promise<string> {
+export async function renderTopic(face: ForumPageFace, id: string): Promise<string> {
   const detail = await face.topic(id)
   if (detail === undefined) return `## 话题 ${id}\n\n该话题不存在或已删除。`
   const topic = detail.topic
@@ -175,15 +176,45 @@ async function renderTopic(face: ForumPageFace, id: string): Promise<string> {
     `- 浏览：${topic.viewCount}`,
     `- 问答状态：${topic.qaStatus === 'solved' ? '已解决' : '未解决'}`,
     topic.tags.length === 0 ? '' : `- 标签：${topic.tags.join('、')}`,
-    '', detail.body, '', `### 回复（${detail.comments.length}）`,
+    '', detail.body, '', `### 回复（${countComments(detail.comments)}）`,
   ].filter(line => line !== '')
   if (detail.comments.length === 0) return [...header, '', '还没有回复。'].join('\n')
-  const replies = detail.comments.flatMap(comment => [
-    `- \`${comment.id}\` ${comment.author}`
-      + `${detail.topic.id === topic.id && comment.id === acceptedIdOf(detail) ? '（已采纳）' : ''}：${comment.body}`,
-    ...comment.replies.map(reply => `  - \`${reply.id}\` ${reply.author}：${reply.body}`),
+  return [...header, '', ...commentLines(detail.comments, acceptedIdOf(detail), 0)].join('\n')
+}
+
+/**
+ * Render the comment tree as an indented markdown list.
+ *
+ * The tree nests to any depth, so the renderer recurses; each level indents by two
+ * spaces, which is what makes "who is answering whom" readable in plain text. A flat
+ * rendering would drop the deeper replies the site now keeps.
+ * 把评论树渲染成缩进的 markdown 列表。树可嵌套到任意深度，因此渲染器递归；每层缩进两个空格，这正是纯文本里
+ * 「谁在回谁」可读的原因。拍平的渲染会丢掉站点如今保留的更深回复。
+ * @param comments - the comments at this level.
+ * @param acceptedId - the accepted comment id, or `''`.
+ * @param depth - how deep this level sits.
+ * @returns the markdown lines.
+ */
+function commentLines(comments: readonly CommentView[], acceptedId: string, depth: number): string[] {
+  const indent = '  '.repeat(depth)
+  return comments.flatMap(comment => [
+    `${indent}- \`${comment.id}\` ${comment.author}${comment.id === acceptedId ? '（已采纳）' : ''}：${comment.body}`,
+    ...commentLines(comment.replies, acceptedId, depth + 1),
   ])
-  return [...header, '', ...replies].join('\n')
+}
+
+/**
+ * Count every comment in a thread, nested ones included.
+ *
+ * The heading says how many replies a topic has, and a topic's comment count covers
+ * the whole thread — so the number the model reads has to count the whole thread too.
+ * 数一整楼里的评论，含嵌套的那些。标题说的是一个话题有多少条回复，而话题的评论数覆盖整楼——因此模型读到的数字也必须
+ * 数整楼。
+ * @param comments - the comments at this level.
+ * @returns how many comments the thread holds.
+ */
+function countComments(comments: readonly CommentView[]): number {
+  return comments.reduce((sum, comment) => sum + 1 + countComments(comment.replies), 0)
 }
 
 /**

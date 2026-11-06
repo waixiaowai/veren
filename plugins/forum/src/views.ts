@@ -37,13 +37,13 @@ export interface TopicSummaryView {
 /** One reply as the tree renders it. 树渲染的一条回复。 */
 export interface CommentView {
   readonly id: string
-  /** `1` answers the topic, `2` answers a comment. `1` 回答话题，`2` 回答评论。 */
+  /** `1` answers the post; a reply is one level deeper than the comment it answers, up to the forum's cap. `1` 回答帖子；回复比它回答的评论深一层，直到论坛的上限。 */
   readonly depth: number
   readonly author: string
   readonly body: string
   readonly createdAt: number
   readonly likeCount: number
-  /** Direct replies, oldest first; empty on a depth-2 node. 直接回复，最早在前；二级节点为空。 */
+  /** Direct children, oldest first; empty on a leaf. 直接子回复，最早在前；叶子为空。 */
   readonly replies: readonly CommentView[]
 }
 

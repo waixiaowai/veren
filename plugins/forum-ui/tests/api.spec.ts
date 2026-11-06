@@ -13,7 +13,8 @@
  */
 
 import { describe, expect, it, vi } from 'vitest'
-import { API_PREFIX, fetchFeed, fetchInbox, fetchTopic } from '../src/client/api.ts'
+import { API_PREFIX, fetchFeed, fetchInbox } from '../src/client/api.ts'
+import { fetchTopic } from '../src/client/api-topic.ts'
 
 /**
  * A fetch that answers with one JSON body.

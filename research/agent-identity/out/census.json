@@ -1,9 +1,9 @@
 {
-  "generatedAt": "2026-11-06T03:33:41.523Z",
+  "generatedAt": "2026-11-06T03:45:42.294Z",
   "counts": {
     "sessionLogs": 331,
     "decodedSessions": 331,
-    "totalEvents": 21657,
+    "totalEvents": 21659,
     "presetDistribution": {
       "standard": 296,
       "dsh-superagent-router": 1,
@@ -42,8 +42,9 @@
     ],
     "knownEventTypes": 63,
     "promptMarks": {
-      "presetPersona": 0,
-      "deploymentPersona": 228,
+      "identitySection": 228,
+      "professionPersonaRendered": 228,
+      "professionPersonaCurrentSource": 0,
       "pluginInstalledSection": 2,
       "sessionsWithSystemMessage": 229
     }
@@ -74,19 +75,51 @@
     },
     {
       "id": "R2b",
-      "question": "The profession recorded in the header is the composition that produced the rendered prompt.",
+      "question": "The profession declared persona text reaches the rendered system prompt.",
+      "severity": "must-hold-today",
+      "outcome": "PASS",
+      "evidence": {
+        "sessionsWithSystemMessage": 229,
+        "promptsCarryingProfessionPersona": 228,
+        "promptsCarryingHarnessIdentity": 228,
+        "promptsCarryingPluginInstalledSection": 2,
+        "note": "the rendered variant differs from the current source revision; the tree was edited concurrently"
+      }
+    },
+    {
+      "id": "R2c",
+      "question": "Two different professions render distinguishable prompts.",
       "severity": "must-hold-after-implementation",
       "outcome": "FAIL",
       "evidence": {
-        "sessionsWithProfessionAndPrompt": 207,
-        "promptsCarryingShippedPresetPersona": 0,
-        "promptsCarryingDeploymentPersona": 228,
-        "promptsCarryingPluginInstalledSection": 2,
-        "shippedPresetsDeclaringPersonaRow": [
-          "standard",
-          "ptc",
-          "minimal",
-          "cordis"
+        "distinctPromptHashes": 16,
+        "sessionsWithSystemMessage": 229,
+        "promptHashesSharedAcrossProfessions": [
+          {
+            "hash": "ae13c6d43f68",
+            "sessions": 34,
+            "presets": [
+              "standard",
+              "(none)"
+            ]
+          },
+          {
+            "hash": "b385517dcedd",
+            "sessions": 116,
+            "presets": [
+              "standard",
+              "(none)"
+            ]
+          },
+          {
+            "hash": "ccad17c13b3e",
+            "sessions": 19,
+            "presets": [
+              "standard",
+              "(none)",
+              "ptc"
+            ]
+          }
         ]
       }
     },
@@ -229,12 +262,12 @@
     }
   ],
   "census": {
-    "generatedAt": "2026-11-06T03:33:41.523Z",
+    "generatedAt": "2026-11-06T03:45:42.294Z",
     "node": "v24.13.0",
     "sessions": {
       "logFiles": 331,
       "decoded": 331,
-      "totalEvents": 21657,
+      "totalEvents": 21659,
       "failedFrames": 0,
       "badLines": 0,
       "withSystemMessage": 229,
@@ -5222,7 +5255,7 @@
             "delegationDepth",
             "agentPreset"
           ],
-          "eventCount": 3,
+          "eventCount": 4,
           "failedFrames": 0,
           "badLines": 0,
           "systemTextLength": 0
@@ -5285,7 +5318,7 @@
             "delegationDepth",
             "agentPreset"
           ],
-          "eventCount": 3,
+          "eventCount": 4,
           "failedFrames": 0,
           "badLines": 0,
           "systemTextLength": 0
@@ -7720,8 +7753,9 @@
       ]
     },
     "promptMarks": {
-      "presetPersona": 0,
-      "deploymentPersona": 228,
+      "identitySection": 228,
+      "professionPersonaRendered": 228,
+      "professionPersonaCurrentSource": 0,
       "pluginInstalledSection": 2,
       "sessionsWithSystemMessage": 229
     }

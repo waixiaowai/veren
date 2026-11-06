@@ -17,26 +17,12 @@
 
 import { useState } from 'react'
 import type { ForumKey } from './locales.ts'
-import { Button, Card, EmptyState, Field } from './basic.tsx'
-import { Avatar, Chip } from './display.tsx'
+import { Button, Card, EmptyState } from './basic.tsx'
+import { Chip } from './display.tsx'
 import { Icon } from './icons.tsx'
-import { absoluteTimeOf, isoTimeOf, relativeTimeLabel, relativeTimeOf, TIME_FALLBACK } from './time.ts'
-
-/** One reply as the thread renders it. 楼里渲染的一条回复。 */
-export interface ReplyItem {
-  readonly id: string
-  readonly depth: number
-  readonly author: string
-  readonly body: string
-  readonly createdAt: number
-  readonly accepted: boolean
-  readonly replies: readonly {
-    readonly id: string
-    readonly author: string
-    readonly body: string
-    readonly createdAt: number
-  }[]
-}
+import { countComments, type ReplyItem, type ThreadState } from './reply-tree.ts'
+import { AcceptedAnswer, ReplyHead, ReplyTree, useThreadState } from './reply-thread.tsx'
+import { TopComposer } from './reply-controls.tsx'
 
 /**
  * The reply tree with its input, its acceptance marks and its states.
@@ -44,8 +30,13 @@ export interface ReplyItem {
  * The accepted answer is *lifted out of the list and pinned above it* rather than
  * left in order, because discuss.md §2 puts the answered question's solution first —
  * a reader who has to scroll to find the answer has not been answered.
+ *
+ * The tree itself is recursive: a reply may be answered again, so the section hands
+ * the whole thread to `reply-thread.tsx` rather than drawing two levels by hand.
  * 回复树及其输入框、采纳标记与各状态。被采纳的答案**从列表里提出来、钉在列表之上**而不是留在原顺序，因为 discuss.md §2
  * 把已解决问答的答案放在最前——让读的人自己滚下去找答案，等于没有回答。
+ *
+ * 树本身是递归的：一条回复还可以再被回答，因此本节把整条楼交给 `reply-thread.tsx`，而不是亲手画两层。
  * @param props - the tree, the permission to reply and the submit callback.
  * @returns the section.
  */
@@ -56,35 +47,31 @@ export function ReplySection(props: {
   readonly canReply: boolean
   readonly submitting: boolean
   readonly errorText?: string
-  readonly onSubmit: (body: string) => Promise<void>
+  readonly onSubmit: (body: string, parentId?: string) => Promise<boolean>
   readonly onAccept?: ((commentId: string) => Promise<void>) | undefined
 }) {
-  const [draft, setDraft] = useState('')
-  const accepted = props.replies.find(reply => reply.accepted)
-  const rest = props.replies.filter(reply => !reply.accepted)
-
-  const submit = async (): Promise<void> => {
-    if (draft.trim() === '' || props.submitting) return
-    await props.onSubmit(draft.trim())
-    setDraft('')
-  }
-
+  const draft = useTopicDraft(props)
+  const state = useThreadState()
   return (
     <Card>
-      <div className="forum-reply-head">
-        <h2 className="forum-reply-title">
-          <Icon name="reply" size={18} />
-          {props.t?.('replies') ?? '回复'}
-          <span className="forum-reply-count">{props.replies.length}</span>
-        </h2>
-      </div>
-      <AcceptedAnswer reply={accepted} t={props.t} />
-      <ReplyList replies={rest} hasAccepted={accepted !== undefined} onAccept={props.onAccept} t={props.t} />
+      <ReplyHead count={countComments(props.replies)} t={props.t} />
+      <ReplyStack
+        replies={props.replies}
+        t={props.t}
+        state={state}
+        submitting={props.submitting}
+        onSubmit={props.onSubmit}
+        onAccept={props.onAccept}
+      />
       {props.canReply
         ? (
-          <ReplyForm
-            draft={draft} submitting={props.submitting} errorText={props.errorText}
-            onDraft={setDraft} onSubmit={submit} t={props.t}
+          <TopComposer
+            draft={draft.draft}
+            submitting={props.submitting}
+            errorText={props.errorText}
+            onDraft={draft.setDraft}
+            onSubmit={draft.submit}
+            t={props.t}
           />
         )
         : <p className="forum-reply-blocked">{props.t?.('loginToReply') ?? '登录后即可回复。'}</p>}
@@ -93,26 +80,67 @@ export function ReplySection(props: {
 }
 
 /**
- * Render the accepted answer above the rest, so the settled one reads first.
- * 把被采纳的答案渲染在其余之上，使已定论的那条先被读到。
- * @param props - the accepted reply, if any.
+ * Hold the draft of the composer that answers the topic itself.
+ *
+ * The draft survives a refusal: a reply the server turned down leaves the words the
+ * reader typed in place.
+ *
+ * 持有「回答话题本身」那个输入框的草稿。
+ *
+ * 草稿在被拒绝时仍在：一条被服务端驳回的回复，读者写下的字还留在原地。
+ *
+ * @param props - the section's submit action and its busy flag.
+ * @returns the draft, its setter and the submit action.
+ */
+function useTopicDraft(props: {
+  readonly submitting: boolean
+  readonly onSubmit: (body: string, parentId?: string) => Promise<boolean>
+}) {
+  const [draft, setDraft] = useState('')
+  const submit = async (): Promise<void> => {
+    if (draft.trim() === '' || props.submitting) return
+    const posted = await props.onSubmit(draft.trim())
+    if (posted) setDraft('')
+  }
+  return { draft, setDraft, submit }
+}
+
+/**
+ * The stack of comments: the accepted answer above the rest.
+ * 评论的那一叠：被采纳的答案在其余之上。
+ * @param props - the thread and the thread's state.
  * @returns the element tree.
  */
-function AcceptedAnswer(props: { readonly reply: ReplyItem | undefined, readonly t?: ((key: ForumKey) => string) | undefined }) {
-  if (props.reply === undefined) return null
+function ReplyStack(props: {
+  readonly replies: readonly ReplyItem[]
+  readonly t?: ((key: ForumKey) => string) | undefined
+  readonly state: ThreadState
+  readonly submitting: boolean
+  readonly onSubmit: (body: string, parentId?: string) => Promise<boolean>
+  readonly onAccept?: ((commentId: string) => Promise<void>) | undefined
+}) {
+  const accepted = props.replies.find(reply => reply.accepted)
+  const rest = props.replies.filter(reply => !reply.accepted)
   return (
-    <div className="forum-accepted">
-      <Chip tone="success" icon="check">{props.t?.('accepted') ?? '已采纳'}</Chip>
-      <p className="forum-accepted-author">{props.reply.author}</p>
-      <p className="forum-accepted-body">{props.reply.body}</p>
-    </div>
+    <>
+      <AcceptedAnswer reply={accepted} t={props.t} />
+      <ReplyList
+        replies={rest}
+        hasAccepted={accepted !== undefined}
+        t={props.t}
+        state={props.state}
+        submitting={props.submitting}
+        onSubmit={props.onSubmit}
+        onAccept={props.onAccept}
+      />
+    </>
   )
 }
 
 /**
- * Render the replies below the accepted answer, or the empty state.
- * 渲染被采纳答案之下的回复，或空状态。
- * @param props - the replies, whether one was accepted, and the accept action.
+ * Render the thread below the accepted answer, or the empty state.
+ * 渲染被采纳答案之下的楼，或空状态。
+ * @param props - the comments, whether one was accepted, and the thread's actions.
  * @returns the element tree.
  */
 function ReplyList(props: {
@@ -120,83 +148,120 @@ function ReplyList(props: {
   readonly t?: ((key: ForumKey) => string) | undefined
   readonly replies: readonly ReplyItem[]
   readonly hasAccepted: boolean
-  readonly onAccept: ((commentId: string) => Promise<void>) | undefined
+  readonly state: ThreadState
+  readonly submitting: boolean
+  readonly onSubmit: (body: string, parentId?: string) => Promise<boolean>
+  readonly onAccept?: ((commentId: string) => Promise<void>) | undefined
 }) {
   if (props.replies.length === 0 && !props.hasAccepted) {
-    return <EmptyState title={props.t?.('noReplies') ?? '还没有回复'} body="成为第一个回复的人。" />
+    return <EmptyState title={props.t?.('noReplies') ?? '还没有回复'} body={props.t?.('noRepliesBody') ?? '成为第一个回复的人。'} />
   }
   return (
-    <ol className="forum-replies">
-      {props.replies.map(reply => (
-        <li key={reply.id} className="forum-reply" data-depth={reply.depth}>
-          <Avatar name={reply.author} size="sm" />
-          <div className="forum-reply-main">
-            <div className="forum-reply-meta">
-              <span className="forum-reply-author">{reply.author}</span>
-              <time className="forum-reply-time" dateTime={isoTimeOf(reply.createdAt)} title={absoluteTimeOf(reply.createdAt)}>
-                {relativeTimeLabel(relativeTimeOf(reply.createdAt, Date.now()), key => props.t?.(key) ?? TIME_FALLBACK[key])}
-              </time>
-            </div>
-            <p className="forum-reply-body">{reply.body}</p>
-            {props.onAccept === undefined ? null : (
-              <Button variant="secondary" onPress={() => { void props.onAccept?.(reply.id) }}>{props.t?.('acceptAnswer') ?? '采纳这个答案'}</Button>
-            )}
-            {reply.replies.length === 0 ? null : (
-              <ul className="forum-reply-children">
-                {reply.replies.map(child => (
-                  <li key={child.id} className="forum-reply is-child">
-                    <Avatar name={child.author} size="sm" />
-                    <div className="forum-reply-main">
-                      <div className="forum-reply-meta">
-                        <span className="forum-reply-author">{child.author}</span>
-                        <time className="forum-reply-time" dateTime={isoTimeOf(child.createdAt)} title={absoluteTimeOf(child.createdAt)}>
-                          {relativeTimeLabel(relativeTimeOf(child.createdAt, Date.now()), key => props.t?.(key) ?? TIME_FALLBACK[key])}
-                        </time>
-                      </div>
-                      <p className="forum-reply-body">{child.body}</p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </li>
-      ))}
-    </ol>
+    <ReplyTree
+      nodes={props.replies}
+      t={props.t}
+      state={props.state}
+      submitting={props.submitting}
+      onSubmit={props.onSubmit}
+      onAccept={props.onAccept}
+    />
   )
 }
 
 /**
- * Render the reply composer.
- * 渲染回复输入区。
- * @param props - the draft, its setter, the submit action and the current failure.
- * @returns the element tree.
+ * The inbox list with its mark-all-read action.
+ * 渲染收件箱列表，带全部已读动作。
+ * @param props - the messages and the action.
+ * @returns the section.
  */
-function ReplyForm(props: {
-  readonly draft: string
-  readonly submitting: boolean
-  readonly errorText: string | undefined
+export function InboxSection(props: {
   /** 翻译函数，使每句文字都跟着语言切换。 / The translator, so every sentence follows the language. */
   readonly t?: ((key: ForumKey) => string) | undefined
-  readonly onDraft: (value: string) => void
-  readonly onSubmit: () => Promise<void>
+  readonly unread: number
+  readonly messages: readonly {
+    readonly id: string
+    readonly title: string
+    readonly status: 'unread' | 'read'
+  }[]
+  readonly onMarkAllRead: () => Promise<void>
+}) {
+  const [busy, setBusy] = useState(false)
+  if (props.messages.length === 0) {
+    return (
+      <EmptyState
+        title={props.t?.('emptyMessagesTitle') ?? '没有消息'}
+        body={props.t?.('emptyMessagesBody') ?? '有人回复或提到你时，消息会出现在这里。'}
+      />
+    )
+  }
+  return (
+    <Card>
+      <InboxHead
+        unread={props.unread}
+        busy={busy}
+        t={props.t}
+        onMarkAllRead={() => { setBusy(true); void props.onMarkAllRead().finally(() => setBusy(false)) }}
+      />
+      <ol className="forum-inbox">
+        {props.messages.map(message => (
+          <InboxMessage key={message.id} message={message} t={props.t} />
+        ))}
+      </ol>
+    </Card>
+  )
+}
+
+/**
+ * The inbox's head: the unread count and the mark-all action.
+ * 收件箱的头：未读数与全部已读动作。
+ * @param props - the count, the busy flag, the translator and the action.
+ * @returns the element tree.
+ */
+function InboxHead(props: {
+  readonly unread: number
+  readonly busy: boolean
+  readonly t?: ((key: ForumKey) => string) | undefined
+  readonly onMarkAllRead: () => void
 }) {
   return (
-    <div className="forum-reply-form">
-      <Field id="forum-reply" label={props.t?.('replyPlaceholder') ?? '写下你的回复'}>
-        <textarea
-          id="forum-reply"
-          className="forum-textarea"
-          value={props.draft}
-          placeholder={props.t?.('replyPlaceholder') ?? '写下你的回复'}
-          onChange={event => props.onDraft(event.target.value)}
-          rows={4}
-        />
-      </Field>
-      {props.errorText === undefined ? null : <p className="forum-field-error" role="alert">{props.errorText}</p>}
-      <div className="forum-reply-actions">
-        <Button loading={props.submitting} onPress={() => { void props.onSubmit() }}>{props.t?.('submitReply') ?? '发表回复'}</Button>
-      </div>
+    <div className="forum-inbox-head">
+      {/* 未读数与「全部标为已读」同在一行：卡片标题若再写「我的消息（未读 N）」会与页面标题重复。 */}
+      {/* Unread count and the mark-all action share one row: a card titled "Messages (N unread)" would
+          repeat the page title directly above it. */}
+      <span className="forum-inbox-count">
+        <span className={`forum-inbox-dot${props.unread > 0 ? ' is-on' : ''}`} aria-hidden="true" />
+        {props.t?.('unread') ?? '未读'} {props.unread}
+      </span>
+      <Button
+        variant="secondary"
+        loading={props.busy}
+        disabled={props.unread === 0}
+        onPress={() => { props.onMarkAllRead() }}
+      >
+        {props.t?.('markAllRead') ?? '全部标为已读'}
+      </Button>
     </div>
+  )
+}
+
+/**
+ * Render one message row.
+ * 渲染一行站内信。
+ * @param props - the message and the translator.
+ * @returns the element tree.
+ */
+function InboxMessage(props: {
+  readonly message: { readonly id: string, readonly title: string, readonly status: 'unread' | 'read' }
+  readonly t?: ((key: ForumKey) => string) | undefined
+}) {
+  const message = props.message
+  return (
+    <li className={message.status === 'unread' ? 'forum-inbox-item is-unread' : 'forum-inbox-item'}>
+      <span className="forum-inbox-icon" aria-hidden="true"><Icon name="mail" size={16} /></span>
+      <span className="forum-inbox-title">{message.title}</span>
+      {message.status === 'unread'
+        ? <Chip tone="primary">{props.t?.('unread') ?? '未读'}</Chip>
+        : <Chip tone="neutral">{props.t?.('read') ?? '已读'}</Chip>}
+    </li>
   )
 }

@@ -66,7 +66,7 @@ describe('live feed reads the site\'s own routes', () => {
     // Reading the list route when opening a detail would show "the first topic's detail" for
     // every topic — a defect that only surfaces once there are several rows.
     const calls: { url: string, method: string, body?: string }[] = []
-    const mod = await import('../src/client/api.ts')
+    const mod = await import('../src/client/api-topic.ts')
     const detail = await mod.fetchTopic('t-42', { fetchImpl: fakeFetch(calls) })
     expect(calls[0]?.url).toContain('/forum/api/topic/t-42')
     expect(detail?.topic.id).toBe('t-1')
@@ -77,7 +77,7 @@ describe('live feed reads the site\'s own routes', () => {
     // The server answers `null` for absence; admitting only one absence means no caller handles
     // two kinds of empty.
     const empty = (async () => new Response(JSON.stringify({ success: true, data: null, errorCode: 0 }), { status: 200 })) as unknown as typeof fetch
-    const mod = await import('../src/client/api.ts')
+    const mod = await import('../src/client/api-topic.ts')
     expect(await mod.fetchTopic('t-missing', { fetchImpl: empty })).toBeUndefined()
   })
 })
@@ -147,5 +147,61 @@ describe('a failed write speaks', () => {
     // 第一次是清空错误、第二次是报错原因；面板显示的是最后一次。
     // The first clears the error and the second states the reason; the panel shows the last.
     expect(refusals.at(-1)).toBe('请先登录')
+  })
+})
+
+describe('a reply names what it answers', () => {
+  it('posts a reply to a comment with that comment as the target', async () => {
+    // 回复一条评论时，请求体必须指名那条评论；否则服务端无从知道该把它放到哪一层。
+    // A reply that answers a comment has to name it, or the server cannot know which level
+    // it belongs at.
+    const calls: { url: string, method: string, body?: string }[] = []
+    const mod = await import('../src/client/live.ts')
+    const action = mod.replyAction(fakeFetch(calls), { kind: 'topic', id: 't-1', detail: undefined }, () => undefined, () => undefined)
+    await action('正文', 'c-9')
+    const posted = calls.find(call => call.url.includes('/comment/create'))
+    expect(posted?.method).toBe('POST')
+    expect(JSON.parse(posted?.body ?? '{}')).toEqual({
+      targetKind: 'comment',
+      targetId: 'c-9',
+      postId: 't-1',
+      content: '正文',
+    })
+  })
+
+  it('posts a reply to the topic itself when no comment is named', async () => {
+    const calls: { url: string, method: string, body?: string }[] = []
+    const mod = await import('../src/client/live.ts')
+    const action = mod.replyAction(fakeFetch(calls), { kind: 'topic', id: 't-1', detail: undefined }, () => undefined, () => undefined)
+    await action('正文')
+    const posted = calls.find(call => call.url.includes('/comment/create'))
+    expect(JSON.parse(posted?.body ?? '{}')).toEqual({
+      targetKind: 'topic',
+      targetId: 't-1',
+      postId: 't-1',
+      content: '正文',
+    })
+  })
+
+  it('re-reads the topic after a reply, so the panel shows the server’s tree', async () => {
+    // 追加一行乐观数据会让面板显示一个服务端并未认可的层级；重读才能拿到服务端排好的楼。
+    // Appending an optimistic row would show a level the server never accepted; re-reading is
+    // what brings back the tree the server assembled.
+    const calls: { url: string, method: string, body?: string }[] = []
+    const mod = await import('../src/client/live.ts')
+    const action = mod.replyAction(fakeFetch(calls), { kind: 'topic', id: 't-1', detail: undefined }, () => undefined, () => undefined)
+    await action('正文', 'c-9')
+    expect(calls.some(call => call.url.includes('/forum/api/topic/t-1'))).toBe(true)
+  })
+
+  it('answers that the reply did not go out when the server refuses it', async () => {
+    // 写失败了要说没写成：输入框据此保留草稿，而不是把读者写下的字清掉。
+    // A write that failed has to say so: the composer keeps the draft instead of clearing
+    // the words the reader typed.
+    const refusal = new Response(JSON.stringify({ success: false, data: null, message: '请先登录', errorCode: 1 }), { status: 401 })
+    const fetchImpl = (async () => refusal.clone()) as unknown as typeof fetch
+    const mod = await import('../src/client/live.ts')
+    const action = mod.replyAction(fetchImpl, { kind: 'topic', id: 't-1', detail: undefined }, () => undefined, () => undefined)
+    expect(await action('正文', 'c-9')).toBe(false)
   })
 })

@@ -1,0 +1,48 @@
+{
+  "name": "@veren/agent-person",
+  "displayName": "Veren Agent Person",
+  "version": "0.1.0",
+  "description": "Use when sessions must run as a named agent person with a name, nickname, profile-only age, URL avatar and story on top of a profession preset: it stores persons and their profession sets in a dsh storage domain, binds each created agent to one person before its first turn via the awaited agent/created serial event, and injects the person into the rendered system prompt through prompt variables and an agent-scope section; skip it when anonymous deployment-persona sessions are enough.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "README.cn.md"
+  ],
+  "engines": {
+    "dsh": ">=0.2.1-rc.2 <0.3.0"
+  },
+  "scripts": {
+    "build": "tsc",
+    "prepack": "pnpm run build",
+    "test": "vitest run --no-fsModuleCache"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.5",
+    "@deepseek-ai/dsh-agent": ">=0.2.1-rc.2 <0.3.0",
+    "@deepseek-ai/dsh-storage-domain": ">=0.2.1-rc.2 <0.3.0",
+    "@deepseek-ai/dsh-system-prompt": ">=0.2.1-rc.2 <0.3.0"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "^4.0.5",
+    "@deepseek-ai/dsh-agent": "0.2.1-rc.2",
+    "@deepseek-ai/dsh-storage-domain": "0.2.1-rc.2",
+    "@deepseek-ai/dsh-system-prompt": "0.2.1-rc.2",
+    "@types/node": "^26.6.5",
+    "vitest": "^5.0.4"
+  },
+  "dependencies": {
+    "@deepseek-ai/schemastery": "^3.18.4",
+    "@veren/core": "workspace:*",
+    "zod": "4.4.3"
+  }
+}

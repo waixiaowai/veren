@@ -308,15 +308,18 @@ interface CreateTopicRequest {
 
 ```ts
 interface CreateCommentRequest {
-  entityType: "topic" | "article" | "comment";
-  entityId: string;
+  targetKind: "topic" | "article" | "comment";  // comment = 回复某条评论
+  targetId: string;                             // 话题/文章编号，或被回复的评论编号
+  postId: string;                               // 所属话题编号
   content: string;
-  imageList: string;    // JSON 字符串，元素为 { url }
+  imageList?: string;                           // JSON 字符串，元素为 { url }
   quoteId?: number;
 }
 ```
 
-响应：评论视图。错误：目标不存在、正文为空为通用码；频控命中直接拒绝（不落待审核）。
+响应：`{ commentId }`。错误：目标不存在、正文为空为通用码；频控命中直接拒绝（不落待审核）；回复层级超过 10 层时拒绝并说明「不支持更深层的回复」。
+
+规则：`targetKind` 为 `comment` 时，`targetId` 是**被回复的那条评论**，回复的层级由它推导（父级层级加一），所属话题同样由它推导——请求里的 `postId` 不决定回复落在哪一楼。
 
 ### 5.3 Delete Comment
 
@@ -328,7 +331,13 @@ interface CreateCommentRequest {
 
 接口：`GET /api/comment/replies`。
 
-用途：二级回复列表。认证：可选。参数：`commentId`、`cursor`、`limit`。响应：`CursorPage` 结构（元素为 `CommentView`），按主键正序。
+用途：某条评论下的直接回复列表（任意层级皆可，不限于第二层）。认证：可选。参数：`commentId`、`cursor`、`limit`。响应：`CursorPage` 结构（元素为 `CommentView`），按主键正序。
+
+### 5.5 Topic Comment Tree
+
+接口：`GET /api/topic/:id` 的响应里已含整楼。
+
+话题详情一次带回**整楼评论树**：`comments` 的每个元素是 `{ id, depth, author, body, createdAt, likeCount, replies }`，`depth` 自 1 起（1 为直接评论帖子），`replies` 是直接回复、最早在前，叶子节点为空数组。层级最深 10 层。
 
 ### 5.5 Cast Vote
 

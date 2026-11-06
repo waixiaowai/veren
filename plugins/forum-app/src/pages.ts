@@ -78,7 +78,7 @@ function entryOf(key: string): ForumPage {
 export const BROWSE_PAGES: readonly PagePair[] = [
   { body: HomePage, meta: metaOf('home', '首页：站点的最新话题流。每行带话题编号，可用于打开详情或回复。', false) },
   { body: TopicListPage, meta: metaOf('topics', '话题列表：按热度与发布时间列出话题。', false) },
-  { body: TopicDetailPage, meta: metaOf('topic', '话题详情：正文、标签、问答状态与两级回复树。每行带编号，采纳与回复都以编号为目标。', false) },
+  { body: TopicDetailPage, meta: metaOf('topic', '话题详情：正文、标签、问答状态与多级回复树。每行带编号，采纳与回复都以编号为目标。', false) },
   { body: ArticleListPage, meta: metaOf('articles', '文章列表：站点的长文。', false) },
   { body: ArticleDetailPage, meta: metaOf('article', '文章详情：标题、作者与正文。', false) },
   { body: SearchPage, meta: metaOf('search', '搜索：在 URL 上带 `?q=关键词` 检索话题、文章与成员。', false) },

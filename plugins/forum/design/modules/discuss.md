@@ -1,6 +1,6 @@
 ---
 title: 讨论与问答
-description: 评论、二级回复、问答采纳与悬赏结算、话题投票。
+description: 评论、多级回复、问答采纳与悬赏结算、话题投票。
 sidebar:
   order: 3
 lastUpdated: 2026-11-05
@@ -16,10 +16,11 @@ discuss 负责在已成立的内容上追加讨论，并把问答的「采纳」
 
 | 能力 | 业务规则 | 协作对象 |
 | --- | --- | --- |
-| 发表评论 | 目标可为话题、文章或另一条评论（二级回复）；正文必填、按纯文本存储；可带图片与引用 | trust、engage（点赞） |
-| 评论计数 | 评论话题时更新话题的最后回复时间、最后回复人与评论数；回复评论时更新父评论的回复数 | publish |
+| 发表评论 | 目标可为话题、文章或另一条评论（多级回复）；正文必填、按纯文本存储；可带图片与引用 | trust、engage（点赞） |
+| 多级回复 | 评论可回复任意层级的评论，层级自上而下递增，最深 10 层；超过上限的回复被拒绝而不是被压平 | trust |
+| 评论计数 | 楼内每一条评论都更新所属话题的最后回复时间、最后回复人与评论数（评论数即整楼评论总数）；回复评论时另外更新父评论的回复数 | publish |
 | 评论列表 | 一级评论按主键倒序游标分页；首屏若存在已采纳答案，则为它保留一个位置并置顶 | — |
-| 回复列表 | 二级评论按主键正序游标分页，避免长楼中楼打乱顺序 | — |
+| 回复列表 | 同一评论下的直接回复按主键正序游标分页，避免长楼中楼打乱顺序 | — |
 | 删除评论 | 作者本人可删；拥有评论删除权限的管理员可删任意评论；删除为软删除并可回滚计数 | access、console |
 | 采纳答案 | 仅问答帖题主或管理员；评论必须属于该话题且状态正常；采纳后话题置为已解决、记录采纳评论与解决时间 | growth、notify |
 | 悬赏结算 | 采纳时若存在悬赏且答主不是题主，向答主发放悬赏并写积分流水，来源为「问答悬赏」 | growth |
@@ -53,6 +54,8 @@ interface CommentView {
   replyCount: number;
   createTime: number;
   accepted: boolean;                       // 是否为该话题的采纳答案
+  depth: number;                           // 1 为直接评论帖子；回复评论时为父级层级加一，最深 10
+  replies: CommentView[];                  // 直接回复，最早在前
 }
 
 interface AcceptAnswerInput {
@@ -84,7 +87,7 @@ abstract class Discussion {
 }
 ```
 
-错误约定：非法目标、正文为空、投票过期或越权选投返回领域错误；非题主与非管理员采纳返回无权限；结算流水写入失败时整笔采纳回滚。
+错误约定：非法目标、正文为空、投票过期或越权选投返回领域错误；非题主与非管理员采纳返回无权限；结算流水写入失败时整笔采纳回滚。回复层级超过 10 层按领域错误拒绝，错误文案说明「不支持更深层的回复」。
 
 ## 4. Flow
 
@@ -98,13 +101,20 @@ async function comment(d: Discussion, input: CreateCommentInput): Promise<Commen
   const target = await resolveTarget(input.entityType, entityId);
   if (!target || target.status === "deleted") throw domainError("TARGET_NOT_FOUND");
 
+  // 层级与所属话题都从父评论推导，不采信请求里的编号：回复只能留在它父评论所在的那一楼里。
+  // Depth and the owning post are derived from the parent, never taken from the request: a
+  // reply can only stay inside the thread its parent lives in.
+  const parent = input.entityType === "comment" ? await scope.parentOf(entityId) : null;
+  if (parent && parent.depth >= MAX_COMMENT_DEPTH) throw domainError("不支持更深层的回复");
+  const depth = parent ? parent.depth + 1 : 1;
+  const postId = parent ? parent.postId : entityId;
+
   await trust.evaluateComment({ actorId: input.actorId, meta: input.requestMeta }); // 只拒绝，不产生待审核
 
   const view = await tx(async (scope) => {
-    const row = await scope.comments.insert({ ...input, entityId, status: "active" });
-    if (input.entityType === "topic") {
-      await scope.topics.touchLastComment(entityId, row.authorId, row.createdAt);
-    } else if (input.entityType === "comment") {
+    const row = await scope.comments.insert({ ...input, entityId, depth, postId, status: "active" });
+    await scope.posts.touchLastComment(postId, row.authorId, row.createdAt);
+    if (input.entityType === "comment") {
       await scope.comments.incrReplyCount(entityId);
     }
     return row;
@@ -152,6 +162,8 @@ async function acceptAnswer(d: Discussion, input: AcceptAnswerInput): Promise<vo
 4. **评论只拒绝、不滞留**：评论没有独立的审核队列，因此频控命中时拒绝而不是落待审核，避免产生无人处理的内容。违反后果是出现不可见的孤儿内容。
 5. **首屏为采纳答案留位**：回答置顶在数据层完成，而不是前端二次排序。违反后果是分页错位与重复展示。
 6. **投票结果不落冗余状态**：「是否过期」由截止时间推导。违反后果是定时任务失效后状态不一致。
+7. **层级由父评论推导，不落冗余列**：回复与父评论之间是 `entity_type='comment'` + `entity_id=父评论编号` 的多态关系（data.md §3.2），层级与所属话题都从父链推导，不新增 `depth` / `parent_id` 列。违反后果是既有站点在缺少迁移通道的方言上直接崩掉——论坛的表由数据源的 `synchronize` 建出，服务端方言并没有迁移通道。
+8. **回复层级有上限（10 层）**：能无限加深的楼既没有稳定游标也没有可读顺序，因此层级自上而下递增并封顶；超过上限的回复被拒绝而不是被悄悄压平。违反后果是楼中楼可以无限延伸，读起来像一堵墙。
 
 ## 6. Acceptance
 
@@ -167,3 +179,7 @@ async function acceptAnswer(d: Discussion, input: AcceptAnswerInput): Promise<vo
 | DS-8 | 已过截止时间 | 提交投票 | 拒绝，票数不变 |
 | DS-9 | 同一成员 | 对同一投票重复投递 | 拒绝并提示已投票，票数不重复累加 |
 | DS-10 | 评论作者 | 删除自己的评论 | 评论不可见，计数回退；管理员删除他人评论同样生效 |
+| DS-11 | 已登录，一级评论存在 | 回复该评论 | 返回评论，层级为 2；它挂在该评论下，父评论回复数加一，话题评论数加一 |
+| DS-12 | 已登录，三级评论存在 | 回复该评论 | 返回评论，层级为 4；话题详情按层级嵌套返回它 |
+| DS-13 | 已登录，第十层评论存在 | 回复该评论 | 拒绝并说明「不支持更深层的回复」，不写库、计数不变 |
+| DS-14 | 已登录 | 对别的话题里的一条评论发起回复 | 回复落在它父评论所在的那一楼，不受请求里的编号影响 |

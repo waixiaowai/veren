@@ -14,22 +14,15 @@
  * @module @veren/forum-ui/client/live
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { fetchCategories, fetchInbox, fetchTopic, type ApiCategory } from './api.ts'
-import { loadFeedPage } from './feed-load.ts'
-import type { ForumPanelLive } from './index.tsx'
+import { useRef, useState } from 'react'
+import { fetchInbox } from './api.ts'
+import { fetchTopic } from './api-topic.ts'
+import { publishTopic, reactTopic, searchTopics } from './api-actions.ts'
+import { adminTopicAction, fetchAdminTopics } from './api-console.ts'
+import { INITIAL_FILTER, useCategories, useFeedRows } from './feed-state.ts'
+import type { ForumPanelLive } from './panel-types.ts'
 import { dataOf, topicOf, type Screen } from './live-map.ts'
-import type { FeedSort } from './toolbar.tsx'
-import type { TopicListItem } from './composite.tsx'
-
-/** The feed's filter: sort plus board, both answered by the server. 流的筛选：排序与板块，两者都由服务端回答。 */
-interface FeedFilter {
-  readonly sort: FeedSort
-  readonly categoryId: string
-}
-
-/** The initial filter: newest first, all boards. 初始筛选：最新、全部板块。 */
-const INITIAL_FILTER: FeedFilter = { sort: 'new', categoryId: '' }
+import { commentRequest, type CommentRequest } from './reply-tree.ts'
 
 /**
  * Read the live feed and wire its interactions. 读实时流并接上它的交互。
@@ -37,140 +30,276 @@ const INITIAL_FILTER: FeedFilter = { sort: 'new', categoryId: '' }
  * @returns the data one screen renders plus its callbacks.
  */
 export function useLiveFeed(fetchImpl: typeof fetch): ForumPanelLive {
-  const [rows, setRows] = useState<readonly TopicListItem[] | undefined>(undefined)
   const [screen, setScreen] = useState<Screen>({ kind: 'feed' })
   const [errorText, setErrorText] = useState<string | undefined>(undefined)
-  const [cursor, setCursor] = useState<{ readonly next: string, readonly more: boolean }>({ next: '', more: false })
-  const [filter, setFilter] = useState<FeedFilter>(INITIAL_FILTER)
-  const [categories, setCategories] = useState<readonly ApiCategory[]>([])
-  // 请求序号：快速切换筛选时，较早的响应到达不得覆盖较新的结果（business.md 的竞态要求）。
-  // A request sequence: when filters change quickly, an older response must not overwrite a newer
-  // result (the race rule in business.md).
-  const sequence = useRef(0)
-
-  const load = useCallback((from: string, append: boolean, active: FeedFilter): void => {
-    const id = ++sequence.current
-    setErrorText(undefined)
-    void loadFeedPage(fetchImpl, from, append, {
-      sort: active.sort,
-      ...active.categoryId === '' ? {} : { categoryId: active.categoryId },
-    }).then(outcome => {
-      if (id !== sequence.current) return
-      if (outcome.rows === undefined) { setErrorText(outcome.errorText); return }
-      setRows(current => outcome.append ? [...current ?? [], ...outcome.rows ?? []] : outcome.rows)
-      setCursor({ next: outcome.nextCursor, more: outcome.hasMore })
-      if (outcome.errorText !== undefined) setErrorText(outcome.errorText)
-    })
-  }, [fetchImpl])
-
-  useEffect(() => { load('', false, filter) }, [load, filter])
-  useEffect(() => {
-    let active = true
-    void fetchCategories({ fetchImpl }).then(list => { if (active) setCategories(list) })
-    return () => { active = false }
-  }, [fetchImpl])
-
-  const categoryNameOf = useCallback(
-    (categoryId: string): string => categories.find(category => category.id === categoryId)?.name ?? '',
-    [categories],
-  )
-
+  const feed = useFeedRows(fetchImpl, setErrorText)
+  const categories = useCategories(fetchImpl)
+  const scroll = useScrollMemory()
+  const actions = usePanelActions({ fetchImpl, screen, setScreen, setErrorText, feed, categories, scroll })
   return {
-    data: dataOf({ screen, rows, errorText, more: cursor.more }),
+    data: dataOf({ screen, rows: feed.state.rows, errorText, more: feed.state.cursor.more }),
     canReply: screen.kind === 'topic' && screen.detail !== undefined,
-    onSubmitReply: replyAction(fetchImpl, screen, setScreen, setErrorText),
-    onMarkAllRead: markAllReadAction(fetchImpl, setScreen),
-    onLoadMore: () => { if (cursor.more) load(cursor.next, true, filter) },
-    onOpenTopic: (id: string) => openTopicOver(fetchImpl, id, setScreen),
-    onOpenInbox: () => openInboxOver(fetchImpl, setScreen),
-    onBack: () => setScreen({ kind: 'feed' }),
-    onRetry: () => {
-      if (screen.kind !== 'feed') setScreen({ kind: 'feed' })
-      load('', false, filter)
-    },
-    categories,
-    categoryNameOf,
-    sort: filter.sort,
-    categoryId: filter.categoryId,
-    onSort: sort => resetFeed(setFilter, setRows, setCursor, { ...filter, sort }),
-    onCategory: categoryId => resetFeed(setFilter, setRows, setCursor, { ...filter, categoryId }),
-    onClearFilters: () => resetFeed(setFilter, setRows, setCursor, INITIAL_FILTER),
+    categories: categories.list,
+    categoryNameOf: categories.nameOf,
+    sort: feed.state.filter.sort,
+    categoryId: feed.state.filter.categoryId,
+    ...actions,
   }
 }
 
 /**
- * Apply a new filter and clear what belongs to the old one.
+ * 面板能做的那些事：打开话题、回到流、筛选、发布、搜索、进运营台。
  *
- * Keeping the old rows while a different filter loads would show the previous board's
- * content under the new chip — a lie the reader cannot see through. Clearing rows puts
- * the skeleton up and resets pagination with them.
- * 应用新筛选并清掉属于旧筛选的东西。
+ * The panel's actions: open a topic, come back to the feed, filter, publish, search and
+ * enter the console. They live apart from the hook so the hook stays a wiring list.
  *
- * 换筛选时保留旧行，会把上一个板块的内容显示在新 chip 下——一个读者看不穿的谎。清空行让骨架出现，并随之重置分页。
- * @param setFilter - the filter setter.
- * @param setRows - the rows setter.
- * @param setCursor - the pagination setter.
- * @param next - the filter to apply.
+ * @param parts - everything the actions need.
+ * @returns the action callbacks.
  */
-function resetFeed(
-  setFilter: (filter: FeedFilter) => void,
-  setRows: (rows: readonly TopicListItem[] | undefined) => void,
-  setCursor: (cursor: { readonly next: string, readonly more: boolean }) => void,
-  next: FeedFilter,
+function usePanelActions(parts: {
+  readonly fetchImpl: typeof fetch
+  readonly screen: Screen
+  readonly setScreen: (screen: Screen) => void
+  readonly setErrorText: (text: string | undefined) => void
+  readonly feed: ReturnType<typeof useFeedRows>
+  readonly categories: ReturnType<typeof useCategories>
+  readonly scroll: ReturnType<typeof useScrollMemory>
+}): Omit<ForumPanelLive, 'data' | 'canReply' | 'categories' | 'categoryNameOf' | 'sort' | 'categoryId'> {
+  const { fetchImpl, screen, setScreen, setErrorText, feed, categories, scroll } = parts
+  return {
+    onSubmitReply: replyAction(fetchImpl, screen, setScreen, setErrorText),
+    onMarkAllRead: markAllReadAction(fetchImpl, setScreen),
+    onLoadMore: () => { if (feed.state.cursor.more) feed.load(feed.state.cursor.next, true) },
+    onOpenTopic: (id: string) => { scroll.leave(); openTopicOver(fetchImpl, id, setScreen) },
+    onOpenInbox: () => { scroll.leave(); openInboxOver(fetchImpl, setScreen) },
+    onBack: () => { setScreen({ kind: 'feed' }); scroll.back() },
+    onRetry: () => {
+      if (screen.kind !== 'feed') setScreen({ kind: 'feed' })
+      feed.reload()
+    },
+    onSort: sort => feed.applyFilter({ ...feed.state.filter, sort }),
+    onCategory: categoryId => feed.applyFilter({ ...feed.state.filter, categoryId }),
+    onClearFilters: () => feed.applyFilter(INITIAL_FILTER),
+    onCompose: () => setScreen({ kind: 'compose', categories: categories.list }),
+    onPublish: publishAction(fetchImpl, setScreen),
+    onReact: reactAction(fetchImpl, screen, setScreen),
+    onSearch: () => setScreen({ kind: 'search', hits: [], keyword: '' }),
+    onSearchRun: searchAction(fetchImpl, setScreen),
+    onOpenHit: hit => { if (hit.kind === 'topic') openTopicOver(fetchImpl, hit.id, setScreen) },
+    onConsole: () => consolePage(fetchImpl, 1, setScreen),
+    onConsolePage: page => consolePage(fetchImpl, page, setScreen),
+    onConsoleAction: consoleAction(fetchImpl),
+  }
+}
+
+/**
+ * 记住离开流时的滚动位置，返回时把它还原。
+ *
+ * 离开流时记住读到哪儿：详情页返回后恢复滚动位置，读者不必重新找刚才那条。
+ *
+ * @returns the two actions: leave the feed, and come back to it.
+ */
+function useScrollMemory(): { readonly leave: () => void, readonly back: () => void } {
+  const scrollY = useRef(0)
+  const leave = (): void => {
+    const panel = document.querySelector('.forum-panel')
+    scrollY.current = panel?.scrollTop ?? 0
+  }
+  const back = (): void => {
+    requestAnimationFrame(() => {
+      const panel = document.querySelector('.forum-panel')
+      if (panel !== null && scrollY.current > 0) panel.scrollTop = scrollY.current
+    })
+  }
+  return { leave, back }
+}
+
+/**
+ * Read one console page; a refusal keeps its reason so the screen can say "no permission".
+ * 读一页运营台；拒绝保留原因，让屏幕能说出「没有权限」。
+ * @param fetchImpl - the fetch implementation.
+ * @param page - the page number.
+ * @param setScreen - the screen setter.
+ */
+function consolePage(
+  fetchImpl: typeof fetch,
+  page: number,
+  setScreen: (screen: Screen) => void,
 ): void {
-  setFilter(next)
-  setRows(undefined)
-  setCursor({ next: '', more: false })
+  setScreen({ kind: 'console', page: undefined, failure: undefined })
+  void fetchAdminTopics({ fetchImpl, page }).then(result => {
+    if (result.ok) setScreen({ kind: 'console', page: result.data, failure: undefined })
+    else setScreen({ kind: 'console', page: undefined, failure: result.failure })
+  })
+}
+
+/**
+ * The console action: take it, then re-read the page the row sits on.
+ * 运营动作：执行它，然后重读那一行所在的页。
+ * @param fetchImpl - the fetch implementation.
+ * @param setScreen - the screen setter.
+ * @returns whether the site took the action.
+ */
+function consoleAction(
+  fetchImpl: typeof fetch,
+): (action: 'recommend' | 'sticky' | 'solve' | 'delete' | 'restore', row: { readonly id: string }) => Promise<boolean> {
+  return async (action, row) => {
+    const result = await adminTopicAction(fetchImpl, action, row.id)
+    return result.ok
+  }
+}
+
+/**
+ * The publish action: post the draft, then open the new topic.
+ * 发布动作：提交草稿，然后打开新话题。
+ * @param fetchImpl - the fetch implementation.
+ * @param setScreen - the screen setter.
+ * @returns whether the site took the post.
+ */
+function publishAction(
+  fetchImpl: typeof fetch,
+  setScreen: (screen: Screen) => void,
+): (draft: Parameters<ForumPanelLive['onPublish']>[0]) => Promise<boolean> {
+  return async draft => {
+    const result = await publishTopic(fetchImpl, draft)
+    if (!result.ok) return false
+    setScreen({ kind: 'feed' })
+    openTopicOver(fetchImpl, result.topicId, setScreen)
+    return true
+  }
+}
+
+/**
+ * The react action: like, favorite, or take either back, then re-read the topic.
+ * 表态动作：点赞、收藏或撤销，然后重读话题。
+ * @param fetchImpl - the fetch implementation.
+ * @param screen - the current screen.
+ * @param setScreen - the screen setter.
+ * @returns whether the reaction was taken.
+ */
+function reactAction(
+  fetchImpl: typeof fetch,
+  screen: Screen,
+  setScreen: (screen: Screen) => void,
+): (action: 'like' | 'unlike' | 'favorite' | 'unfavorite') => Promise<boolean> {
+  return async action => {
+    if (screen.kind !== 'topic') return false
+    const route = action === 'like' ? 'like/like' : action === 'unlike' ? 'like/unlike' : action === 'favorite' ? 'favorite/add' : 'favorite/delete'
+    const result = await reactTopic(fetchImpl, route, screen.id)
+    if (!result.ok) return false
+    const detail = await fetchTopic(screen.id, { fetchImpl })
+    setScreen({ kind: 'topic', id: screen.id, detail: topicOf(detail) })
+    return true
+  }
+}
+
+/**
+ * The search action: run the keyword, then show the hits.
+ * 搜索动作：执行关键词，然后显示命中。
+ * @param fetchImpl - the fetch implementation.
+ * @param setScreen - the screen setter.
+ * @returns whether the search produced hits.
+ */
+function searchAction(
+  fetchImpl: typeof fetch,
+  setScreen: (screen: Screen) => void,
+): (keyword: string) => Promise<boolean> {
+  return async keyword => {
+    const hits = await searchTopics(fetchImpl, keyword)
+    setScreen({ kind: 'search', hits, keyword })
+    return hits.length > 0
+  }
 }
 
 /**
  * The reply action: post through the site's own route, then re-read the topic.
  *
- * Re-reading rather than appending an optimistic row means what the panel shows after a reply is
- * the server's answer — including the depth and id the server assigned.
+ * A reply names the comment it answers, so the server can place it at the right level; a comment
+ * with no parent is a reply to the topic itself. Re-reading rather than appending an optimistic row
+ * means what the panel shows after a reply is the server's answer — including the depth and id the
+ * server assigned.
  * 回复动作：走站点自己的路由提交，随后重读话题。
  *
- * 重读而不是追加一行乐观数据，意味着回复后面板显示的是服务端的答复——包括服务端分配的层级与编号。
+ * 一条回复指明它回答的是哪条评论，服务端据此把它放到正确的层级；没有父评论的评论是对话题本身的回复。重读而不是追加一行
+ * 乐观数据，意味着回复后面板显示的是服务端的答复——包括服务端分配的层级与编号。
  * @param fetchImpl - the fetch implementation.
  * @param screen - the current screen.
  * @param setScreen - the screen setter.
  * @param setErrorText - the failure setter.
- * @returns the action the panel invokes.
+ * @returns the action the panel invokes; it answers whether the server took the reply.
  */
 export function replyAction(
   fetchImpl: typeof fetch,
   screen: Screen,
   setScreen: (screen: Screen) => void,
   setErrorText: (text: string | undefined) => void,
-): (body: string) => Promise<void> {
-  return async (body: string) => {
-    if (screen.kind !== 'topic') return
+): (body: string, parentId?: string) => Promise<boolean> {
+  return async (body: string, parentId?: string): Promise<boolean> => {
+    if (screen.kind !== 'topic') return false
     setErrorText(undefined)
     try {
-      const response = await fetchImpl('/forum/api/comment/create', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ targetKind: 'topic', targetId: screen.id, postId: screen.id, content: body }),
-      })
-      // `fetch` 只在网络层失败时抛错：401、403 都是「成功的响应」。不检查状态的话，一条没发出去的回复
-      // 会静默消失——输入框清空、列表不变、没有任何提示。
-      // `fetch` throws only for network failures: a 401 or 403 is a successful response. Without
-      // checking the status, a reply that never went out vanishes silently — the composer clears,
-      // the list is unchanged, and nothing is said.
-      if (!response.ok) {
-        const envelope = await response.json().catch(() => undefined) as { readonly message?: string } | undefined
-        setErrorText(envelope?.message === undefined || envelope.message === '' ? '回复没有发出去，请稍后重试。' : envelope.message)
-        return
-      }
+      const posted = await postReply(fetchImpl, commentRequest(
+        parentId === undefined ? 'topic' : 'comment',
+        parentId ?? screen.id,
+        screen.id,
+        body,
+      ), setErrorText)
+      if (!posted) return false
       const detail = await fetchTopic(screen.id, { fetchImpl })
       setScreen({ kind: 'topic', id: screen.id, detail: topicOf(detail) })
+      return true
     } catch (error: unknown) {
       // 失败要说话：面板把原因显示在输入框下方，而不是静默吞掉一次没发出去的回复。
       // A failure speaks: the panel shows the reason under the composer instead of swallowing a
       // reply that never went out.
       setErrorText(error instanceof Error ? error.message : '回复失败')
+      return false
     }
   }
+}
+
+/**
+ * Post one comment to the site's own route and judge the answer.
+ *
+ * The status is judged here, beside the request, because `fetch` rejects only for
+ * network failures: a 401 or a 403 is a *successful* response, and a call site that
+ * only catches treats every refusal as a reply that went out.
+ *
+ * 把一条评论提交到站点自己的路由，并判断答复。
+ *
+ * 状态就在请求旁边判断，因为 `fetch` 只在网络失败时 reject：401 与 403 都是**成功的**响应，只写 catch 的调用点会把每一次
+ * 拒绝都当成一条发出去了的回复。
+ *
+ * @param fetchImpl - the fetch implementation.
+ * @param request - what to post, and where.
+ * @param setErrorText - the failure setter the panel shows.
+ * @returns whether the server took the reply.
+ */
+async function postReply(
+  fetchImpl: typeof fetch,
+  request: CommentRequest,
+  setErrorText: (text: string | undefined) => void,
+): Promise<boolean> {
+  const response = await fetchImpl('/forum/api/comment/create', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(request),
+  })
+  if (!response.ok) {
+    setErrorText(await refusalText(response))
+    return false
+  }
+  return true
+}
+
+/**
+ * The sentence a refusal deserves.
+ * @param response - the refused response.
+ * @returns the reason the server gave, or a fallback.
+ */
+async function refusalText(response: Response): Promise<string> {
+  const envelope = await response.json().catch(() => undefined) as { readonly message?: string } | undefined
+  return envelope?.message === undefined || envelope.message === '' ? '回复没有发出去，请稍后重试。' : envelope.message
 }
 
 /**

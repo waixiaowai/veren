@@ -12,7 +12,7 @@ Do **not** use it to rewrite content or to decide whether a comment is allowed. 
 
 | Module | Contents |
 | --- | --- |
-| `comments.ts` | `writeComment` (two-level threads, counter maintenance), `deleteComment` |
+| `comments.ts` | `writeComment` (multi-level threads, counter maintenance), `deleteComment` |
 | `acceptance.ts` | `acceptAnswer`, `revokeAcceptance`, `forceQuestionVerdict` |
 | `votes.ts` | `castVote` with the single/multiple rules |
 | `ports.ts` | `DiscussStore` — the three transactional seams |
@@ -24,7 +24,8 @@ Do **not** use it to rewrite content or to decide whether a comment is allowed. 
 - **A repeat acceptance is idempotent.** Accepting the same answer again returns success and pays nothing.
 - **Revoking writes a reverse entry**, so a cancelled acceptance nets to zero. Replacing one answer with another reclaims the old payout before paying the new one.
 - **Paying yourself is not a settlement.** When the asker accepts their own answer, no ledger entry is written.
-- **Threads stop at two levels.** A reply to a reply is refused rather than silently flattened, because a thread that can go arbitrarily deep has no stable cursor.
+- **Threads nest up to ten levels.** A top-level comment has depth `1`, a reply sits one level below the comment it answers, and a reply to a comment already at depth `10` is refused with `不支持更深层的回复`. The depth and the thread's post are derived from the parent, never from the client, so a reply cannot be moved into another thread.
+- **Only a depth-1 answer may be accepted.** A reply is never a valid answer to a question.
 - **A comment is never diverted to review.** It has no review queue, so the gate can only pass or reject it.
 - **Repeated voting returns "already voted"**, not an error, so a front end can retry safely.
 

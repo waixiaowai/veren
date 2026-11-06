@@ -14,9 +14,10 @@
 
 import { describe, expect, it } from 'vitest'
 import {
-  articleSummaryOf, commentTreeOf, isPublished, searchHitsOf, sortCatalog, topicDetailOf,
-  topicSummaryOf, type ArticleRow, type CommentRow, type TopicRow,
+  articleSummaryOf, isPublished, searchHitsOf, sortCatalog, topicDetailOf,
+  topicSummaryOf, type ArticleRow, type TopicRow,
 } from '../src/read-models.ts'
+import { commentTreeOf, type CommentRow } from '../src/comment-tree.ts'
 
 /** A published topic row with the fields a list row reads. 一条已发布的话题行，带列表行读取的字段。 */
 function topicRow(overrides: Partial<TopicRow> = {}): TopicRow {
@@ -28,11 +29,12 @@ function topicRow(overrides: Partial<TopicRow> = {}): TopicRow {
   }
 }
 
-/** A published comment row. Comments are polymorphic: they hang off `entity_type` + `entity_id`.
- *  一条已发布的评论行。评论是多态的：挂在 `entity_type` + `entity_id` 上。 */
+/** A published comment row. Comments are polymorphic: they hang off `entity_type` + `entity_id`,
+ *  and a reply names its parent there.
+ *  一条已发布的评论行。评论是多态的：挂在 `entity_type` + `entity_id` 上，而一条回复在那里点名它的父级。 */
 function commentRow(overrides: Partial<CommentRow> = {}): CommentRow {
   return {
-    id: 'm-1', entity_type: 'topic', entity_id: 't-1', parent_id: '', depth: 1,
+    id: 'm-1', entity_type: 'topic', entity_id: 't-1',
     author_id: 'u_admin', content: '回复', like_count: 0, status: 0, create_time: 2_000, ...overrides,
   }
 }
@@ -82,17 +84,26 @@ describe('topic projection', () => {
 })
 
 describe('reply tree', () => {
-  it('nests a depth-2 reply under its parent', () => {
+  it('nests a reply under the comment it answers', () => {
     const tree = commentTreeOf([
-      commentRow({ id: 'a', parent_id: '', create_time: 10 }),
-      commentRow({ id: 'b', parent_id: 'a', depth: 2, create_time: 20 }),
+      commentRow({ id: 'a', create_time: 10 }),
+      commentRow({ id: 'b', entity_type: 'comment', entity_id: 'a', create_time: 20 }),
     ])
     expect(tree).toHaveLength(1)
     expect(tree[0]?.replies[0]?.id).toBe('b')
   })
 
+  it('nests a reply to a reply one level deeper', () => {
+    const tree = commentTreeOf([
+      commentRow({ id: 'a', create_time: 10 }),
+      commentRow({ id: 'b', entity_type: 'comment', entity_id: 'a', create_time: 20 }),
+      commentRow({ id: 'c', entity_type: 'comment', entity_id: 'b', create_time: 30 }),
+    ])
+    expect(tree[0]?.replies[0]?.replies[0]?.id).toBe('c')
+  })
+
   it('keeps a reply whose parent is missing, rather than dropping it silently', () => {
-    const tree = commentTreeOf([commentRow({ id: 'orphan', parent_id: 'gone' })])
+    const tree = commentTreeOf([commentRow({ id: 'orphan', entity_type: 'comment', entity_id: 'gone' })])
     expect(tree.map(node => node.id)).toEqual(['orphan'])
   })
 
@@ -104,9 +115,24 @@ describe('reply tree', () => {
     expect(tree.map(node => node.id)).toEqual(['early', 'late'])
   })
 
-  it('normalises a depth above two, which the design does not allow', () => {
-    const tree = commentTreeOf([commentRow({ id: 'deep', depth: 5 })])
+  it('keeps a deep depth, because the thread nests', () => {
+    const tree = commentTreeOf([
+      commentRow({ id: 'a', create_time: 10 }),
+      commentRow({ id: 'b', entity_type: 'comment', entity_id: 'a', create_time: 20 }),
+      commentRow({ id: 'c', entity_type: 'comment', entity_id: 'b', create_time: 30 }),
+    ])
     expect(tree[0]?.depth).toBe(1)
+    expect(tree[0]?.replies[0]?.depth).toBe(2)
+    expect(tree[0]?.replies[0]?.replies[0]?.depth).toBe(3)
+  })
+
+  it('survives a corrupted parent chain instead of recursing forever', () => {
+    const tree = commentTreeOf([
+      commentRow({ id: 'a', entity_type: 'comment', entity_id: 'b', create_time: 10 }),
+      commentRow({ id: 'b', entity_type: 'comment', entity_id: 'a', create_time: 20 }),
+    ])
+    expect(tree).toHaveLength(1)
+    expect(tree[0]?.replies).toHaveLength(1)
   })
 
   it('renders the topic body and the reply-to-unlock body separately', () => {

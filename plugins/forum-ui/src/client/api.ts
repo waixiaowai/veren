@@ -83,21 +83,12 @@ export interface ApiTopicRow {
   readonly createdAt: number
 }
 
-/** One topic with its replies. 一个话题及其回复。 */
-export interface ApiTopicDetail {
-  readonly topic: ApiTopicRow
-  readonly body: string
-  readonly hideContent: string
-  readonly comments: readonly {
-    readonly id: string
-    readonly depth: number
-    readonly author: string
-    readonly body: string
-    readonly createdAt: number
-    readonly likeCount: number
-    readonly replies: readonly ApiTopicDetail['comments'][number][]
-  }[]
-}
+/**
+ * The topic's own tree lives in `api-topic.ts`; this module keeps the routes that
+ * answer a list.
+ *
+ * 话题自己的评论树在 `api-topic.ts`；本模块只留回答列表的路由。
+ */
 
 /** The envelope every route answers with. 每个路由回答的信封。 */
 interface Envelope<T> {
@@ -203,25 +194,6 @@ export async function fetchCategories(options: {
 }
 
 /**
- * Read one topic with its replies.
- * @param id - the topic id.
- * @param options - the fetch implementation and an abort signal.
- * @returns the detail, or `undefined` when it does not exist.
- */
-export async function fetchTopic(id: string, options: {
-  readonly fetchImpl: typeof fetch
-  readonly signal?: AbortSignal
-}): Promise<ApiTopicDetail | undefined> {
-  // 服务端用 `null` 表示「没有这个资源」，而本模块对外只承认一种「不存在」：`undefined`。
-  // 统一在一处，调用方就不必同时处理两种空值——那正是漏判的来源。
-  // The server answers `null` for "no such resource", while this module admits only one
-  // absence: `undefined`. Normalising here means no caller handles both, which is
-  // exactly where a missed check comes from.
-  const detail = await readJson<ApiTopicDetail | null>(options, `${API_PREFIX}/topic/${encodeURIComponent(id)}`)
-  return detail ?? undefined
-}
-
-/**
  * Read the caller's inbox.
  * @param options - the fetch implementation and an abort signal.
  * @returns the inbox, or an empty one when the caller has no session.
@@ -293,14 +265,14 @@ async function readResult<T>(
  *
  * Kept for the callers that genuinely do not care why: a probe that only needs the body has no use
  * for the distinction, and forcing it to handle four cases would add noise without adding a
- * decision.
+ * decision. Shared with `api-topic.ts`, which reads a single topic through it.
  * 读一条路径，对所有「没有」都答 `undefined`。保留给确实不关心原因的调用方：只想要正文的探针用不上这个区分，强迫它
- * 处理四种情况只会增加噪音而不增加判断。
+ * 处理四种情况只会增加噪音而不增加判断。与 `api-topic.ts` 共用，后者经它读一条话题。
  * @param options - the fetch implementation and an abort signal.
  * @param path - the request path.
  * @returns the data, or `undefined`.
  */
-async function readJson<T>(
+export async function readJson<T>(
   options: { readonly fetchImpl: typeof fetch, readonly signal?: AbortSignal },
   path: string,
 ): Promise<T | undefined> {

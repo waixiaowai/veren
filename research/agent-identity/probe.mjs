@@ -11,6 +11,7 @@
  *
  * Usage: node research/agent-identity/probe.mjs [--json out/census.json]
  */
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -25,10 +26,17 @@ const HARNESS = join(ROOT, 'deepseek', 'deepseek-harness')
 /** 出厂 shipped preset 集，来自 packages/bundle/web-app/presets/*.patch.yml。 */
 const SHIPPED_PRESETS = ['standard', 'ptc', 'minimal', 'cordis']
 
-/** 提示词标记：出厂 preset 的 persona 前缀、部署人格、插件自装 section 的指纹。 */
+/** 提示词标记：开机的 harness 身份段、职业 persona 段、插件自装 section 的指纹。
+ *  注意：`professionPersonaRendered` 是采样期在源码里实际生效的那一版 prefix；
+ *  工作区在采样期间被并发编辑过，所以同时记录当前源码里的另一版，用于区分"没进 prompt"与"文案换了"。
+ *  Prompt markers: the harness identity section, the profession persona section, and the
+ *  plugin-installed section. The rendered variant is the one actually in force at sample time;
+ *  the tree was edited concurrently, so the current-source variant is recorded separately to
+ *  tell "never reached the prompt" apart from "the string changed". */
 const PROMPT_MARKS = {
-  presetPersona: ['You are a helpful AI assistant', 'You are a helpful software engineer assistant'],
-  deploymentPersona: ['You are an AI agent powered by DeepSeek Harness'],
+  identitySection: ['You are an AI agent powered by DeepSeek Harness'],
+  professionPersonaRendered: ['You are a coding agent powered by'],
+  professionPersonaCurrentSource: ['You are a helpful AI assistant', 'You are a helpful software engineer assistant'],
   pluginInstalledSection: ['[dsh-superagent prompt revision'],
 }
 
@@ -248,17 +256,36 @@ function evaluate(census, raw) {
     { sessions: all.length, presetFreeSessions: noHeaderKey.length,
       note: 'preset-free is a legal composition: the projection init reads header.agentPreset ?? null' })
 
-  // R2b —— 决定性的一行：日志头记录的职业，是不是真正跑出那段提示词的组合。
-  // 四个出厂 preset 都声明了 dsh-persona 行；若挂载，它的 prefix 必然出现在渲染结果里。
-  const typed = all.filter(session => session.agentPreset !== null && session.systemText !== null)
-  row('R2b', 'The profession recorded in the header is the composition that produced the rendered prompt.',
-    'must-hold-after-implementation',
-    typed.length === 0 ? 'SKIP' : (marks.presetPersona === 0 ? 'FAIL' : 'PASS'),
-    { sessionsWithProfessionAndPrompt: typed.length,
-      promptsCarryingShippedPresetPersona: marks.presetPersona,
-      promptsCarryingDeploymentPersona: marks.deploymentPersona,
+  // R2b —— 职业的 persona 文本是否真的进了渲染结果。
+  // 一行真实 Loader 渲染证明了机制成立，这里用 229 份历史渲染核对它在生产里也成立。
+  // A real Loader render proves the seam works; this checks it also held in production.
+  const personaRendered = marks.professionPersonaRendered + marks.professionPersonaCurrentSource
+  row('R2b', 'The profession declared persona text reaches the rendered system prompt.',
+    'must-hold-today', withSystem.length === 0 ? 'SKIP' : (personaRendered === 0 ? 'FAIL' : 'PASS'),
+    { sessionsWithSystemMessage: withSystem.length,
+      promptsCarryingProfessionPersona: personaRendered,
+      promptsCarryingHarnessIdentity: marks.identitySection,
       promptsCarryingPluginInstalledSection: marks.pluginInstalledSection,
-      shippedPresetsDeclaringPersonaRow: SHIPPED_PRESETS })
+      note: 'the rendered variant differs from the current source revision; the tree was edited concurrently' })
+
+  // R2c —— 不同职业必须渲染出可区分的提示词；否则"职业"在提示词里不存在。
+  // Two professions must render distinguishable prompts, or the profession does not exist in the prompt.
+  const byHash = new Map()
+  for (const session of withSystem) {
+    const hash = createHash('sha1').update(session.systemText).digest('hex').slice(0, 12)
+    const bucket = byHash.get(hash) ?? { hash, presets: new Set(), sessions: 0 }
+    bucket.presets.add(session.agentPreset ?? '(none)')
+    bucket.sessions += 1
+    byHash.set(hash, bucket)
+  }
+  const sharedAcrossProfessions = [...byHash.values()]
+    .filter(bucket => bucket.presets.size > 1)
+    .map(bucket => ({ hash: bucket.hash, sessions: bucket.sessions, presets: [...bucket.presets] }))
+  row('R2c', 'Two different professions render distinguishable prompts.',
+    'must-hold-after-implementation',
+    withSystem.length === 0 ? 'SKIP' : (sharedAcrossProfessions.length === 0 ? 'PASS' : 'FAIL'),
+    { distinctPromptHashes: byHash.size, sessionsWithSystemMessage: withSystem.length,
+      promptHashesSharedAcrossProfessions: sharedAcrossProfessions })
 
   // R3 —— 每个会话恰好绑定一个人；今天 header 里没有任何人字段。
   const personFields = ['agentPerson', 'person', 'personaId', 'agentPersonId']

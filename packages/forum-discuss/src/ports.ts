@@ -30,8 +30,17 @@ export interface CommentTarget {
 
 /** The facts a reply needs about its parent before it can be written. 写入回复前需要的父级事实。 */
 export interface ParentFacts {
-  /** `1` answers the post, `2` answers a comment; deeper nesting is refused. `1` 回答帖子，`2` 回答评论；更深嵌套被拒。 */
+  /** `1` answers the post; a reply is one level deeper than the parent it answers. `1` 回答帖子；回复比它回答的父级深一层。 */
   readonly depth: number
+  /**
+   * The post the whole thread hangs off — the topmost ancestor's target.
+   *
+   * It is derived, never taken from the client: a reply therefore cannot be moved
+   * into another thread by naming a different post.
+   * 整条楼层挂靠的帖子——最上层祖先的目标。它是推导出来的，绝不取自客户端，因此一条回复无法靠
+   * 点名另一个帖子把自己挪到别的楼层。
+   */
+  readonly postId: string
 }
 
 /** What one accepted answer did. 一次采纳做了什么。 */
@@ -102,9 +111,9 @@ export interface DiscussStore {
   /**
    * Insert a comment and update its parent's counters in one transaction.
    *
-   * When the parent is a topic this bumps the topic's comment count and last
-   * comment; when it is a comment this bumps that comment's reply count.
-   * 插入评论并在同一事务中更新父级计数。父级为话题时更新话题评论数与最后回复；父级为评论时更新该评论的回复数。
+   * When the thread's post is a topic this bumps the topic's comment count and last
+   * comment; when the parent is a comment this bumps that comment's reply count.
+   * 插入评论并在同一事务中更新父级计数。楼层所属帖子是话题时更新话题评论数与最后回复；父级是评论时更新该评论的回复数。
    * @param input - the comment to insert.
    * @returns the stored id.
    */
@@ -116,6 +125,10 @@ export interface DiscussStore {
     readonly images: readonly string[]
     readonly quoteId: CommentId | null
     readonly at: Timestamp
+    /** The derived depth: `1` for a root, one more than the parent's for a reply. 推导出的层级：根为 `1`，回复比父级多一层。 */
+    readonly depth: number
+    /** The thread's post id, derived from the parent — never from the client. 楼层所属帖子编号，由父级推导——绝不取自客户端。 */
+    readonly postId: string
   }): Promise<{ readonly id: CommentId }>
   /**
    * Read one comment's facts for deletion.

@@ -111,7 +111,7 @@ lastUpdated: 2026-11-05
 | id | bigint | 是 | 对外编码 | 公开 |
 | user_id | bigint | 是 | 评论者 | 公开 |
 | entity_type | varchar(64) | 是 | `topic` / `article` / `comment` | 公开 |
-| entity_id | bigint | 是 | 目标编号 | 公开 |
+| entity_id | bigint | 是 | 目标编号；`entity_type='comment'` 时为被回复的评论编号 | 公开 |
 | content | text | 是 | 纯文本 | 公开 |
 | image_list | text | 否 | JSON 数组 | 公开 |
 | content_type | varchar(32) | 是 | 固定为 text | 公开 |
@@ -119,6 +119,8 @@ lastUpdated: 2026-11-05
 | like_count / comment_count | bigint | 是 | ≥0 | 公开 |
 | status | int | 是 | 0 正常 / 1 已删除 | 公开（仅 0） |
 | ip / ip_location | varchar | 否 | 服务端采集 | 管理员可见 |
+
+评论的层级不落列：回复与父评论之间是 `entity_type='comment'` + `entity_id=父评论编号` 的多态关系，层级（1 为直接评论帖子）与所属话题都从这条父链推导。表结构因此无需 `parent_id` / `depth` 列，既有站点升级时不需要迁移。
 
 ### 3.3 Category 节点与 Tag 标签
 

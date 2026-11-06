@@ -18,12 +18,13 @@ import type { ConfigSnapshot } from '@veren/forum-config'
 import type { EntityManager } from '@veren/orm'
 import {
   articleSummaryOf, isPublished, searchHitsOf, sortCatalog, topicDetailOf, topicSummaryOf,
-  type ArticleRow, type CommentRow, type TopicRow,
+  type ArticleRow, type TopicRow,
 } from './read-models.ts'
 import {
   emptyCatalog, emptyConsolePage, emptyInbox, emptyOverview, missingTopic, noHits, publicConfigOf,
   type CatalogPageView, type ConsolePageView, type InboxPageView, type OverviewView, type PublicConfigView,
 } from './service-reads.ts'
+import { readThread } from './comment-thread.ts'
 import type { ArticleSummaryView, CatalogQuery, SearchHit, TopicDetailView } from './views.ts'
 import { catalogPageOf } from './catalog-page.ts'
 
@@ -87,6 +88,9 @@ export async function readCatalog(context: ReadContext, query: CatalogQuery): Pr
 
 /**
  * Read one topic with its reply tree.
+ *
+ * The thread is read whole: the roots hang off the topic and every deeper level hangs
+ * off the level above it, so a reply is never missing from the page that quotes it.
  * @param context - the read context.
  * @param id - the topic id.
  * @returns the topic, or `undefined` when it does not exist or is not public.
@@ -96,13 +100,8 @@ export async function readTopic(context: ReadContext, id: string): Promise<Topic
   if (manager === undefined) return missingTopic(id)
   const row = await manager.findOne('Topic', { where: { id } as never }) as unknown as TopicRow | undefined
   if (row === undefined || row === null || !isPublished(row)) return missingTopic(id)
-  // 评论按 data.md 是多态的：`entity_type` + `entity_id`。用 `topic_id` 会撞到不存在的列。
-  // Comments are polymorphic per data.md: `entity_type` + `entity_id`. Querying `topic_id`
-  // hits a column that does not exist on the real database.
-  const comments = await manager.find('Comment', {
-    where: { entity_type: 'topic', entity_id: id } as never,
-  }) as unknown as readonly CommentRow[]
-  return topicDetailOf(row, comments.filter(isPublished))
+  const comments = await readThread(manager, id)
+  return topicDetailOf(row, comments)
 }
 
 /**

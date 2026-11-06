@@ -30,6 +30,9 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { GenericCallView, ToolDefinition } from '@deepseek-ai/dsh-tools'
 import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type { NotebookToolsPort } from './types.ts'
+// 归属命名空间：person:/preset: 与裸值兼容解析。
+// The owner namespace: person:/preset: and bare-value compatibility resolution.
+import { PERSON_OWNER_PREFIX, PRESET_OWNER_PREFIX, resolveOwner } from './owner.ts'
 // Type-only: pulls the `ctx.agentPresets` service declaration into this face
 // (a declared hard inject of the owning service; read directly, never probed).
 // 仅类型导入：把 `ctx.agentPresets` 的服务声明拉进本文件（所属服务的硬 inject，
@@ -118,7 +121,7 @@ export { notebookToolValue, present, renderValue }
 function noCaller(): NotebookToolError {
   return new NotebookToolError(
     'no_caller',
-    'this call has no agent, so there is no preset whose notebook it could use.',
+    'this call has no agent, so there is no person or profession whose notebook it could use.',
   )
 }
 
@@ -126,18 +129,26 @@ function noCaller(): NotebookToolError {
 const NOTE_ID_PARAM = { id: { type: 'string', description: '笔记 id，来自 list_notes', required: true } } as const
 
 /**
- * Resolve the calling preset from the live Agent. `agentPresets` is a declared
- * hard inject of the owning service, so the merged face is read directly —
- * no runtime probing (G13).
- * 从活 Agent 解析调用者的预设。`agentPresets` 是所属服务声明的硬 inject，
- * 直接读声明合并的真实服务面——不做运行期探测（G13）。
- * @param ctx - Host context carrying the preset registry.
+ * Resolve the calling owner from the live Agent: the bound person when
+ * agent-person knows one, else the pinned profession — the two namespaces of
+ * the notebook's ownership contract.
+ * 从活 Agent 解析调用者归属：agent-person 认识就取绑定的人，否则取钉住的职业——
+ * 即记事本归属契约的两个命名空间。
+ * @param ctx - Host context carrying the preset registry and, optionally, agent-person.
  * @param agent - the calling Agent, when the execution has one.
- * @returns the caller's preset id, or `undefined` outside an agent.
+ * @returns the namespaced owner, or `undefined` outside an agent.
  */
-function callerOf(ctx: Context, agent: Agent | undefined): string | undefined {
+async function callerOf(ctx: Context, agent: Agent | undefined): Promise<string | undefined> {
   if (agent === undefined) return undefined
-  return ctx.agentPresets.composedPreset(agent.ctx) ?? agent.session.header.agentPreset
+  const persons = ctx.get('agent-person') as { personOf?: (sessionId: string) => Promise<{ id: string } | null> } | undefined
+  if (persons?.personOf !== undefined) {
+    try {
+      const person = await persons.personOf(agent.session.header.id)
+      if (person !== null) return `${PERSON_OWNER_PREFIX}${person.id}`
+    } catch { /* fall through to the profession view 退回职业视图 */ }
+  }
+  const preset = ctx.agentPresets.composedPreset(agent.ctx) ?? agent.session.header.agentPreset
+  return preset === undefined ? undefined : `${PRESET_OWNER_PREFIX}${preset}`
 }
 
 /**
@@ -152,10 +163,10 @@ async function notebookToolValue<T>(
   agent: Agent | undefined,
   run: (owner: string) => Promise<T>,
 ): Promise<JsonShape<T>> {
-  const owner = callerOf(ctx, agent)
+  const owner = await callerOf(ctx, agent)
   if (owner === undefined) throw noCaller()
   try {
-    return jsonOf(await run(owner))
+    return jsonOf(await run(resolveOwner(owner)))
   } catch (error: unknown) {
     throw operationError(error)
   }

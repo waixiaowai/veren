@@ -6,20 +6,31 @@
  * The settlement is one unit, because a bounty that leaves the asker without arriving at
  * the answerer is worse than a bounty that never moved.
  *
+ * The comment seams live next door in `comment-store.ts`: a comment hangs off its parent,
+ * so its depth is derived by climbing that chain rather than read from a column, and the
+ * candidate answer's depth is derived the same way — only a first-level comment answers
+ * a question.
+ *
  * 基于站点真实表的讨论存储。
  *
  * `@veren/forum-discuss` 拥有采纳规则——谁能采纳、何时重复采纳是无操作、取消如何在净值上归零。本模块只回答「落到哪里」。
  * 结算是**一个工作单元**，因为一笔离开提问者却没到达回答者的悬赏，比一笔从未移动的悬赏更糟。
+ *
+ * 评论的接缝住在隔壁的 `comment-store.ts`：评论挂在父级下面，因此它的层级是靠爬那条链推导出来的，而不是从某一列读出来的；
+ * 候选答案的层级同样如此推导——只有一层评论才是对提问的回答。
  *
  * @module @veren/forum/discuss-store
  */
 
 import type { DataSource, EntityManager } from '@veren/orm'
 import type {
-  AcceptanceFacts, AcceptanceOutcome, AnswerFacts, CommentTarget, DiscussStore, ParentFacts,
+  AcceptanceFacts, AcceptanceOutcome, AnswerFacts, DiscussStore,
 } from '@veren/forum-discuss'
 import type { CommentId, MemberId, Timestamp, TopicId } from '@veren/forum-domain'
 import { readVote, writeVote } from './vote-store.ts'
+import {
+  factsOf, insertComment, readOwner, readTarget, softDeleteComment,
+} from './comment-store.ts'
 
 /**
  * Build the discussion store over the site's data source.
@@ -36,7 +47,7 @@ export function createDiscussStore(source: () => DataSource | undefined, now: ()
   }
   return {
     targetStatus: async target => await readTarget(manager(), target),
-    commentFacts: async commentId => await readParent(manager(), String(commentId)),
+    commentFacts: async commentId => await factsOf(manager(), String(commentId)),
     insertComment: async input => await insertComment(manager(), input),
     commentOwner: async commentId => await readOwner(manager(), String(commentId)),
     deleteComment: async commentId => { await softDeleteComment(manager(), String(commentId), now()) },
@@ -45,120 +56,6 @@ export function createDiscussStore(source: () => DataSource | undefined, now: ()
     voteFacts: async voteId => await readVote(manager(), String(voteId)),
     castVote: async input => await writeVote(manager(), input),
   }
-}
-
-/**
- * Read whether a comment's target exists and is live.
- * @param manager - the entity manager.
- * @param target - the target kind and id.
- * @returns the status, or `undefined` when it does not exist.
- */
-async function readTarget(
-  manager: EntityManager,
-  target: CommentTarget,
-): Promise<{ readonly deleted: boolean } | undefined> {
-  const entity = target.kind === 'article' ? 'Article' : target.kind === 'comment' ? 'Comment' : 'Topic'
-  const row = await manager.findOne(entity, { where: { id: String(target.id) } as never })
-  if (row === null || row === undefined) return undefined
-  return { deleted: Number((row as { status?: unknown }).status ?? 0) !== 0 }
-}
-
-/**
- * Read a parent comment's facts, which for a reply is only its depth.
- * @param manager - the entity manager.
- * @param commentId - the parent comment.
- * @returns the facts, or `undefined`.
- */
-async function readParent(manager: EntityManager, commentId: string): Promise<ParentFacts | undefined> {
-  const row = await manager.findOne('Comment', { where: { id: commentId } as never })
-  if (row === null || row === undefined) return undefined
-  // 设计只允许两层（`1` 回答帖子、`2` 回答评论），更深的记录按 2 处理并由领域层拒绝。
-  // The design allows two levels (`1` answers the post, `2` answers a comment); anything
-  // deeper reads as 2 and the domain refuses it.
-  return { depth: Number((row as { depth?: unknown }).depth ?? 1) === 2 ? 2 : 1 }
-}
-
-/**
- * Read a comment's author and whether it is deleted, for deletion permission.
- * @param manager - the entity manager.
- * @param commentId - the comment.
- * @returns the owner facts, or `undefined`.
- */
-async function readOwner(
-  manager: EntityManager,
-  commentId: string,
-): Promise<{ readonly authorId: MemberId, readonly deleted: boolean } | undefined> {
-  const row = await manager.findOne('Comment', { where: { id: commentId } as never })
-  if (row === null || row === undefined) return undefined
-  const stored = row as Record<string, unknown>
-  return {
-    authorId: String(stored.author_id) as MemberId,
-    deleted: Number(stored.status ?? 0) !== 0,
-  }
-}
-
-/**
- * Insert a comment and bump its parent's counter.
- *
- * A comment hangs off `entity_type` + `entity_id` (data.md's one polymorphism), so the
- * counter bump has to branch on that type rather than on a column name.
- * 插入评论并累加父级的计数。评论挂在 `entity_type` + `entity_id` 上（data.md 允许的唯一多态），因此计数累加要按那个
- * 类型分支，而不是按某个列名。
- * @param manager - the entity manager.
- * @param input - the comment to insert.
- * @returns the stored id.
- */
-async function insertComment(
-  manager: EntityManager,
-  input: {
-    readonly id: CommentId
-    readonly authorId: MemberId
-    readonly target: CommentTarget
-    readonly content: string
-    readonly images: readonly string[]
-    readonly quoteId: CommentId | null
-    readonly at: Timestamp
-  },
-): Promise<{ readonly id: CommentId }> {
-  await manager.insert('Comment', {
-    id: String(input.id),
-    author_id: String(input.authorId),
-    entity_type: String(input.target.kind),
-    entity_id: String(input.target.id),
-    content: String(input.content),
-    image_list: JSON.stringify(input.images ?? []),
-    content_type: 'text',
-    quote_id: input.quoteId === null ? '' : String(input.quoteId),
-    like_count: 0,
-    reply_count: 0,
-    status: 0,
-    ip: '',
-    ip_location: '',
-    create_time: Number(input.at),
-  })
-  if (input.target.kind === 'topic') {
-    const topic = await manager.findOne('Topic', { where: { id: String(input.target.id) } as never })
-    const current = Number((topic as { comment_count?: unknown } | undefined)?.comment_count ?? 0)
-    await manager.update('Topic', { id: String(input.target.id) }, {
-      comment_count: current + 1, last_comment_time: Number(input.at), last_comment_user_id: String(input.authorId),
-    })
-  } else if (input.target.kind === 'comment') {
-    const parent = await manager.findOne('Comment', { where: { id: String(input.target.id) } as never })
-    const current = Number((parent as { reply_count?: unknown } | undefined)?.reply_count ?? 0)
-    await manager.update('Comment', { id: String(input.target.id) }, { reply_count: current + 1 })
-  }
-  return { id: input.id }
-}
-
-/**
- * Soft-delete one comment.
- * @param manager - the entity manager.
- * @param commentId - the comment.
- * @param at - the instant.
- */
-async function softDeleteComment(manager: EntityManager, commentId: string, at: number): Promise<void> {
-  await manager.update('Comment', { id: commentId }, { status: 1 })
-  void at
 }
 
 /**
@@ -177,30 +74,59 @@ async function readAcceptance(
   if (topic === null || topic === undefined) return undefined
   const answer = await manager.findOne('Comment', { where: { id: commentId } as never })
   if (answer === null || answer === undefined) return undefined
-  const storedTopic = topic as Record<string, unknown>
-  const storedAnswer = answer as Record<string, unknown>
-  const accepted = String(storedTopic.accepted_comment_id ?? '')
   return {
-    topic: {
-      topicId: String(storedTopic.id) as TopicId,
-      authorId: String(storedTopic.author_id) as MemberId,
-      kind: storedTopic.kind === 'qa' ? 'qa' : storedTopic.kind === 'tweet' ? 'tweet' : 'topic',
-      status: statusOf(storedTopic.status),
-      qaStatus: storedTopic.qa_status === 'solved' ? 'solved' : 'unsolved',
-      acceptedCommentId: accepted === '' ? null : accepted as CommentId,
-      bounty: Number(storedTopic.bounty_score ?? 0),
-    },
-    answer: {
-      id: String(storedAnswer.id) as CommentId,
-      authorId: String(storedAnswer.author_id) as MemberId,
-      status: Number(storedAnswer.status ?? 0) === 0 ? 'active' : 'deleted',
-      // 只有挂在这个话题上的评论才算这条问题的答案。
-      // Only a comment hanging off this topic counts as an answer to it.
-      topicId: String(storedAnswer.entity_type) === 'topic' && String(storedAnswer.entity_id) === topicId
-        ? topicId as TopicId
-        : null,
-      depth: Number(storedAnswer.depth ?? 1) === 2 ? 2 : 1,
-    },
+    topic: topicFactsOf(topic as Record<string, unknown>),
+    answer: await answerFactsOf(manager, answer as Record<string, unknown>, topicId),
+  }
+}
+
+/**
+ * Project the question's stored row onto the facts acceptance reads.
+ * 把问题的那行投影成采纳要读的事实。
+ * @param stored - the stored topic row.
+ * @returns the question's facts.
+ */
+function topicFactsOf(stored: Record<string, unknown>): AcceptanceFacts {
+  const accepted = String(stored.accepted_comment_id ?? '')
+  return {
+    topicId: String(stored.id) as TopicId,
+    authorId: String(stored.author_id) as MemberId,
+    kind: stored.kind === 'qa' ? 'qa' : stored.kind === 'tweet' ? 'tweet' : 'topic',
+    status: statusOf(stored.status),
+    qaStatus: stored.qa_status === 'solved' ? 'solved' : 'unsolved',
+    acceptedCommentId: accepted === '' ? null : accepted as CommentId,
+    bounty: Number(stored.bounty_score ?? 0),
+  }
+}
+
+/**
+ * Project the candidate answer's stored row onto the facts acceptance reads.
+ *
+ * The depth is derived for real by climbing the answer's parent chain: only a
+ * first-level comment answers the question, a reply never does.
+ * 把候选答案的那行投影成采纳要读的事实。层级是靠爬答案的父链真实推导出来的：只有一层评论才是对提问的回答，
+ * 回复永远不是。
+ * @param manager - the entity manager.
+ * @param stored - the stored comment row.
+ * @param topicId - the question the answer is offered for.
+ * @returns the answer's facts.
+ */
+async function answerFactsOf(
+  manager: EntityManager,
+  stored: Record<string, unknown>,
+  topicId: string,
+): Promise<AnswerFacts> {
+  const depth = (await factsOf(manager, String(stored.id)))?.depth ?? 1
+  return {
+    id: String(stored.id) as CommentId,
+    authorId: String(stored.author_id) as MemberId,
+    status: Number(stored.status ?? 0) === 0 ? 'active' : 'deleted',
+    // 只有挂在这个话题上的评论才算这条问题的答案。
+    // Only a comment hanging off this topic counts as an answer to it.
+    topicId: String(stored.entity_type) === 'topic' && String(stored.entity_id) === topicId
+      ? topicId as TopicId
+      : null,
+    depth,
   }
 }
 

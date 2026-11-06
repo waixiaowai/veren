@@ -16,10 +16,9 @@
 
 import type { ReactNode } from 'react'
 import { EmptyState, Spinner } from './basic.tsx'
-import { Avatar, Chip, Skeleton, Stat, Tag } from './display.tsx'
-import { Icon } from './icons.tsx'
+import { Skeleton } from './display.tsx'
 import type { ForumKey } from './locales.ts'
-import { absoluteTimeOf, isoTimeOf, relativeTimeLabel, relativeTimeOf, TIME_FALLBACK } from './time.ts'
+import { TopicCard } from './topic-card.tsx'
 
 /**
  * The page frame: one maximum width, centred, with gutters that shrink by tier.
@@ -127,60 +126,6 @@ export function TopicList(props: {
         )
         : <p className="forum-list-end">{props.t?.('endOfList') ?? '已经到底了'}</p>}
     </div>
-  )
-}
-
-/**
- * Render one topic as a community card: type spine, status chips, title, author line and counts.
- * 把一条话题渲染成社区卡片：类型色脊、状态标记、标题、作者行与计数。
- * @param props - the item, the open callback and the resolved board name.
- * @returns the card.
- */
-function TopicCard(props: {
-  readonly t?: ((key: ForumKey) => string) | undefined
-  readonly item: TopicListItem
-  readonly onOpen: (id: string) => void
-  readonly categoryName?: string
-}) {
-  const item = props.item
-  const relative = relativeTimeOf(item.createdAt, Date.now())
-  const timeLabel = relativeTimeLabel(relative, key => props.t?.(key) ?? TIME_FALLBACK[key])
-  return (
-    <li className={`forum-topic-card is-kind-${item.kind}`}>
-      <span className="forum-topic-spine" aria-hidden="true" />
-      <div className="forum-topic-main">
-        <div className="forum-topic-head">
-          {item.pinned ? <Chip tone="warning" icon="pin">{props.t?.('pinned') ?? '置顶'}</Chip> : null}
-          {item.recommended ? <Chip tone="primary" icon="sparkles">{props.t?.('recommended') ?? '推荐'}</Chip> : null}
-          {item.kind === 'qa' ? <Chip tone="info" icon="sparkles">{props.t?.('kindQa') ?? '问答'}</Chip> : null}
-          {item.kind === 'qa' && item.qaStatus === 'solved' ? <Chip tone="success" icon="check">{props.t?.('solved') ?? '已解决'}</Chip> : null}
-          {item.kind === 'tweet' ? <Chip tone="info">{props.t?.('kindTweet') ?? '动态'}</Chip> : null}
-          {item.bounty > 0 ? <Chip tone="warning">{props.t?.('bountyLabel') ?? '悬赏'} {item.bounty}</Chip> : null}
-          <button type="button" className="forum-topic-title" title={item.title} onClick={() => props.onOpen(item.id)}>
-            {item.title}
-          </button>
-        </div>
-        {item.snippet === '' ? null : <p className="forum-topic-excerpt">{item.snippet}</p>}
-        <div className="forum-topic-foot">
-          <Avatar name={item.author} size="sm" />
-          <span className="forum-topic-author">{item.author}</span>
-          {props.categoryName === undefined || props.categoryName === '' ? null : (
-            <span className="forum-topic-category">{props.categoryName}</span>
-          )}
-          <span className="forum-topic-dot" aria-hidden="true">·</span>
-          <time className="forum-topic-time" dateTime={isoTimeOf(item.createdAt)} title={absoluteTimeOf(item.createdAt)}>{timeLabel}</time>
-          <span className="forum-topic-stats">
-            <Stat icon="reply" value={item.replyCount} label={props.t?.('metaReplies') ?? '回复'} />
-            <Stat icon="eye" value={item.viewCount} label={props.t?.('metaViews') ?? '浏览'} />
-            {item.likeCount === 0 ? null : <Stat icon="like" value={item.likeCount} label={props.t?.('metaLikes') ?? '赞'} />}
-          </span>
-        </div>
-        {item.tags.length === 0 ? null : (
-          <div className="forum-topic-tags">{item.tags.map(tag => <Tag key={tag}>{tag}</Tag>)}</div>
-        )}
-      </div>
-      <span className="forum-topic-go" aria-hidden="true"><Icon name="chevron-right" /></span>
-    </li>
   )
 }
 

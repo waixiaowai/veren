@@ -25,7 +25,7 @@ const PLANTS = [
   {
     name: 'screen-exits',
     file: 'plugins/forum-ui/src/client/pages.tsx',
-    from: /^ {10}\{props\.onBack === undefined .*\}$/m,
+    from: /^ {6}\{props\.onBack === undefined \? null : <BackLink .*\}$/m,
     to: '',
     gate: 'scripts/check-screen-exits.mjs',
   },

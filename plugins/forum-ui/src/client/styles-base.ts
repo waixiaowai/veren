@@ -58,7 +58,6 @@ export const BASE_CSS = `
 .forum-button.is-danger:hover { filter: brightness(0.92); }
 .forum-button[disabled]:hover { background: var(--forum-secondary); filter: none; }
 .forum-button.is-full { width: 100%; }
-.forum-button:focus-visible { outline: 2px solid var(--forum-ring); outline-offset: 2px; }
 
 /* ── Field (components/basic.md §3.2) ─────────────────────────────────────── */
 .forum-field { display: flex; flex-direction: column; gap: var(--forum-space-sm); margin-bottom: var(--forum-space-md); }
@@ -79,7 +78,6 @@ export const BASE_CSS = `
   transition: border-color var(--forum-motion-fast), box-shadow var(--forum-motion-fast);
 }
 .forum-textarea:hover, .forum-input:hover { border-color: var(--forum-muted-foreground); }
-.forum-textarea:focus-visible, .forum-input:focus-visible { outline: 2px solid var(--forum-ring); outline-offset: 1px; border-color: var(--forum-primary); }
 
 /* ── Empty and page states (ui.md §4, pages.md §5) ────────────────────────── */
 .forum-empty {
@@ -105,7 +103,6 @@ export const BASE_CSS = `
   font-size: var(--forum-type-caption-size);
   cursor: pointer;
 }
-.forum-retry:focus-visible { outline: 2px solid var(--forum-ring); outline-offset: 2px; }
 
 /* ── Spinner and motion (ui.md §2) ────────────────────────────────────────── */
 .forum-spinner {

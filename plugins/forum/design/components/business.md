@@ -26,7 +26,7 @@ lastUpdated: 2026-11-05
 | TopicAttachments | 附件列表与下载 | `GET /api/attachment/download/:id` |
 | TopicHideContent | 回复可见内容 | `GET /api/topic/hide_content` |
 | TopicManageMenu | 作者与管理员操作菜单 | 编辑、删除、推荐、置顶、采纳、改判 |
-| CommentSection | 评论列表、回复与采纳 | `GET /api/comment/comments`、`/replies`、`POST /api/comment/create`、采纳接口、删除 |
+| CommentSection | 评论树、多级回复与采纳 | `GET /api/topic/:id`（整楼评论树）、`GET /api/comment/comments`、`/replies`、`POST /api/comment/create`、采纳接口、删除 |
 | TextEditor | 轻量文本编辑与图片粘贴 | `POST /api/upload` |
 | ArticleForm | 文章发布与编辑 | `POST /api/article/create`、`/edit/:id`、`POST /api/upload` |
 | ArticleDetailClientPage | 文章详情交互 | `GET /api/article/:id`、点赞、收藏、评论 |

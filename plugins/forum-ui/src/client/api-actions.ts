@@ -1,0 +1,146 @@
+/**
+ * The write-and-act seam: publishing a topic, reacting to one, and searching.
+ *
+ * One module because the three share one shape of answer — the site's envelope over a
+ * small `changed`/`id` payload — and one discipline: a write never throws into React,
+ * it answers what happened so the caller can render its own failure.
+ *
+ * 写入与动作的接缝：发布一条话题、对一条话题表态、以及搜索。
+ *
+ * 三者放进一个模块，因为它们共享同一种答复——站点信封包着一个小小的 `changed`/`id` 载荷——以及同一条纪律：写入绝不把
+ * 异常抛进 React，而是答出发生了什么，让调用方渲染自己的失败。
+ *
+ * @module @veren/forum-ui/client/api-actions
+ */
+
+import { API_PREFIX, type ReadFailure } from './api.ts'
+import type { FeedSort } from './toolbar.tsx'
+
+/** What one write answered: taken, or the reason it was not. 一次写入的答复：已生效，或没生效的原因。 */
+export type WriteResult =
+  | { readonly ok: true, readonly changed: boolean }
+  | { readonly ok: false, readonly failure: ReadFailure, readonly message: string }
+
+/** What one publish produced: the new topic's id, or the refusal. 一次发布的产物：新话题的编号，或被拒的理由。 */
+export type PublishResult =
+  | { readonly ok: true, readonly topicId: string }
+  | { readonly ok: false, readonly message: string }
+
+/** One search hit as the site answers it. 站点答复的一条搜索命中。 */
+export interface SearchHitView {
+  readonly kind: 'topic' | 'article' | 'member'
+  readonly id: string
+  readonly title: string
+  readonly snippet: string
+}
+
+/** What one topic publish submits. 一次话题发布提交的内容。 */
+export interface TopicDraft {
+  readonly kind: 'topic' | 'tweet' | 'qa'
+  /** The board the topic lands in; required by the site for discussions and questions. 话题落进的板块；讨论与问答必填。 */
+  readonly categoryId: string
+  readonly title: string
+  readonly content: string
+  readonly tags: readonly string[]
+}
+
+/**
+ * Publish one topic through the site's own route.
+ * 走站点自己的路由发布一条话题。
+ * @param fetchImpl - the fetch implementation.
+ * @param draft - what the reader wrote.
+ * @returns the new topic's id, or the refusal.
+ */
+export async function publishTopic(fetchImpl: typeof fetch, draft: TopicDraft): Promise<PublishResult> {
+  try {
+    const response = await fetchImpl(`${API_PREFIX}/topic/create`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        kind: draft.kind,
+        categoryId: draft.categoryId,
+        title: draft.title,
+        content: draft.content,
+        tags: [...draft.tags],
+      }),
+    })
+    const envelope = await response.json() as { success: boolean, data?: { topicId?: string }, message?: string }
+    if (envelope.success && envelope.data?.topicId !== undefined) return { ok: true, topicId: envelope.data.topicId }
+    return { ok: false, message: envelope.message ?? '发布被拒绝。' }
+  } catch {
+    return { ok: false, message: '无法连接站点，请检查网络后重试。' }
+  }
+}
+
+/**
+ * React to one topic: like, unlike, favorite or unfavorite.
+ * 对一条话题表态：点赞、取消、收藏或取消收藏。
+ * @param fetchImpl - the fetch implementation.
+ * @param action - which reaction the site's route names.
+ * @param topicId - the topic.
+ * @returns whether the reaction was taken.
+ */
+export async function reactTopic(
+  fetchImpl: typeof fetch,
+  action: 'like/like' | 'like/unlike' | 'favorite/add' | 'favorite/delete',
+  topicId: string,
+): Promise<WriteResult> {
+  try {
+    const response = await fetchImpl(`${API_PREFIX}/${action}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ targetKind: 'topic', targetId: topicId }),
+    })
+    if (response.status === 401) return { ok: false, failure: 'notLogin', message: '登录后即可操作。' }
+    const envelope = await response.json() as { success: boolean, data?: { changed?: boolean }, message?: string }
+    if (envelope.success) return { ok: true, changed: envelope.data?.changed === true }
+    return { ok: false, failure: 'unexpected', message: envelope.message ?? '操作未生效。' }
+  } catch {
+    return { ok: false, failure: 'network', message: '无法连接站点，请检查网络后重试。' }
+  }
+}
+
+/**
+ * Read which of the given topics the caller has liked.
+ * 读调用方赞过所给话题中的哪些。
+ * @param fetchImpl - the fetch implementation.
+ * @param topicIds - the topics to ask about.
+ * @returns the liked ids; empty when the caller has no session.
+ */
+export async function fetchLikedIds(fetchImpl: typeof fetch, topicIds: readonly string[]): Promise<readonly string[]> {
+  if (topicIds.length === 0) return []
+  try {
+    const query = new URLSearchParams({ targetKind: 'topic', ids: topicIds.join(',') })
+    const response = await fetchImpl(`${API_PREFIX}/like/liked_ids?${query.toString()}`, { headers: { accept: 'application/json' } })
+    if (!response.ok) return []
+    const envelope = await response.json() as { success: boolean, data?: readonly string[] }
+    return envelope.success ? envelope.data ?? [] : []
+  } catch {
+    return []
+  }
+}
+
+/**
+ * Search the site's published topics.
+ * 搜索站点已发布的话题。
+ * @param fetchImpl - the fetch implementation.
+ * @param keyword - what the reader typed.
+ * @returns the hits; empty when the read failed.
+ */
+export async function searchTopics(fetchImpl: typeof fetch, keyword: string): Promise<readonly SearchHitView[]> {
+  if (keyword.trim() === '') return []
+  try {
+    const query = new URLSearchParams({ q: keyword.trim() })
+    const response = await fetchImpl(`${API_PREFIX}/search/topic?${query.toString()}`, { headers: { accept: 'application/json' } })
+    if (!response.ok) return []
+    // 该路由答的是「信封包一个裸数组」，而 readResult 的信封形态要求对象数据，因此这里就地解析。
+    // This route answers an envelope over a bare array; readResult expects object data, so parse here.
+    const envelope = await response.json() as { success: boolean, data?: readonly SearchHitView[] }
+    return envelope.success ? envelope.data ?? [] : []
+  } catch {
+    return []
+  }
+}
+
+/** The sorts the feed offers, re-exported so callers of this module do not need two imports. 流提供的排序，此处再导出以免调用方引两个模块。 */
+export type { FeedSort }

@@ -28,7 +28,7 @@ lastUpdated: 2026-11-06
 | `packages/forum-publish` | modules/publish | 话题、动态、问答、文章的建立与归属，节点与标签，编辑与删除，审核态迁移 | domain、config、trust、media、discover |
 | `packages/forum-engage` | modules/engage | 点赞、收藏、关注、签到、信息流与计数维护 | domain、account |
 | `packages/forum-growth` | modules/growth | 任务进度、完成记录、积分经验流水、等级、徽章 | domain、config |
-| `packages/forum-discuss` | modules/discuss | 评论与二级回复、问答采纳与悬赏结算、投票投递 | domain、config、trust、growth、publish |
+| `packages/forum-discuss` | modules/discuss | 评论与多级回复、问答采纳与悬赏结算、投票投递 | domain、config、trust、growth、publish |
 | `packages/forum-notify` | modules/notify | 站内信、邮件模板与节流、未读与已读、投递日志 | domain、config、account |
 | `packages/forum-discover` | modules/discover | 全文索引、检索、站点地图、导航资产 | domain、config |
 | `packages/forum-console` | modules/console | 概览聚合、统一列表协议、审计、运营台入口 | 全部外围域只读 + 各自的写入口 |

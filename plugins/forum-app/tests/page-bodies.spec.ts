@@ -14,7 +14,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { renderFeed } from '../src/pages-browse.tsx'
+import { renderFeed, renderTopic } from '../src/pages-browse.tsx'
 import type { ForumPageFace } from '../src/runtime.ts'
 
 /** A face whose catalog is empty. 一个目录为空的读取面。 */
@@ -56,5 +56,32 @@ describe('page bodies', () => {
     const empty = await renderFeed(EMPTY_FACE, '首页')
     const filled = await renderFeed(ONE_FACE, '首页')
     expect(empty).not.toBe(filled)
+  })
+
+  it('keeps every level of a nested reply tree', async () => {
+    // 楼可嵌套到任意深度；正文只拍平两层就会把更深的那条丢掉，模型再也看不到它。
+    // A thread nests to any depth; a body flattened to two levels drops the deeper reply, and
+    // the model never sees it again.
+    const face = {
+      topic: async () => ({
+        topic: { id: 't-1', title: '第一条', author: 'u_admin', viewCount: 7, qaStatus: 'unsolved', tags: [], kind: 'topic', categoryId: 'c-1', snippet: '', pinned: false, recommended: false, replyCount: 3, likeCount: 0, bounty: 0, createdAt: 0 },
+        body: '正文',
+        hideContent: '',
+        comments: [{
+          id: 'c-1', depth: 1, author: 'u_admin', body: '一级', createdAt: 0, likeCount: 0,
+          replies: [{
+            id: 'c-2', depth: 2, author: 'u_admin', body: '二级', createdAt: 0, likeCount: 0,
+            replies: [{ id: 'c-3', depth: 3, author: 'u_admin', body: '三级', createdAt: 0, likeCount: 0, replies: [] }],
+          }],
+        }],
+      }),
+    } as unknown as ForumPageFace
+    const rendered = await renderTopic(face, 't-1')
+    expect(rendered).toContain('一级')
+    expect(rendered).toContain('二级')
+    expect(rendered).toContain('三级')
+    // 计数必须覆盖整楼，而不是只数一级评论。
+    // The count must cover the whole thread, not just its top level.
+    expect(rendered).toContain('回复（3）')
   })
 })

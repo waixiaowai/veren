@@ -44,6 +44,7 @@ Depend on the individual `@veren/forum-*` packages instead when you need one cap
 - **One database.** The forum's tables and auth-core's tables share a `DataSource`, so a member's session and their content live in the same transaction scope.
 - **Configuration has one owner.** Runtime-editable settings live in `@veren/forum-config` and are edited from the console; only deployment facts (database, upload path, token file) live in this package's schema.
 - **The constructor takes its dependencies.** Only `verenOrm` is injected; nothing is probed at runtime.
+- **The topic detail returns the whole reply tree.** `GET /api/topic/:id` answers with every comment of the thread, nested — each node carries its depth (`1` to `10`) and its direct children — not a flat list of top-level comments.
 
 ## Development
 

@@ -24,14 +24,15 @@ import { Button, EmptyState, ToastStack, useToasts } from './basic.tsx'
  * @param props - the resource, its columns and its page.
  * @returns the page.
  */
-export function ConsoleDataPage(props: {
+export function ConsoleDataPage<T>(props: {
   readonly title: string
   readonly columns: readonly {
     readonly key: string
     readonly header: string
-    readonly render: (row: Readonly<Record<string, unknown>>) => ReactNode
+    readonly render: (row: T) => ReactNode
   }[]
-  readonly rows: readonly Readonly<Record<string, unknown>>[]
+  readonly rows: readonly T[]
+  readonly keyOf?: ((row: T, index: number) => string) | undefined
   readonly page: { readonly page: number; readonly limit: number; readonly total: number }
   readonly loading: boolean
   readonly errorText?: string
@@ -62,7 +63,7 @@ export function ConsoleDataPage(props: {
       {props.errorText === undefined ? null : <p className="forum-field-error" role="alert">{props.errorText}</p>}
       {props.rows.length === 0
         ? <EmptyState title="没有记录" body={props.loading ? '正在读取……' : '当前筛选没有结果，可以清除筛选后重试。'} />
-        : <ConsoleTable columns={props.columns} rows={props.rows} />}
+        : <ConsoleTable columns={props.columns} rows={props.rows} {...props.keyOf === undefined ? { keyOf: (_row: T, index: number) => String(index) } : { keyOf: props.keyOf }} />}
       <ConsolePager page={props.page} onPage={props.onPage} onNotice={message => toasts.push('success', message)} />
       <ToastStack toasts={toasts.toasts} />
     </div>
@@ -85,10 +86,10 @@ function ConsoleBar(props: { readonly title: string, readonly onRefresh: () => v
 }
 
 /** The shape one console column has: a key, a header and a cell renderer. 运营台列的构成：键、表头与单元格渲染器。 */
-type ConsoleColumnLike = {
+type ConsoleColumnLike<T = Readonly<Record<string, unknown>>> = {
   readonly key: string
   readonly header: string
-  readonly render: (row: Readonly<Record<string, unknown>>) => ReactNode
+  readonly render: (row: T) => ReactNode
 }
 
 /**
@@ -97,9 +98,10 @@ type ConsoleColumnLike = {
  * @param props - the column definitions and the rows.
  * @returns the element tree.
  */
-function ConsoleTable(props: {
-  readonly columns: readonly ConsoleColumnLike[]
-  readonly rows: readonly Readonly<Record<string, unknown>>[]
+function ConsoleTable<T>(props: {
+  readonly columns: readonly ConsoleColumnLike<T>[]
+  readonly rows: readonly T[]
+  readonly keyOf: (row: T, index: number) => string
 }) {
   return (
     <table className="forum-table">
@@ -108,7 +110,7 @@ function ConsoleTable(props: {
       </thead>
       <tbody>
         {props.rows.map((row, index) => (
-          <tr key={String(row.id ?? index)}>
+          <tr key={props.keyOf(row, index)}>
             {props.columns.map(column => <td key={column.key}>{column.render(row)}</td>)}
           </tr>
         ))}

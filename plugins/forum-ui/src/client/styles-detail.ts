@@ -50,6 +50,7 @@ export const DETAIL_CSS = `
   white-space: pre-wrap;
 }
 .forum-detail-actions { display: flex; gap: var(--forum-space-sm); margin-top: var(--forum-space-lg); }
+.forum-topic-actions { display: flex; gap: var(--forum-space-sm); margin-top: var(--forum-space-lg); padding-bottom: var(--forum-space-lg); border-bottom: 1px solid var(--forum-border); }
 .forum-detail-skeleton { display: flex; flex-direction: column; gap: var(--forum-space-lg); padding-top: var(--forum-space-sm); }
 
 /* ── Reply thread (components/business.md §3.2) ───────────────────────────── */
@@ -74,19 +75,46 @@ export const DETAIL_CSS = `
 .forum-reply-author { color: var(--forum-foreground); font-size: var(--forum-type-caption-size); font-weight: 600; }
 .forum-reply-time { color: var(--forum-muted-foreground); font-size: var(--forum-type-label-size); font-variant-numeric: tabular-nums; }
 .forum-reply-body { margin: 2px 0 var(--forum-space-sm); line-height: 1.75; overflow-wrap: anywhere; white-space: pre-wrap; }
+/* 每往下一层就多缩进一档（16px），并用一条连接线表达从属；楼有多深，缩进就有几档。 */
+/* Each level steps in one step further (16px), with a connector line carrying the
+   subordination; however deep the thread goes, the indent steps with it. */
 .forum-reply-children {
   list-style: none;
   margin: var(--forum-space-sm) 0 0;
-  padding: var(--forum-space-md) 0 0 var(--forum-space-md);
+  padding: var(--forum-space-md) 0 0 var(--forum-space-lg);
   border-left: 2px solid var(--forum-border);
   display: flex;
   flex-direction: column;
   gap: var(--forum-space-md);
 }
-.forum-reply.is-child .forum-reply-main { border-bottom: 0; padding-bottom: 0; }
+.forum-reply-children .forum-reply-main { border-bottom: 0; padding-bottom: 0; }
+.forum-reply-tools { display: flex; align-items: center; flex-wrap: wrap; gap: var(--forum-space-sm); margin: var(--forum-space-xs) 0 var(--forum-space-sm); }
+.forum-reply-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--forum-muted-foreground);
+  font: inherit;
+  font-size: var(--forum-type-label-size);
+  cursor: pointer;
+}
+.forum-reply-tool:hover { color: var(--forum-foreground); }
+.forum-reply-tool[disabled] { opacity: 0.55; cursor: not-allowed; }
+.forum-reply-limit { color: var(--forum-muted-foreground); font-size: var(--forum-type-label-size); }
+.forum-reply-composer {
+  margin: var(--forum-space-sm) 0 var(--forum-space-sm);
+  padding: var(--forum-space-sm);
+  border: 1px solid var(--forum-border);
+  border-radius: var(--forum-radius-md);
+  background: var(--forum-card);
+}
+.forum-reply-composer .forum-field { margin-bottom: var(--forum-space-sm); }
 .forum-reply-blocked { margin: 0; color: var(--forum-muted-foreground); font-size: var(--forum-type-caption-size); }
 .forum-reply-form { margin-top: var(--forum-space-lg); padding-top: var(--forum-space-lg); border-top: 1px solid var(--forum-border); }
-.forum-reply-actions { display: flex; justify-content: flex-end; }
+.forum-reply-actions { display: flex; justify-content: flex-end; gap: var(--forum-space-sm); }
 .forum-accepted {
   margin-bottom: var(--forum-space-lg);
   padding: var(--forum-space-md) var(--forum-space-lg);

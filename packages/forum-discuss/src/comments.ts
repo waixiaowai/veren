@@ -1,15 +1,16 @@
 /**
- * Comments and replies: the two-level thread the design allows.
+ * Comments and replies: the nested thread the design allows.
  *
  * discuss.md §2 is specific about the shape — a comment answers a topic, an
- * article or another comment, and a reply to a reply is refused rather than
- * silently flattened — because a thread that can go arbitrarily deep has no
- * stable cursor and no readable order. The counters are maintained in the same
- * transaction as the row, so a reply can never exist that nobody counted.
+ * article or another comment — and the thread is a tree: a reply sits one level
+ * below the comment it answers, up to a fixed cap, so a thread that can grow
+ * without bound still has a readable order. The counters are maintained in the
+ * same transaction as the row, so a reply can never exist that nobody counted.
  *
- * 评论与回复：设计允许的两级楼。discuss.md §2 对形状有明确要求——评论回答话题、文章或另一条评论，而对回复
- * 的回复被拒绝而不是被悄悄压平——因为能无限加深的楼既没有稳定游标也没有可读顺序。计数与行在同一事务中维护，
- * 因此不可能存在一条没人计数的回复。
+ * 评论与回复：设计允许的嵌套楼层。
+ *
+ * discuss.md §2 对形状有明确要求——评论回答话题、文章或另一条评论——而楼层是一棵树：一条回复比它回答的评论低一层，
+ * 直到一个固定的上限，因此即使能无限增长的楼层仍有可读顺序。计数与行在同一事务中维护，因此不可能存在一条没人计数的回复。
  *
  * @module @veren/forum-discuss/comments
  */
@@ -22,8 +23,8 @@ import {
 } from '@veren/forum-domain'
 import type { CommentTarget, DiscussStore, IdMinter } from './ports.ts'
 
-/** The deepest nesting the forum allows: a reply to a comment, never deeper. 论坛允许的最大嵌套：对评论的回复，不再更深。 */
-export const MAX_COMMENT_DEPTH = 2
+/** The deepest nesting the forum allows: a reply to a comment ten levels down, never deeper. 论坛允许的最大嵌套：回复第十层的评论，不再更深。 */
+export const MAX_COMMENT_DEPTH = 10
 
 /** Longest accepted comment body. 评论正文最大长度。 */
 export const COMMENT_MAX_CHARS = 5_000
@@ -32,7 +33,14 @@ export const COMMENT_MAX_CHARS = 5_000
 export interface CommentInput {
   readonly principal: Principal
   readonly target: CommentTarget
-  /** The post the thread belongs to; every comment records it. 整楼所属的帖子；每条评论都记录它。 */
+  /**
+   * The post the client believes it is writing under; every comment records it.
+   *
+   * It is advisory: the server derives the real thread from the target and the parent
+   * chain, so a reply never lands in the thread the client named.
+   * 客户端以为在写的那篇帖子；每条评论都记录它。它只是参考：服务端从目标与父链推导真实的楼层，
+   * 因此一条回复绝不会落到客户端点名的楼层里。
+   */
   readonly postId: string
   readonly content: string
   readonly images?: readonly string[] | undefined
@@ -89,7 +97,7 @@ export async function writeComment(deps: CommentDeps, input: CommentInput): Prom
   const target = await deps.store.targetStatus(input.target)
   if (target === undefined || target.deleted) throw domainError('目标内容不存在或已删除')
 
-  if (input.target.kind === 'comment') await assertReplyDepth(deps.store, input.target.id)
+  const place = await placementOf(deps.store, input.target)
 
   const admission = await deps.gateComment({
     principal: input.principal, content, ip: input.ip, now: input.now,
@@ -104,26 +112,39 @@ export async function writeComment(deps: CommentDeps, input: CommentInput): Prom
     images: input.images ?? [],
     quoteId: input.quoteId ?? null,
     at: input.now,
+    depth: place.depth,
+    postId: place.postId,
   })
   return { id: stored.id, delivered: false }
 }
 
 /**
- * Refuse a reply that would nest deeper than the forum allows.
+ * Read where a comment will sit: its depth and the post its thread hangs off.
+ *
+ * A root comment sits on the post the client named. A reply sits one level below the
+ * comment it answers, in the thread that comment lives in — the client's `postId` is
+ * never consulted for a reply, so a reply cannot be moved into another thread.
  *
  * The parent depth is read rather than inferred from the target kind, because a
- * top-level comment and a second-level reply are both "a comment" from the
- * client's point of view.
- * 拒绝会超出论坛允许嵌套深度的回复。父级层级是读出来的而不是从目标种类推断的，因为在客户端看来，一级评论
- * 与二级回复都是「一条评论」。
+ * top-level comment and a reply are both "a comment" from the client's point of view.
+ * 读取一条评论将落在哪里：它的层级与所在楼层挂靠的帖子。根评论落在客户端点名的帖子上；回复比它回答的评论低一层，
+ * 落在那条评论所在的楼层——回复从不看客户端的 `postId`，因此回复无法被挪到别的楼层。
+ *
+ * 父级层级是读出来的而不是从目标种类推断的，因为在客户端看来，一级评论与二级回复都是「一条评论」。
  * @param store - persistence.
- * @param parentId - the comment being answered.
- * @throws ForumError - generic when the parent is missing or already at the leaf.
+ * @param target - where the comment will be written.
+ * @returns the depth and the thread's post id.
+ * @throws ForumError - generic when the parent is missing or already at the cap.
  */
-async function assertReplyDepth(store: DiscussStore, parentId: string): Promise<void> {
-  const parent = await store.commentFacts(asCommentId(parentId))
+async function placementOf(
+  store: DiscussStore,
+  target: CommentTarget,
+): Promise<{ readonly depth: number, readonly postId: string }> {
+  if (target.kind !== 'comment') return { depth: 1, postId: target.id }
+  const parent = await store.commentFacts(asCommentId(target.id))
   if (parent === undefined) throw domainError('被回复的评论不存在')
   if (parent.depth >= MAX_COMMENT_DEPTH) throw domainError('不支持更深层的回复')
+  return { depth: parent.depth + 1, postId: parent.postId }
 }
 
 /**

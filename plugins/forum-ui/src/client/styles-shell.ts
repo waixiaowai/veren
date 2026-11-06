@@ -16,6 +16,24 @@
 
 /** The frame, shell, page-head and typography rules. 外框、外壳、页头与排版的规则。 */
 export const LAYOUT_CSS = `
+/* ── Panel scroll (ui.md §1.4: pages use the native scrollbar) ────────────── */
+/* 宿主把中间列的高度固定住并裁掉溢出；面板若没有自己的滚动容器，长页面会被裁掉且
+   没有滚动条。因此面板就是那个容器：它填满面板盒子，并独占唯一的滚动条。
+   scrollbar-gutter: stable 让短页面与长页面共用同一内容宽度，切换时外框不左右跳。 */
+/* The host fixes the centre column's height and clips overflow; without a scroll
+   container of its own a long page is clipped and gets no scrollbar. The panel is
+   therefore that container: it fills the panel box and owns the only scrollbar.
+   scrollbar-gutter: stable keeps short and long pages at the same content width,
+   so the frame does not shift sideways when switching. */
+.forum-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
 /* ── Frame and shell (ui.md §1.4, composite.md §4) ────────────────────────── */
 .forum-frame {
   width: 100%;
@@ -23,17 +41,31 @@ export const LAYOUT_CSS = `
   margin-inline: auto;
   container-type: inline-size;
 }
-.forum-frame[data-width="reading"] { max-width: var(--forum-content-reading); }
+/* 正文页不缩外框，只收内容列：宽容器下主列宽度 = 外框 − 两侧留白 − 侧栏轨位 − 栏间距，
+   与首页主列逐像素一致；窄容器下两者都堆叠为整宽。880 的阅读度量仍作上限。 */
+/* Prose pages do not narrow the frame, only the content column: in a wide container
+   the main column is frame − gutters − rail track − gap, pixel-identical to the feed's
+   main column; in a narrow container both stack to full width. The 880 reading
+   measure remains the upper bound. */
+@container (min-width: 1025px) {
+  .forum-frame[data-width="reading"] .forum-shell-main {
+    max-width: min(
+      var(--forum-content-reading),
+      calc(100cqw - 2 * var(--forum-space-xxl) - var(--forum-rail-size) - var(--forum-space-xl))
+    );
+  }
+}
 .forum-shell {
+  --forum-rail-size: 320px;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
+  grid-template-columns: minmax(0, 1fr) var(--forum-rail-size);
   align-items: start;
   gap: var(--forum-space-xl);
   padding: var(--forum-space-xxl) var(--forum-space-xxl) var(--forum-space-xxxl);
 }
 .forum-shell.is-single { grid-template-columns: minmax(0, 1fr); }
-.forum-shell[data-side="260"] { grid-template-columns: minmax(0, 1fr) 260px; }
-.forum-shell[data-side="360"] { grid-template-columns: minmax(0, 1fr) 360px; }
+.forum-shell[data-side="260"] { --forum-rail-size: 260px; }
+.forum-shell[data-side="360"] { --forum-rail-size: 360px; }
 .forum-shell-main { min-width: 0; }
 .forum-shell-aside { position: sticky; top: var(--forum-space-xl); min-width: 0; }
 
@@ -90,7 +122,6 @@ export const LAYOUT_CSS = `
   transition: color var(--forum-motion-fast);
 }
 .forum-back-link:hover { color: var(--forum-foreground); }
-.forum-back-link:focus-visible { outline: 2px solid var(--forum-ring); outline-offset: 2px; border-radius: var(--forum-radius-sm); }
 
 /* ── Screen-reader-only text ──────────────────────────────────────────────── */
 .sr-only {
