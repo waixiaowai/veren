@@ -69,6 +69,16 @@ describe('topic projection', () => {
   it('keeps tags as the caller supplied them, because the row does not carry them', () => {
     expect(topicSummaryOf(topicRow(), ['置顶', '公告']).tags).toEqual(['置顶', '公告'])
   })
+
+  it('carries a plain-text snippet of the body, stripped of markup and clamped', () => {
+    // 列表卡片需要一段可读的摘录；正文里的标记不该漏到卡片上，过长的正文要被截断。
+    // The list card needs a readable excerpt; body markup must not leak into the card, and a
+    // too-long body is truncated.
+    const long = topicSummaryOf(topicRow({ content: `# 标题\n\n${'正文'.repeat(100)}` }))
+    expect(long.snippet.startsWith('#')).toBe(false)
+    expect(long.snippet.length).toBeLessThanOrEqual(120)
+    expect(topicSummaryOf(topicRow({ content: '短正文' })).snippet).toBe('短正文')
+  })
 })
 
 describe('reply tree', () => {

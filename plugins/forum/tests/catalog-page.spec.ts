@@ -24,6 +24,7 @@ function topic(id: string): TopicSummaryView {
   return {
     id,
     title: `话题 ${id}`,
+    snippet: '',
     kind: 'topic',
     author: 'u_admin',
     categoryId: 'c-general',

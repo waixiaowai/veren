@@ -20,12 +20,16 @@ export const COLOR_TOKENS: Readonly<Record<string, { readonly light: string; rea
   background: { light: 'oklch(1 0 0)', dark: 'oklch(0.145 0 0)' },
   foreground: { light: 'oklch(0.145 0 0)', dark: 'oklch(0.985 0 0)' },
   card: { light: 'oklch(1 0 0)', dark: 'oklch(0.205 0 0)' },
+  cardRaised: { light: 'oklch(1 0 0)', dark: 'oklch(0.24 0 0)' },
   muted: { light: 'oklch(0.97 0 0)', dark: 'oklch(0.269 0 0)' },
   mutedForeground: { light: 'oklch(0.556 0 0)', dark: 'oklch(0.708 0 0)' },
   primary: { light: 'oklch(0.488 0.243 264.376)', dark: 'oklch(0.673 0.182 276.935)' },
   primaryHover: { light: 'oklch(0.42 0.243 264.376)', dark: 'oklch(0.73 0.182 276.935)' },
   secondaryHover: { light: 'oklch(0.92 0.001 286.375)', dark: 'oklch(0.33 0 0)' },
   secondary: { light: 'oklch(0.967 0.001 286.375)', dark: 'oklch(0.269 0 0)' },
+  success: { light: 'oklch(0.596 0.145 163.225)', dark: 'oklch(0.696 0.17 162.48)' },
+  warning: { light: 'oklch(0.681 0.162 75.834)', dark: 'oklch(0.769 0.188 70.08)' },
+  info: { light: 'oklch(0.588 0.158 241.966)', dark: 'oklch(0.685 0.169 237.323)' },
   destructive: { light: 'oklch(0.577 0.245 27.325)', dark: 'oklch(0.704 0.191 22.216)' },
   border: { light: 'oklch(0.922 0 0)', dark: 'oklch(0.275 0 0)' },
   ring: { light: 'oklch(0.708 0 0)', dark: 'oklch(0.556 0 0)' },
@@ -43,8 +47,11 @@ export const SPACING = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32, xxxl: 48
 
 /** The type scale (ui.md §1.3), in rem, with the weight each level uses. 字号层级（ui.md §1.3），单位 rem，附每级使用的字重。 */
 export const TYPE_SCALE = {
+  detailTitle: { size: 1.75, weight: 700 },
   pageTitle: { size: 1.5, weight: 600 },
   sectionTitle: { size: 1.125, weight: 600 },
+  cardTitle: { size: 1.0625, weight: 600 },
+  bodyLarge: { size: 1, weight: 400 },
   body: { size: 0.875, weight: 400 },
   caption: { size: 0.8125, weight: 400 },
   label: { size: 0.75, weight: 500 },
@@ -59,6 +66,20 @@ export const MOTION = {
 
 /** The radius base and its derived steps (ui.md §1.1). 圆角基准及其派生档（ui.md §1.1）。 */
 export const RADIUS = { base: 0.625, sm: 0.375, md: 0.5, lg: 0.625, xl: 0.875 } as const
+
+/**
+ * The layout metrics ui.md §1.4 fixes: one maximum for a content page with its rail,
+ * and one narrower maximum for a page that is mostly prose.
+ *
+ * ui.md §1.4 固定的布局度量：带侧栏的内容页一个上限，以正文为主的页面一个更窄的上限。
+ */
+export const LAYOUT = { contentMax: 1200, readingMax: 880, proseMax: 700 } as const
+
+/**
+ * The avatar ladder, one of the few component dimensions the design names.
+ * 头像档位，设计点名的少数组件尺寸之一。
+ */
+export const AVATAR = { sm: 24, md: 32, lg: 40 } as const
 
 /** The breakpoints, unchanged from the design's four tiers (ui.md §1.4). 断点，与设计的四档一致（ui.md §1.4）。 */
 export const BREAKPOINTS = { sm: 640, md: 768, lg: 1024, xl: 1280 } as const
@@ -88,9 +109,25 @@ export function tokenCss(): string {
   const motion = Object.entries(MOTION)
     .map(([name, value]) => `  --forum-motion-${name}: ${value.ms}ms ${value.curve};`)
     .join('\n')
+  const layout = [
+    `  --forum-content-max: ${LAYOUT.contentMax}px;`,
+    `  --forum-content-reading: ${LAYOUT.readingMax}px;`,
+    `  --forum-content-prose: ${LAYOUT.proseMax}px;`,
+    `  --forum-avatar-sm: ${AVATAR.sm}px;`,
+    `  --forum-avatar-md: ${AVATAR.md}px;`,
+    `  --forum-avatar-lg: ${AVATAR.lg}px;`,
+  ].join('\n')
+  const type = Object.entries(TYPE_SCALE)
+    .map(([name, value]) => `  --forum-type-${kebab(name)}-size: ${value.size}rem;\n  --forum-type-${kebab(name)}-weight: ${value.weight};`)
+    .join('\n')
+  const shadows = [
+    '  --forum-shadow-card: 0 1px 2px color-mix(in oklch, var(--forum-foreground) 6%, transparent);',
+    '  --forum-shadow-hover: 0 6px 20px color-mix(in oklch, var(--forum-foreground) 10%, transparent);',
+    '  --forum-shadow-overlay: 0 18px 48px color-mix(in oklch, var(--forum-foreground) 20%, transparent);',
+  ].join('\n')
   return [
     ':root {',
-    light, spacing, radius, motion,
+    light, spacing, radius, motion, layout, type, shadows,
     '}',
     '@media (prefers-color-scheme: dark) {',
     ':root {', dark, '}',

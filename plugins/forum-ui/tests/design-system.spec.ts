@@ -14,7 +14,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { COLOR_TOKENS, MOTION, RADIUS, SPACING, TYPE_SCALE, tokenCss } from '../src/client/tokens.ts'
+import { COLOR_TOKENS, LAYOUT, MOTION, RADIUS, SPACING, TYPE_SCALE, tokenCss } from '../src/client/tokens.ts'
 import { en, NS, zh } from '../src/client/locales.ts'
 import { SITE_SHEET } from '../src/client/styles.ts'
 
@@ -47,8 +47,18 @@ describe('tokens (ui.md §1)', () => {
 
   it('orders the type scale by descending size', () => {
     expect(TYPE_SCALE.pageTitle.size).toBeGreaterThan(TYPE_SCALE.sectionTitle.size)
-    expect(TYPE_SCALE.sectionTitle.size).toBeGreaterThan(TYPE_SCALE.body.size)
+    expect(TYPE_SCALE.sectionTitle.size).toBeGreaterThan(TYPE_SCALE.bodyLarge.size)
+    expect(TYPE_SCALE.bodyLarge.size).toBeGreaterThan(TYPE_SCALE.body.size)
     expect(TYPE_SCALE.body.size).toBeGreaterThan(TYPE_SCALE.label.size)
+  })
+
+  it('fixes one content maximum and one reading maximum (ui.md §1.4)', () => {
+    // 内容宽度不随窗口无限拉伸：两个上限都必须存在，且阅读度量必须窄于内容度量。
+    // Content width must not stretch with the window: both maxima exist, and the
+    // reading measure is narrower than the content measure.
+    expect(LAYOUT.contentMax).toBeGreaterThan(0)
+    expect(LAYOUT.readingMax).toBeGreaterThan(0)
+    expect(LAYOUT.readingMax).toBeLessThan(LAYOUT.contentMax)
   })
 })
 
@@ -63,6 +73,17 @@ describe('tokenCss', () => {
 
   it('emits the dark set under a colour-scheme media query', () => {
     expect(tokenCss()).toContain('@media (prefers-color-scheme: dark)')
+  })
+
+  it('emits the layout maxima and type scale as custom properties', () => {
+    // 布局与字号也从令牌取：组件规则里出现 1200px 或 1.5rem 是字面值，而 ui.md §1.1 只允许令牌。
+    // Layout and type come from tokens too: a literal 1200px or 1.5rem in a component rule is
+    // exactly what ui.md §1.1 rules out.
+    const css = tokenCss()
+    expect(css).toContain(`--forum-content-max: ${LAYOUT.contentMax}px;`)
+    expect(css).toContain(`--forum-content-reading: ${LAYOUT.readingMax}px;`)
+    expect(css).toContain('--forum-type-page-title-size: 1.5rem;')
+    expect(css).toContain('--forum-type-body-large-size: 1rem;')
   })
 
   it('collapses every motion token when reduced motion is requested (ui.md §2)', () => {
@@ -86,6 +107,48 @@ describe('stylesheet (ui.md §1.1)', () => {
   it('keeps a visible focus ring rather than removing outlines (ui.md §5)', () => {
     expect(SITE_SHEET).toContain('outline: 2px solid var(--forum-ring)')
     expect(SITE_SHEET).not.toMatch(/outline:\s*none/u)
+  })
+})
+
+describe('layout contract (ui.md §1.4, composite.md §4)', () => {
+  it('centres the page inside one maximum width instead of stretching with the panel', () => {
+    // 内容宽度不随窗口无限拉伸：外框必须有上限且居中，两条断言缺一不可。
+    // Content must not stretch with the window: the frame needs both a maximum and centring;
+    // one assertion without the other would pass on a frame that still stretches.
+    expect(SITE_SHEET).toMatch(/\.forum-frame\s*\{[^}]*max-width:\s*var\(--forum-content-max\)/u)
+    expect(SITE_SHEET).toMatch(/\.forum-frame\s*\{[^}]*margin-inline:\s*auto/u)
+  })
+
+  it('narrows the frame for prose pages', () => {
+    expect(SITE_SHEET).toContain('.forum-frame[data-width="reading"] { max-width: var(--forum-content-reading); }')
+  })
+
+  it('tiers the shell by the container width the host grants, not the viewport', () => {
+    // 容器查询而不是视口查询：宿主侧栏已经吃掉宽度，视口会虚报。
+    // Container queries rather than viewport queries: the host sidebar already took width,
+    // and the viewport would overstate it.
+    expect(SITE_SHEET).toContain('container-type: inline-size')
+    expect(SITE_SHEET).toContain('@container (max-width: 1024px)')
+    expect(SITE_SHEET).toContain('@container (max-width: 768px)')
+    expect(SITE_SHEET).toContain('@container (max-width: 640px)')
+    expect(SITE_SHEET).not.toMatch(/@media \(max-width: 1024px\)/u)
+  })
+
+  it('lays the feed head out as a title/action row instead of a stack', () => {
+    // 标题与动作必须在同一行：没有 display:flex 时两块内容会上下堆叠，那正是这次要修的布局。
+    // Title and action must share a row: without display:flex the two blocks stack, which is
+    // exactly the layout this contract forbids coming back.
+    expect(SITE_SHEET).toMatch(/\.forum-feed-head\s*\{[^}]*display:\s*flex/u)
+    expect(SITE_SHEET).toMatch(/\.forum-feed-head\s*\{[^}]*justify-content:\s*space-between/u)
+  })
+
+  it('styles the community card with a type spine and a hover lift', () => {
+    // 卡片的类型色脊与悬停抬升是这次重做的视觉签名；没有它们，列表又会退回纯文本行。
+    // The card's type spine and hover lift are this redesign's visual signature; without them the
+    // list falls back to plain text rows.
+    expect(SITE_SHEET).toContain('.forum-topic-spine')
+    expect(SITE_SHEET).toContain('.is-kind-qa .forum-topic-spine')
+    expect(SITE_SHEET).toContain('var(--forum-shadow-hover)')
   })
 })
 

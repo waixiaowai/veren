@@ -1,97 +1,61 @@
 /**
- * The panel's live feed: the site's own API read into the shape the panel renders, plus the two
- * interactions a feed needs — opening one topic and replying to it.
+ * The panel's live feed: the site's own API read into the shape the panel renders, plus the
+ * interactions a feed needs — filtering, opening one topic and replying to it.
  *
  * Reads are hooks rather than plain factories because a read has state across renders: `useState`
  * separates "not loaded yet" (`undefined`) from "loaded and empty" (`[]`), and that difference is
- * exactly a spinner versus an honest empty state.
+ * exactly a skeleton versus an honest empty state.
  *
- * 面板的实时流：把站点自己的 API 读成面板渲染的形状，外加流需要的两个交互——打开一条话题、回复它。
+ * 面板的实时流：把站点自己的 API 读成面板渲染的形状，外加流需要的交互——筛选、打开一条话题、回复它。
  *
  * 读写成 hook 而不是普通工厂，因为一次读取跨多次渲染有状态：`useState` 把「还没加载」（`undefined`）与「已加载但为空」
- * （`[]`）分开，而这个差别正是转圈与诚实空态之间的差别。
+ * （`[]`）分开，而这个差别正是骨架与诚实空态之间的差别。
  *
  * @module @veren/forum-ui/client/live
  */
 
-import { useCallback, useEffect, useState } from 'react'
-import { fetchInbox, fetchTopic, type ApiTopicRow, type ReadFailure } from './api.ts'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { fetchCategories, fetchInbox, fetchTopic, type ApiCategory } from './api.ts'
 import { loadFeedPage } from './feed-load.ts'
-import type { ForumPanelLive, ForumPanelData } from './index.tsx'
-import type { ReplyItem } from './business.tsx'
+import type { ForumPanelLive } from './index.tsx'
+import { dataOf, topicOf, type Screen } from './live-map.ts'
+import type { FeedSort } from './toolbar.tsx'
 import type { TopicListItem } from './composite.tsx'
 
-/** What one screen of the panel shows. 面板一屏显示的东西。 */
-type Screen =
-  | { readonly kind: 'feed' }
-  | { readonly kind: 'topic', readonly id: string, readonly detail: ForumPanelData['topic'] | undefined }
-  | { readonly kind: 'inbox', readonly page: ForumPanelData['inbox'] | undefined }
-
-/**
- * Project one API row onto the component's list item.
- *
- * Only the fields the component declares: the API carries more (kind, qaStatus, bounty,
- * timestamps) and the list does not render them, so passing them through would be a prop the
- * component never reads.
- * 把一条 API 行投影成组件的列表项。只给组件声明过的字段：API 带得更多，而列表并不渲染它们，透传只会得到一个组件
- * 从不读取的属性。
- * @param row - the API row.
- * @returns the list item.
- */
-export function toListItem(row: ApiTopicRow): TopicListItem {
-  return {
-    id: row.id,
-    title: row.title,
-    author: row.author,
-    replyCount: row.replyCount,
-    viewCount: row.viewCount,
-    pinned: row.pinned,
-    tags: row.tags,
-  }
+/** The feed's filter: sort plus board, both answered by the server. 流的筛选：排序与板块，两者都由服务端回答。 */
+interface FeedFilter {
+  readonly sort: FeedSort
+  readonly categoryId: string
 }
 
-/**
- * Project one fetched topic onto the panel's topic shape.
- * @param detail - the fetched detail.
- * @returns the panel's topic, or `undefined` when the read found nothing.
- */
-function topicOf(detail: Awaited<ReturnType<typeof fetchTopic>>): ForumPanelData['topic'] | undefined {
-  if (detail === undefined) return undefined
-  return {
-    title: detail.topic.title,
-    author: detail.topic.author,
-    body: detail.body,
-    tags: detail.topic.tags,
-    viewCount: detail.topic.viewCount,
-    qaStatus: detail.topic.qaStatus ?? 'unsolved',
-    replies: detail.comments.map(comment => ({
-      id: comment.id,
-      depth: comment.depth === 2 ? 2 : 1,
-      author: comment.author,
-      body: comment.body,
-      accepted: false,
-      replies: comment.replies.map(child => ({
-        id: child.id,
-        depth: 2 as const,
-        author: child.author,
-        body: child.body,
-        accepted: false,
-        replies: [],
-      })),
-    })) as readonly ReplyItem[],
-  }
-}
+/** The initial filter: newest first, all boards. 初始筛选：最新、全部板块。 */
+const INITIAL_FILTER: FeedFilter = { sort: 'new', categoryId: '' }
 
-/** Read the live feed and wire its interactions. 读实时流并接上它的交互。 */
+/**
+ * Read the live feed and wire its interactions. 读实时流并接上它的交互。
+ * @param fetchImpl - the fetch implementation bound once outside the render.
+ * @returns the data one screen renders plus its callbacks.
+ */
 export function useLiveFeed(fetchImpl: typeof fetch): ForumPanelLive {
   const [rows, setRows] = useState<readonly TopicListItem[] | undefined>(undefined)
   const [screen, setScreen] = useState<Screen>({ kind: 'feed' })
   const [errorText, setErrorText] = useState<string | undefined>(undefined)
   const [cursor, setCursor] = useState<{ readonly next: string, readonly more: boolean }>({ next: '', more: false })
+  const [filter, setFilter] = useState<FeedFilter>(INITIAL_FILTER)
+  const [categories, setCategories] = useState<readonly ApiCategory[]>([])
+  // 请求序号：快速切换筛选时，较早的响应到达不得覆盖较新的结果（business.md 的竞态要求）。
+  // A request sequence: when filters change quickly, an older response must not overwrite a newer
+  // result (the race rule in business.md).
+  const sequence = useRef(0)
 
-  const load = useCallback((from: string, append: boolean): void => {
+  const load = useCallback((from: string, append: boolean, active: FeedFilter): void => {
+    const id = ++sequence.current
     setErrorText(undefined)
-    void loadFeedPage(fetchImpl, from, append).then(outcome => {      // rows 为 undefined 表示「不要动现有行」：续页失败时保留已读内容。 / undefined rows keeps what was read.
+    void loadFeedPage(fetchImpl, from, append, {
+      sort: active.sort,
+      ...active.categoryId === '' ? {} : { categoryId: active.categoryId },
+    }).then(outcome => {
+      if (id !== sequence.current) return
       if (outcome.rows === undefined) { setErrorText(outcome.errorText); return }
       setRows(current => outcome.append ? [...current ?? [], ...outcome.rows ?? []] : outcome.rows)
       setCursor({ next: outcome.nextCursor, more: outcome.hasMore })
@@ -99,56 +63,64 @@ export function useLiveFeed(fetchImpl: typeof fetch): ForumPanelLive {
     })
   }, [fetchImpl])
 
+  useEffect(() => { load('', false, filter) }, [load, filter])
+  useEffect(() => {
+    let active = true
+    void fetchCategories({ fetchImpl }).then(list => { if (active) setCategories(list) })
+    return () => { active = false }
+  }, [fetchImpl])
 
-  useEffect(() => { load('', false) }, [load]) // 挂载时读第一页 / first page on mount
+  const categoryNameOf = useCallback(
+    (categoryId: string): string => categories.find(category => category.id === categoryId)?.name ?? '',
+    [categories],
+  )
 
   return {
-    data: dataOf(screen, rows, errorText, cursor.more),
+    data: dataOf({ screen, rows, errorText, more: cursor.more }),
     canReply: screen.kind === 'topic' && screen.detail !== undefined,
     onSubmitReply: replyAction(fetchImpl, screen, setScreen, setErrorText),
     onMarkAllRead: markAllReadAction(fetchImpl, setScreen),
-    onLoadMore: () => { if (cursor.more) load(cursor.next, true) },
+    onLoadMore: () => { if (cursor.more) load(cursor.next, true, filter) },
     onOpenTopic: (id: string) => openTopicOver(fetchImpl, id, setScreen),
     onOpenInbox: () => openInboxOver(fetchImpl, setScreen),
     onBack: () => setScreen({ kind: 'feed' }),
-    onRetry: () => { if (screen.kind !== 'feed') setScreen({ kind: 'feed' }); load('', false) },
+    onRetry: () => {
+      if (screen.kind !== 'feed') setScreen({ kind: 'feed' })
+      load('', false, filter)
+    },
+    categories,
+    categoryNameOf,
+    sort: filter.sort,
+    categoryId: filter.categoryId,
+    onSort: sort => resetFeed(setFilter, setRows, setCursor, { ...filter, sort }),
+    onCategory: categoryId => resetFeed(setFilter, setRows, setCursor, { ...filter, categoryId }),
+    onClearFilters: () => resetFeed(setFilter, setRows, setCursor, INITIAL_FILTER),
   }
 }
 
 /**
- * The data one screen renders.
- * 一屏渲染的数据。
- * @param screen - which screen.
- * @param rows - the feed rows, `undefined` until loaded.
- * @param errorText - the failure to show, if any.
- * @returns the panel data.
+ * Apply a new filter and clear what belongs to the old one.
+ *
+ * Keeping the old rows while a different filter loads would show the previous board's
+ * content under the new chip — a lie the reader cannot see through. Clearing rows puts
+ * the skeleton up and resets pagination with them.
+ * 应用新筛选并清掉属于旧筛选的东西。
+ *
+ * 换筛选时保留旧行，会把上一个板块的内容显示在新 chip 下——一个读者看不穿的谎。清空行让骨架出现，并随之重置分页。
+ * @param setFilter - the filter setter.
+ * @param setRows - the rows setter.
+ * @param setCursor - the pagination setter.
+ * @param next - the filter to apply.
  */
-function dataOf(screen: Screen, rows: readonly TopicListItem[] | undefined, errorText: string | undefined, more = false): ForumPanelData {
-  const emptyInbox = { unread: 0, messages: [] } as const
-  if (screen.kind === 'topic') {
-    return {
-      kind: 'topic',
-      title: '',
-      topics: rows ?? [],
-      ...screen.detail === undefined ? {} : { topic: screen.detail },
-      inbox: emptyInbox,
-      loading: screen.detail === undefined,
-      hasMore: false,
-      ...errorText === undefined ? {} : { errorText },
-    }
-  }
-  if (screen.kind === 'inbox') {
-    return {
-      kind: 'inbox',
-      title: '',
-      topics: rows ?? [],
-      inbox: screen.page ?? emptyInbox,
-      loading: screen.page === undefined,
-      hasMore: false,
-      ...errorText === undefined ? {} : { errorText },
-    }
-  }
-  return { kind: 'feed', title: '', topics: rows ?? [], inbox: emptyInbox, loading: rows === undefined, hasMore: more }
+function resetFeed(
+  setFilter: (filter: FeedFilter) => void,
+  setRows: (rows: readonly TopicListItem[] | undefined) => void,
+  setCursor: (cursor: { readonly next: string, readonly more: boolean }) => void,
+  next: FeedFilter,
+): void {
+  setFilter(next)
+  setRows(undefined)
+  setCursor({ next: '', more: false })
 }
 
 /**
@@ -156,8 +128,9 @@ function dataOf(screen: Screen, rows: readonly TopicListItem[] | undefined, erro
  *
  * Re-reading rather than appending an optimistic row means what the panel shows after a reply is
  * the server's answer — including the depth and id the server assigned.
- * 回复动作：走站点自己的路由提交，随后重读话题。重读而不是追加一行乐观数据，意味着回复后面板显示的是服务端的答复——
- * 包括服务端分配的层级与编号。
+ * 回复动作：走站点自己的路由提交，随后重读话题。
+ *
+ * 重读而不是追加一行乐观数据，意味着回复后面板显示的是服务端的答复——包括服务端分配的层级与编号。
  * @param fetchImpl - the fetch implementation.
  * @param screen - the current screen.
  * @param setScreen - the screen setter.
@@ -199,12 +172,13 @@ export function replyAction(
     }
   }
 }
+
 /**
- * The mark-all-read action: post to the site route, then re-read the feed so the unread count the
+ * The mark-all-read action: post to the site route, then re-read the inbox so the unread count the
  * panel shows is the server one.
- * 全部已读动作：提交到站点路由，随后重读流，使面板显示的未读数来自服务端。
+ * 全部已读动作：提交到站点路由，随后重读收件箱，使面板显示的未读数来自服务端。
  * @param fetchImpl - the fetch implementation.
- * @param setRows - the feed setter.
+ * @param setScreen - the screen setter.
  * @returns the action the panel invokes.
  */
 function markAllReadAction(
@@ -231,26 +205,6 @@ function markAllReadAction(
 }
 
 /**
- * The sentence one failure deserves.
- *
- * The four states separate here rather than upstream: a guest needs a login prompt, a member
- * without the code needs to ask the owner, a dropped connection needs a retry, and an unexpected
- * answer needs patience. One sentence for all four would tell most callers nothing useful.
- * 一种失败该得到的那句话。
- *
- * 四态在这里分开而不是更上游：访客需要登录引导，缺权限的成员需要去请站长授予，连接断了需要重试，意外的答复需要耐心。
- * 四种情况共用一句话，对大多数调用方都不会有说有用的话。
- * @param failure - why the read produced nothing.
- * @returns the sentence to show.
- */
-export function messageOf(failure: ReadFailure): string {
-  if (failure === "notLogin") return "登录后即可查看社区内容。"
-  if (failure === "noPermission") return "当前账号没有查看该内容的权限，请联系站长授予。"
-  if (failure === "network") return "无法连接站点，请检查网络后重试。"
-  return "站点返回了无法识别的内容，请稍后重试。"
-}
-
-/**
  * Open the member inbox: read it, then switch the panel to that screen.
  *
  * Kept outside the hook so the hook stays a wiring list rather than a body of request handling.
@@ -261,9 +215,9 @@ export function messageOf(failure: ReadFailure): string {
  * @param setScreen - the screen setter.
  */
 function openInboxOver(fetchImpl: typeof fetch, setScreen: (screen: Screen) => void): void {
-  setScreen({ kind: "inbox", page: undefined })
+  setScreen({ kind: 'inbox', page: undefined })
   void fetchInbox({ fetchImpl }).then(page => {
-    setScreen({ kind: "inbox", page: { unread: page.unread, messages: page.messages.map(message => ({ ...message })) } })
+    setScreen({ kind: 'inbox', page: { unread: page.unread, messages: page.messages.map(message => ({ ...message })) } })
   })
 }
 
@@ -275,6 +229,6 @@ function openInboxOver(fetchImpl: typeof fetch, setScreen: (screen: Screen) => v
  * @param setScreen - the screen setter.
  */
 function openTopicOver(fetchImpl: typeof fetch, id: string, setScreen: (screen: Screen) => void): void {
-  setScreen({ kind: "topic", id, detail: undefined })
-  void fetchTopic(id, { fetchImpl }).then(detail => { setScreen({ kind: "topic", id, detail: topicOf(detail) }) })
+  setScreen({ kind: 'topic', id, detail: undefined })
+  void fetchTopic(id, { fetchImpl }).then(detail => { setScreen({ kind: 'topic', id, detail: topicOf(detail) }) })
 }

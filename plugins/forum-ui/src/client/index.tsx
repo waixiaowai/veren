@@ -33,6 +33,8 @@ import { installStyles } from './styles.ts'
 import { useLiveFeed } from './live.ts'
 import type { ReplyItem } from './business.tsx'
 import type { TopicListItem } from './composite.tsx'
+import type { ApiCategory } from './api.ts'
+import type { FeedSort } from './toolbar.tsx'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -57,7 +59,12 @@ export interface ForumPanelData {
     readonly body: string
     readonly tags: readonly string[]
     readonly viewCount: number
+    readonly likeCount: number
+    readonly kind: 'topic' | 'tweet' | 'qa'
+    readonly categoryId: string
+    readonly createdAt: number
     readonly qaStatus: 'unsolved' | 'solved'
+    readonly bounty: number
     readonly replies: readonly ReplyItem[]
   } | undefined
   readonly inbox: {
@@ -103,6 +110,18 @@ export interface ForumPanelLive {
   /** Return to the feed from a topic. 从话题回到流。 */
   readonly onBack: () => void
   readonly onRetry: () => void
+  /** The board tree the toolbar filters by. 工具栏用来筛选的板块树。 */
+  readonly categories: readonly ApiCategory[]
+  /** Resolve one board id to its name, or `''` when unknown. 把一个板块 id 解析成名字，未知时答 `''`。 */
+  readonly categoryNameOf: (categoryId: string) => string
+  /** The active sort of the feed. 流当前的排序。 */
+  readonly sort: FeedSort
+  /** The active board filter, or `''` for all boards. 当前板块筛选，`''` 表示全部。 */
+  readonly categoryId: string
+  readonly onSort: (sort: FeedSort) => void
+  readonly onCategory: (categoryId: string) => void
+  /** Reset both filters, used by the filtered-empty state. 重置两个筛选，供「筛选无结果」空态使用。 */
+  readonly onClearFilters: () => void
 }
 
 /**
@@ -134,10 +153,23 @@ export function ForumPanel(props: ForumPanelInjected & { readonly t: (key: Forum
     return <InboxPage t={t} unread={live.data.inbox.unread} messages={live.data.inbox.messages} onMarkAllRead={live.onMarkAllRead} onBack={live.onBack} />
   }
   if (live.data.kind === 'topic' && live.data.topic !== undefined) {
-    return <TopicBranch t={t} data={live.data} topic={live.data.topic} canReply={live.canReply} onBack={live.onBack} onSubmitReply={live.onSubmitReply} onRetry={live.onRetry} />
+    return (
+      <TopicBranch
+        t={t}
+        data={live.data}
+        topic={live.data.topic}
+        canReply={live.canReply}
+        categories={live.categories}
+        categoryName={live.categoryNameOf(live.data.topic.categoryId)}
+        onBack={live.onBack}
+        onSubmitReply={live.onSubmitReply}
+        onRetry={live.onRetry}
+      />
+    )
   }
   return (
     <FeedPage
+      t={t}
       title={live.data.title === '' ? t('site') : live.data.title}
       topics={live.data.topics}
       loading={live.data.loading}
@@ -147,6 +179,12 @@ export function ForumPanel(props: ForumPanelInjected & { readonly t: (key: Forum
       onOpenInbox={live.onOpenInbox}
       onOpen={live.onOpenTopic}
       onRetry={live.onRetry}
+      categories={live.categories}
+      sort={live.sort}
+      categoryId={live.categoryId}
+      onSort={live.onSort}
+      onCategory={live.onCategory}
+      onClearFilters={live.onClearFilters}
     />
   )
 }
@@ -163,6 +201,8 @@ function TopicBranch(props: {
   readonly data: ForumPanelData
   readonly topic: NonNullable<ForumPanelData['topic']>
   readonly canReply: boolean
+  readonly categories: readonly ApiCategory[]
+  readonly categoryName: string
   readonly onBack: () => void
   readonly onSubmitReply: (body: string) => Promise<void>
   readonly onRetry: () => void
@@ -176,7 +216,12 @@ function TopicBranch(props: {
       body={topic.body}
       tags={topic.tags}
       viewCount={topic.viewCount}
+      likeCount={topic.likeCount}
+      kind={topic.kind}
+      categoryName={props.categoryName}
+      createdAt={topic.createdAt}
       qaStatus={topic.qaStatus}
+      bounty={topic.bounty}
       replies={topic.replies}
       loading={props.data.loading}
       canReply={props.canReply}

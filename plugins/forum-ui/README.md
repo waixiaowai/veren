@@ -13,11 +13,19 @@ Skip it for headless, ACP or SDK profiles, where `@veren/forum` already serves e
 | File | Design chapter | Contents |
 | --- | --- | --- |
 | `tokens.ts` | ui.md §1, §2 | Light and dark colour sets, seven spacing tiers, type scale, three motion tiers, radius, breakpoints, and the `:root` block that emits them |
-| `basic.tsx` | components/basic.md | `Button`, `Field`, `Spinner`, `Card`, `Badge`, `EmptyState`, `ToastStack`, `useToasts` |
-| `composite.tsx` | components/composite.md | `MainShell`, `TopicList`, `PageState`, `ConfirmDialog` |
-| `business.tsx` | components/business.md | `ReplySection` (accepted answer pinned above the list), `ConsoleDataPage`, `InboxSection` |
+| `basic.tsx` | components/basic.md | `Button`, `Field`, `Spinner`, `Card`, `EmptyState`, `ToastStack`, `useToasts` |
+| `display.tsx` | components/basic.md §2 | `Avatar`, `Chip`, `Tag`, `Stat`, `Skeleton` — the marks that make a list read as a community |
+| `icons.tsx` | ui.md §7 | The line-icon family (reply, eye, like, pin, fire, users, mail, …) as inline SVG |
+| `toolbar.tsx` | components/composite.md | `FeedTabs`, `CategoryChips` — sort and board filters |
+| `composite.tsx` | components/composite.md | `MainShell`, `TopicList`, `TopicCard`, `PageState`, `ConfirmDialog` |
+| `business.tsx` | components/business.md | `ReplySection` (accepted answer pinned above the list) |
+| `console.tsx` | components/business.md §3.3 | `ConsoleDataPage` — the console table parameterised by resource, columns and permissions |
+| `inbox.tsx` | components/business.md §2 | `InboxSection` — messages, unread count and mark-all-read |
+| `aside.tsx` | components/composite.md §2 | `HomeAside`, `WidgetCard` — the home rail (trending, members, about) |
+| `time.ts` | ui.md §6 | Relative time for lists, absolute time for hover |
+| `live-map.ts` | components/pages.md | Pure projections from API rows to component shapes, plus the failure sentence |
 | `pages.tsx` | components/pages.md | `FeedPage`, `TopicPage`, `InboxPage`, `ConsolePage` — thin wrappers, no requests |
-| `styles.ts` | ui.md §1.1, §9 | The stylesheet, tokens first, one `<style>` element owned by `ctx.effect` |
+| `styles.ts` | ui.md §1.1, §9 | The stylesheet, tokens first; `styles-shell/base/feed/detail.ts` hold its four sections |
 | `locales.ts` | ui.md §6 | A typed bilingual dictionary, so a missing translation is a compile error |
 
 ## The Rules It Respects

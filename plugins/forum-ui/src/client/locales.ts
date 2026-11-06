@@ -27,6 +27,11 @@ export type ForumKey =
   | 'markAllRead' | 'unread' | 'read'
   | 'previousPage' | 'nextPage' | 'refresh' | 'cancel' | 'confirm' | 'delete'
   | 'settingsSections' | 'settingsSaveOnce'
+  | 'feedSubtitle' | 'activeMembers' | 'hotTags' | 'about' | 'aboutCommunity' | 'noMembers' | 'noTags' | 'topicUnit'
+  | 'metaReplies' | 'metaViews' | 'metaLikes' | 'bountyLabel' | 'kindQa' | 'kindTweet'
+  | 'justNow' | 'minuteAgo' | 'minutesAgo' | 'hourAgo' | 'hoursAgo' | 'dayAgo' | 'daysAgo'
+  | 'latest' | 'hot' | 'categories' | 'allCategories' | 'recommended' | 'solved' | 'trending' | 'noTrending'
+  | 'inboxSubtitle' | 'emptyFilteredTitle' | 'emptyFilteredBody' | 'clearFilter' | 'joinDiscussion'
 
 /** The English dictionary. 英文字典。 */
 export const en: Readonly<Record<ForumKey, string>> = {
@@ -77,6 +82,40 @@ export const en: Readonly<Record<ForumKey, string>> = {
   delete: 'Delete',
   settingsSections: 'Site, modules, posting thresholds, review, bounty, login, uploads, notifications, scripts.',
   settingsSaveOnce: 'A save is one submission: an invalid field means nothing is written.',
+  feedSubtitle: 'The latest topics. Open any one to read it and reply.',
+  activeMembers: 'Active members',
+  hotTags: 'Hot tags',
+  about: 'About this community',
+  aboutCommunity: 'This is where members post in public. New topics, replies and answers all appear in this list.',
+  noMembers: 'No member has posted yet.',
+  noTags: 'No tags on the topics loaded here.',
+  topicUnit: 'topics',
+  metaReplies: 'replies',
+  metaViews: 'views',
+  metaLikes: 'likes',
+  bountyLabel: 'Bounty',
+  kindQa: 'Q&A',
+  kindTweet: 'Update',
+  justNow: 'just now',
+  minuteAgo: 'minute ago',
+  minutesAgo: 'minutes ago',
+  hourAgo: 'hour ago',
+  hoursAgo: 'hours ago',
+  dayAgo: 'day ago',
+  daysAgo: 'days ago',
+  latest: 'Latest',
+  hot: 'Hot',
+  categories: 'Boards',
+  allCategories: 'All',
+  recommended: 'Featured',
+  solved: 'Solved',
+  trending: 'Trending here',
+  noTrending: 'No topics yet.',
+  inboxSubtitle: 'Replies, mentions and approvals arrive here.',
+  emptyFilteredTitle: 'No topics in this view',
+  emptyFilteredBody: 'Try another sort or board, or clear the filters to see everything.',
+  clearFilter: 'Clear filters',
+  joinDiscussion: 'Join the discussion',
 }
 
 /** The Simplified Chinese dictionary. 简体中文字典。 */
@@ -128,4 +167,38 @@ export const zh: Readonly<Record<ForumKey, string>> = {
   delete: '删除',
   settingsSections: '站点信息、模块开关、发帖门槛、审核开关、问答悬赏、登录方式、上传与附件、通知渠道、脚本注入。',
   settingsSaveOnce: '保存是一次提交：任一字段非法则整份都不写入。',
+  feedSubtitle: '社区最新话题，点开任意一条即可阅读与回复。',
+  activeMembers: '活跃成员',
+  hotTags: '热门标签',
+  about: '关于社区',
+  aboutCommunity: '这里是成员公开发言的地方。发表话题、回复与答疑都会出现在列表中。',
+  noMembers: '还没有成员发言。',
+  noTags: '本页话题还没有标签。',
+  topicUnit: '个话题',
+  metaReplies: '回复',
+  metaViews: '浏览',
+  metaLikes: '赞',
+  bountyLabel: '悬赏',
+  kindQa: '问答',
+  kindTweet: '动态',
+  justNow: '刚刚',
+  minuteAgo: '分钟前',
+  minutesAgo: '分钟前',
+  hourAgo: '小时前',
+  hoursAgo: '小时前',
+  dayAgo: '天前',
+  daysAgo: '天前',
+  latest: '最新',
+  hot: '热门',
+  categories: '分类',
+  allCategories: '全部',
+  recommended: '推荐',
+  solved: '已解决',
+  trending: '本页热议',
+  noTrending: '这里还没有话题。',
+  inboxSubtitle: '有人回复、提到你或通过审核时，消息会出现在这里。',
+  emptyFilteredTitle: '没有符合条件的话题',
+  emptyFilteredBody: '换个排序或板块，或者清除筛选看看全部话题。',
+  clearFilter: '清除筛选',
+  joinDiscussion: '参与讨论',
 }

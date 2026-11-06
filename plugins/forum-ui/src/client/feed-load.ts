@@ -15,7 +15,7 @@
 
 import { fetchFeedResult } from './api.ts'
 import type { TopicListItem } from './composite.tsx'
-import { messageOf, toListItem } from './live.ts'
+import { messageOf, toListItem } from './live-map.ts'
 
 /** What one load answers to the caller's state setters. 一次加载答给调用方状态设置器的东西。 */
 export interface LoadOutcome {
@@ -43,8 +43,9 @@ export async function loadFeedPage(
   fetchImpl: typeof fetch,
   cursor: string,
   append: boolean,
+  filter: { readonly sort?: 'new' | 'heat'; readonly categoryId?: string } = {},
 ): Promise<LoadOutcome> {
-  const result = await fetchFeedResult({ fetchImpl, ...cursor === '' ? {} : { cursor } })
+  const result = await fetchFeedResult({ fetchImpl, ...cursor === '' ? {} : { cursor }, ...filter })
   if (!result.ok) {
     return { rows: append ? undefined : [], append, nextCursor: '', hasMore: false, errorText: messageOf(result.failure) }
   }

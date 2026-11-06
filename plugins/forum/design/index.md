@@ -53,6 +53,12 @@ lastUpdated: 2026-11-05
   - [复合组件](./components/composite/)
   - [业务组件](./components/business/)
   - [页面组件](./components/pages/)
+  - 界面体验再设计（总览见侧栏分组）
+    - [任务与拆解](./experience/analysis/)
+    - [视觉系统](./experience/visual-system/)
+    - [页面设计](./experience/pages/)
+    - [微交互与动效](./experience/motion/)
+    - [可用性与验收](./experience/validation/)
 - 验收与附录
   - [系统验收](./acceptance/)
   - [专用名词与技术术语](./glossary/)
@@ -73,6 +79,7 @@ design/
   product.md
   ui.md
   components/{basic,composite,business,pages}.md
+  experience/{index,analysis,visual-system,pages,motion,validation}.md
   acceptance.md
   glossary.md
   review.md

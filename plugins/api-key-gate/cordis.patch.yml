@@ -1,0 +1,25 @@
+# Profile overlay for the fixed-API-key Web gate.
+# 固定 API Key Web 门禁的 profile overlay。
+#
+# Install: pnpm --dir deepseek\deepseek-harness dsh plugin --profile web add plugins\api-key-gate
+# 安装：    pnpm --dir deepseek\deepseek-harness dsh plugin --profile web add plugins\api-key-gate
+#
+# The key is read from the environment, never committed. `!!js` is the Loader's
+# sanctioned expression form under a plugin's `config`; a literal key also works
+# but then lives in the profile's cordis.yml in plaintext.
+# key 从环境变量读取，绝不入库。`!!js` 是 Loader 在插件 `config` 下认可的表达式
+# 形式；直接写字符串也行，但那样 key 会以明文留在 profile 的 cordis.yml 里。
+#
+# The row id must match exactly what this patch inserts; a mismatched id makes a
+# later profile patch silently ineffective.
+# 行 id 必须与之完全一致；id 不匹配会让后续 profile patch 静默失效。
+- insert:
+    - id: web-api-key-gate
+      name: '@veren/web-api-key-gate'
+      config:
+        apiKey: !!js process.env.DSH_WEB_API_KEY ?? ''
+        # Browser bookmarks can only carry the key in the query string.
+        # Set false to require the header instead (scripts and extensions).
+        # 浏览器书签只能用查询串携带 key。置 false 则改为只认请求头（脚本与扩展）。
+        allowQueryParam: true
+        keyHeader: x-dsh-api-key

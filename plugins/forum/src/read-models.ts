@@ -99,6 +99,10 @@ export function topicSummaryOf(row: TopicRow, tags: readonly string[] = []): Top
   return {
     id: String(row.id),
     title: String(row.title),
+    // 列表卡片需要一段能读的摘录；正文可能带标记，因此先剥离再截断，长度与搜索片段一致。
+    // The list card needs a readable excerpt; bodies may carry markup, so strip it before
+    // truncating, at the same length as the search snippet.
+    snippet: snippetOf(String(row.content ?? '')),
     kind: asKind(row.kind),
     author: String(row.author_id),
     categoryId: String(row.category_id),
@@ -236,22 +240,28 @@ export function articleSummaryOf(row: ArticleRow): ArticleSummaryView {
 export function searchHitsOf(
   rows: readonly { readonly id: string, readonly title: string, readonly content?: string }[],
   kind: SearchHit['kind'],
-  snippetOf: (content: string) => string = defaultSnippet,
+  snippetOfContent: (content: string) => string = snippetOf,
 ): readonly SearchHit[] {
   return rows.map(row => ({
     kind,
     id: String(row.id),
     title: String(row.title),
-    snippet: snippetOf(String(row.content ?? '')),
+    snippet: snippetOfContent(String(row.content ?? '')),
   }))
 }
 
 /**
- * Render a short excerpt, stripping the markup a body may carry.
+ * Render a short plain-text excerpt, stripping the markup a body may carry.
+ *
+ * Shared by search hits and list cards so both read at the same length and neither
+ * leaks Markdown syntax into a card.
+ * 把正文渲染成短的纯文本摘录，剥离正文可能携带的标记。
+ *
+ * 搜索命中与列表卡片共用它，使两者长度一致，也不会把 Markdown 语法漏进卡片。
  * @param content - the body.
  * @returns at most 120 characters of plain text.
  */
-function defaultSnippet(content: string): string {
+export function snippetOf(content: string): string {
   const plain = content
     .replace(/```[\s\S]*?```/gu, ' ')
     .replace(/[#>*_`[\]()]/gu, ' ')

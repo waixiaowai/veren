@@ -15,10 +15,18 @@
 | --- | --- | --- |
 | `tokens.ts` | ui.md §1、§2 | 亮暗两套颜色、七档间距、字号层级、三档动效、圆角、断点，以及发射它们的 `:root` 块 |
 | `basic.tsx` | components/basic.md | `Button`、`Field`、`Spinner`、`Card`、`Badge`、`EmptyState`、`ToastStack`、`useToasts` |
-| `composite.tsx` | components/composite.md | `MainShell`、`TopicList`、`PageState`、`ConfirmDialog` |
-| `business.tsx` | components/business.md | `ReplySection`（已采纳答案钉在列表之上）、`ConsoleDataPage`、`InboxSection` |
+| `display.tsx` | components/basic.md §2 | `Avatar`、`Chip`、`Tag`、`Stat`、`Skeleton`——让列表读起来像社区的标记 |
+| `icons.tsx` | ui.md §7 | 线性图标族（回复、浏览、点赞、置顶、热议、成员、邮件等），内联 SVG |
+| `toolbar.tsx` | components/composite.md | `FeedTabs`、`CategoryChips`——排序与板块筛选 |
+| `composite.tsx` | components/composite.md | `MainShell`、`TopicList`、`TopicCard`、`PageState`、`ConfirmDialog` |
+| `business.tsx` | components/business.md | `ReplySection`（已采纳答案钉在列表之上） |
+| `console.tsx` | components/business.md §3.3 | `ConsoleDataPage`——按资源、列与权限参数化的运营台表格 |
+| `inbox.tsx` | components/business.md §2 | `InboxSection`——站内信列表、未读数与全部已读 |
+| `aside.tsx` | components/composite.md §2 | `HomeAside`、`WidgetCard`——首页侧栏（热议、成员、关于） |
+| `time.ts` | ui.md §6 | 列表的相对时间与悬停的绝对时间 |
+| `live-map.ts` | components/pages.md | API 行到组件形状的纯投影，以及失败文案 |
 | `pages.tsx` | components/pages.md | `FeedPage`、`TopicPage`、`InboxPage`、`ConsolePage`——薄封装，不发请求 |
-| `styles.ts` | ui.md §1.1、§9 | 样式表，令牌在前，一个由 `ctx.effect` 持有的 `<style>` 元素 |
+| `styles.ts` | ui.md §1.1、§9 | 样式表，令牌在前；`styles-shell/base/feed/detail.ts` 承载四节 |
 | `locales.ts` | ui.md §6 | 类型化双语字典，因此漏译是编译错误 |
 
 ## 它遵守的规范

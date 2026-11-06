@@ -1,0 +1,27 @@
+flowchart TB
+    Host["🖥️ 宿主外壳<br/>侧栏 / 主题 / 语言 / 主面板插槽"]
+    Frame["🖼️ 页面外框 forum-frame<br/>最大宽度 1200 · 阅读宽度 880 · 容器查询"]
+    Shell["🧱 页面外壳 MainShell<br/>主列 + 右侧栏 320"]
+    Pages["📄 页面层<br/>内容发现 / 话题详情 / 消息 / 运营台"]
+    Regions["🗂️ 区域层<br/>页头 / 列表 / 详情正文 / 回复区 / 侧栏"]
+    Business["⚙️ 业务组件<br/>回复树 · 收件箱 · 运营台表格"]
+    Composite["🧩 复合组件<br/>MainShell · TopicList · HomeAside · PageState"]
+    Basic["🔤 基础组件<br/>Button · Field · Card · Badge · EmptyState"]
+    Tokens["🎨 设计令牌<br/>颜色 · 字号 · 间距 · 圆角 · 动效 · 布局"]
+    Rules["📐 设计规范<br/>ui.md · components/*.md"]
+
+    Host --> Frame --> Shell --> Pages --> Regions
+    Regions --> Business --> Composite --> Basic --> Tokens
+    Rules -.约束.-> Tokens
+    Rules -.约束.-> Pages
+
+    classDef host fill:#E6E6FA,stroke:#333,stroke-width:2px,color:#1a1a40
+    classDef frame fill:#90EE90,stroke:#333,stroke-width:2px,color:#0a3d0a
+    classDef page fill:#87CEEB,stroke:#333,stroke-width:2px,color:#0a2f45
+    classDef comp fill:#FFE4B5,stroke:#333,stroke-width:2px,color:#3d2b00
+    classDef token fill:#FFD700,stroke:#333,stroke-width:2px,color:#3d3300
+    class Host host
+    class Frame,Shell frame
+    class Pages,Regions page
+    class Business,Composite,Basic comp
+    class Tokens,Rules token

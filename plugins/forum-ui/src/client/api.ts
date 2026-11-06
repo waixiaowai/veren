@@ -52,10 +52,23 @@ export type ReadResult<T> =
   | { readonly ok: true, readonly data: T }
   | { readonly ok: false, readonly failure: ReadFailure, readonly errorCode: number }
 
+/** One category row as the API returns it. API 返回的一条分类行。 */
+export interface ApiCategory {
+  readonly id: string
+  readonly parentId: string
+  readonly type: 'normal' | 'qa'
+  readonly name: string
+  readonly description: string
+  readonly sortNo: number
+  readonly children: readonly ApiCategory[]
+}
+
 /** One list row as the API returns it. API 返回的一条列表行。 */
 export interface ApiTopicRow {
   readonly id: string
   readonly title: string
+  /** A plain-text excerpt of the body, produced by the server's read model. 服务端读取模型生成的正文纯文本摘要。 */
+  readonly snippet: string
   readonly kind: 'topic' | 'tweet' | 'qa'
   readonly author: string
   readonly categoryId: string
@@ -152,12 +165,41 @@ export async function fetchFeedResult(options: {
   readonly fetchImpl: typeof fetch
   readonly signal?: AbortSignal
   readonly cursor?: string
+  /** Sort order the server understands (query-params.ts). 服务端理解的排序。 */
+  readonly sort?: 'new' | 'heat' | 'views'
+  /** Board filter, named `categoryId` in the route. 板块筛选，路由里叫 `categoryId`。 */
+  readonly categoryId?: string
 }): Promise<ReadResult<FeedPage>> {
-  const query = options.cursor === undefined || options.cursor === '' ? '' : `?cursor=${encodeURIComponent(options.cursor)}`
-  const result = await readResult<FeedPage>(options, `${API_PREFIX}/topic/topics${query}`)
+  const query = new URLSearchParams()
+  if (options.cursor !== undefined && options.cursor !== '') query.set('cursor', options.cursor)
+  if (options.sort !== undefined) query.set('sort', options.sort)
+  if (options.categoryId !== undefined && options.categoryId !== '') query.set('categoryId', options.categoryId)
+  const suffix = query.size === 0 ? '' : `?${query.toString()}`
+  const result = await readResult<FeedPage>(options, `${API_PREFIX}/topic/topics${suffix}`)
   return result.ok
     ? { ok: true, data: { topics: result.data.topics, nextCursor: result.data.nextCursor ?? '', hasMore: result.data.hasMore === true } }
     : result
+}
+
+/**
+ * Read the board tree the community navigates by.
+ *
+ * The route is public (`/api/topic/categories`), so the same read serves a guest and a
+ * member; an unreachable or refused read answers an empty list, and the toolbar simply
+ * shows "all" — a missing board list must not take the feed down with it.
+ * 读社区用来导航的板块树。
+ *
+ * 该路由是公开的（`/api/topic/categories`），因此同一读取服务访客与成员；读不到或被拒绝时答空列表，工具栏就只显示「全部」
+ * ——板块列表缺失不该把内容流一起拖垮。
+ * @param options - the fetch implementation and an abort signal.
+ * @returns the top-level boards.
+ */
+export async function fetchCategories(options: {
+  readonly fetchImpl: typeof fetch
+  readonly signal?: AbortSignal
+}): Promise<readonly ApiCategory[]> {
+  const body = await readJson<readonly ApiCategory[]>(options, `${API_PREFIX}/topic/categories`)
+  return body ?? []
 }
 
 /**

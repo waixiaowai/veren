@@ -17,6 +17,8 @@
 export interface TopicSummaryView {
   readonly id: string
   readonly title: string
+  /** A plain-text excerpt of the body, for list cards. 正文的纯文本摘要，供列表卡片使用。 */
+  readonly snippet: string
   readonly kind: 'topic' | 'tweet' | 'qa'
   readonly author: string
   readonly categoryId: string

@@ -1,0 +1,25 @@
+flowchart TB
+    Start(["🚀 进入论坛面板"]) --> Loading["⏳ 加载首页<br/>骨架列表"]
+    Loading -->|成功且有内容| Ready["📋 就绪<br/>话题列表 + 侧栏"]
+    Loading -->|成功但零条| Empty["📭 空态<br/>说明用途 + 进入路径"]
+    Loading -->|网络 / 权限 / 未登录| Failed["❌ 失败<br/>原因 + 重试"]
+    Failed -->|重试| Loading
+    Ready -->|加载更多| More["⏳ 续页加载<br/>保留已有行"]
+    More -->|成功| Ready
+    More -->|失败| Partial["⚠️ 局部失败<br/>保留已读内容 + 重试"]
+    Partial -->|重试| More
+    Ready -->|打开话题| Detail["📖 话题详情<br/>正文 + 回复区"]
+    Detail -->|返回| Restored["↩️ 恢复列表<br/>恢复滚动位置"]
+    Restored --> Ready
+    Ready -->|打开消息| Inbox["📬 我的消息<br/>未读 + 全部已读"]
+    Inbox -->|返回| Ready
+    Empty -->|首条内容出现| Ready
+
+    classDef ok fill:#90EE90,stroke:#333,stroke-width:2px,color:#0a3d0a
+    classDef load fill:#E6E6FA,stroke:#333,stroke-width:2px,color:#1a1a40
+    classDef bad fill:#FFB6C1,stroke:#DC143C,stroke-width:2px,color:#3d0000
+    classDef nav fill:#87CEEB,stroke:#333,stroke-width:2px,color:#0a2f45
+    class Ready,Restored ok
+    class Loading,More,Start load
+    class Failed,Partial bad
+    class Empty,Detail,Inbox nav

@@ -260,6 +260,30 @@
         "登录"
       ]
     },
+    "@veren/web-api-key-gate": {
+      "title": {
+        "en": "Web API Key Gate",
+        "zh": "Web 固定密钥门禁"
+      },
+      "description": {
+        "en": "Replaces the per-launch random token with one fixed API key: a browser opening ?apiKey=… is redirected to Connection's current exchange URL, so the official token exchange mints its usual cookie and a bookmark keeps working across restarts. It never reads or reimplements the launch token, and it never degrades to an ungated server.",
+        "zh": "用一个固定 API Key 替代每次启动都会更换的随机 token：浏览器打开 ?apiKey=… 后由插件送到 Connection 当次的兑换 URL，官方兑换照旧铸出 Cookie，收藏的链接重启后依然可用。它绝不读取或重写 launch token，也绝不静默降级成无门禁的服务器。"
+      },
+      "category": "security",
+      "labels": [
+        "official"
+      ],
+      "keywords": [
+        "api-key",
+        "token",
+        "access",
+        "gate",
+        "bookmark",
+        "固定密钥",
+        "免token",
+        "访问控制"
+      ]
+    },
     "@veren/cms-bridge": {
       "title": {
         "en": "CMS Bridge",
