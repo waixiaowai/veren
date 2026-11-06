@@ -59,6 +59,19 @@ export class WorkbuddyCatalog {
     return this.states.get(region)?.models ?? fallbackModelsFor(region)
   }
 
+  /**
+   * 一条上游模型的目录行；查不到返回 undefined（模型 id 面已由调用方解析）。
+   * 能力判断的唯一事实来源：`resolveModel` 与请求翻译共用它，避免同一能力
+   * 在两处各算一遍而漂移。
+   * The catalog row of one upstream model, or undefined when it is absent (the
+   * caller has already parsed the model-id face). The single source of truth
+   * for capability: `resolveModel` and request translation share it, so one
+   * capability is never computed twice with room to drift.
+   */
+  find(region: WorkBuddyRegion, upstreamId: string): WorkBuddyUpstreamModel | undefined {
+    return this.current(region).find(candidate => candidate.id === upstreamId)
+  }
+
   /** 最近一次成功获取的出处。Provenance of the last successful fetch. */
   info(region: WorkBuddyRegion): CatalogFetchInfo | undefined {
     return this.states.get(region)?.info

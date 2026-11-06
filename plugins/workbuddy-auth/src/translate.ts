@@ -12,17 +12,21 @@
  * always sends the bare upstream id. Display names carry a region tag and the
  * billing rate.
  *
- * 图片/文件 v1 投影为占位文本（照 @veren/opencode-go 先例；WorkBuddy 模型
- * 虽声明 supportsImages，附件解析留待 v2）。
- * Images/files project to placeholder text in v1 (the @veren/opencode-go
- * precedent; WorkBuddy models declare supportsImages, but attachment
- * resolution waits for v2).
+ * 图片面：模型声明 `image` 输入时翻成 OpenAI 兼容的 `image_url`（data URL，字节
+ * 由附件服务准备，见 images.ts）；文本模型收到的图片已被宿主投影为占位文本，
+ * 本层再剥一次，保证文本模型永远拿不到图片块。
+ * Image face: when the model declares `image` input, images become
+ * OpenAI-compatible `image_url` parts (a data URL; bytes prepared by the
+ * attachment service, see images.ts). A text model receives images already
+ * projected to placeholder text by the host, and this layer strips them again,
+ * so a text-only model can never receive an image block.
  *
  * @module @veren/workbuddy-auth/translate
  */
 import type { ContentBlock, GenerateOptions, RequestMessage, ToolSchema } from '@deepseek-ai/dsh-llm'
 import { LlmError } from '@deepseek-ai/dsh-llm'
 import { routeSystemForRegion, type RoutedSystem, type WorkBuddyRegion } from '@veren/workbuddy-protocol'
+import { imageDataUrl, type RequestImages } from './images.ts'
 
 /** 区域 → harness 面 id 前缀。Region → harness-facing id prefix. */
 const REGION_PREFIX: Readonly<Record<WorkBuddyRegion, string>> = { cn: 'cn:', global: 'global:' }
@@ -70,10 +74,10 @@ export function translateEffort(effort: string | undefined): string | undefined 
 }
 
 /** 组装 wire 请求体（方言准备由协议库的 prepareBodyForRegion 负责）。Assembles the wire body (dialect preparation lives in the protocol's prepareBodyForRegion). */
-export function translateRequest(options: GenerateOptions, upstreamId: string, effort: string | undefined, region: WorkBuddyRegion): Record<string, unknown> {
+export function translateRequest(options: GenerateOptions, upstreamId: string, effort: string | undefined, region: WorkBuddyRegion, images: RequestImages): Record<string, unknown> {
   return {
     model: upstreamId,
-    messages: translateMessages(options.messages, options.system, region),
+    messages: translateMessages(options.messages, options.system, region, images),
     stream: true,
     ...(effort === undefined ? {} : { reasoning_effort: effort }),
     ...(options.tools === undefined || options.tools.length === 0 ? {} : { tools: translateTools(options.tools) }),
@@ -109,11 +113,11 @@ function splitSystem(messages: readonly RequestMessage[], system: string | undef
  * Translates the passthrough messages one by one; the CN-rerouted context
  * rides on the first user message. Returns whether it got attached.
  */
-function translatePassthrough(passthrough: readonly RequestMessage[], routed: RoutedSystem): { readonly wire: unknown[]; readonly contextAttached: boolean } {
+function translatePassthrough(passthrough: readonly RequestMessage[], routed: RoutedSystem, images: RequestImages): { readonly wire: unknown[]; readonly contextAttached: boolean } {
   const wire: unknown[] = []
   let contextAttached = false
   for (const message of passthrough) {
-    const translated = translateOne(message)
+    const translated = translateOne(message, images)
     // CN 改道：完整系统提示包在 `<runtime_context>` 里随首条 user 消息投递。
     // CN reroute: the full prompt rides in the first user message wrapped in <runtime_context>.
     if (routed.systemAsUserContext !== undefined && !contextAttached && translated.length > 0
@@ -139,12 +143,12 @@ function translatePassthrough(passthrough: readonly RequestMessage[], routed: Ro
  * prompt leaks raw onto the CN wire and gets intercepted (a live-taught
  * lesson).
  */
-function translateMessages(messages: readonly RequestMessage[], system: string | undefined, region: WorkBuddyRegion): unknown[] {
+function translateMessages(messages: readonly RequestMessage[], system: string | undefined, region: WorkBuddyRegion, images: RequestImages): unknown[] {
   const { parts, passthrough } = splitSystem(messages, system)
   const routed = routeSystemForRegion(region, parts.length === 0 ? undefined : parts.join('\n\n'))
   const wire: unknown[] = []
   if (routed.systemOnWire.length > 0) wire.push({ role: 'system', content: routed.systemOnWire })
-  const tail = translatePassthrough(passthrough, routed)
+  const tail = translatePassthrough(passthrough, routed, images)
   wire.push(...tail.wire)
   // 没有任何 user 消息时改道内容无处附着：单独作为一条 user 注入（会话标题
   // 等辅助调用的形状）。
@@ -172,10 +176,10 @@ function withUserContextPrefix(translated: unknown[], context: string): unknown[
 
 /** 单条消息翻译；未知块类型按 merge-extensible 词汇契约直接落空。 */
 /** Translates one message; unknown block types fall through per the merge-extensible vocabulary contract. */
-function translateOne(message: RequestMessage): unknown[] {
+function translateOne(message: RequestMessage, images: RequestImages): unknown[] {
   switch (message.role) {
     case 'system': return [{ role: 'system', content: joinText(message.content) }]
-    case 'user': return [{ role: 'user', content: userParts(message.content) }]
+    case 'user': return [{ role: 'user', content: userParts(message.content, images) }]
     case 'assistant': return translateAssistant(message)
     case 'tool': return [{ role: 'tool', tool_call_id: message.toolCallId, content: joinText(message.content) }]
     default: return []
@@ -195,15 +199,39 @@ function translateAssistant(message: Extract<RequestMessage, { role: 'assistant'
   return [{ role: 'assistant', content: text.length > 0 ? text : null, tool_calls: toolCalls }]
 }
 
-/** 用户内容：文本直译；图片/文件投影为占位文本（v1 文本面）。 */
-/** User content: text translates directly; images/files project to placeholder text (v1 text surface). */
-function userParts(content: readonly ContentBlock[]): unknown[] {
+/**
+ * 用户内容：文本直译；图片按已准备的请求版本发 `image_url`；文件没有原生拼写，
+ * 保留占位文本（宿主已把文件投影为句柄文本，这里只是兜底）。
+ * 图片块找不到请求版本是内部不一致而非用户输入错误——响亮抛，绝不静默丢图。
+ * User content: text translates directly; an image sends `image_url` built from
+ * its prepared request version; files have no native spelling and keep their
+ * placeholder text (the host projects files to handle text, so this is a
+ * fallback). An image block with no prepared version is an internal
+ * inconsistency, not bad user input: it fails loud rather than silently
+ * dropping the image.
+ */
+function userParts(content: readonly ContentBlock[], images: RequestImages): unknown[] {
   const parts: unknown[] = []
   for (const block of content) {
     if (block.type === 'text') parts.push({ type: 'text', text: block.text })
-    else if (block.type === 'image' || block.type === 'file') parts.push({ type: 'text', text: `[${block.type} omitted]` })
+    else if (block.type === 'image' && block.offloaded !== true) parts.push(imagePart(images, block))
+    else if (block.type === 'image') parts.push({ type: 'text', text: '[image omitted]' })
+    else if (block.type === 'file') parts.push({ type: 'text', text: '[file omitted]' })
   }
   return parts.length > 0 ? parts : [{ type: 'text', text: '' }]
+}
+
+/** 一张图 → `image_url` 部件（请求版本已由 images.ts 备好）。 */
+/** One image → an `image_url` part (its request version prepared by images.ts). */
+function imagePart(images: RequestImages, block: Extract<ContentBlock, { type: 'image' }>): unknown {
+  const version = images.get(block.attachment.attachmentId)
+  if (version === undefined) {
+    throw new LlmError(
+      `workbuddy: no prepared request image for attachment ${String(block.attachment.attachmentId)}`,
+      'INVALID_REQUEST',
+    )
+  }
+  return { type: 'image_url', image_url: { url: imageDataUrl(version) } }
 }
 
 /** 工具声明翻译。Tool-declaration translation. */

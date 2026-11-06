@@ -22,6 +22,14 @@ pool, and rotation-safe token refresh.
 - **Zero-fingerprint sign-in**: device fingerprints appear only on chat/billing
   endpoints and derive deterministically from the uid; the OAuth trio carries no
   device identity at all.
+- **Images follow the model's declared capability**: a model whose catalog row
+  sets `supportsImages` receives real images (OpenAI-compatible `image_url`, a
+  data URL the host attachment service produces by scaling and re-encoding to
+  this route's request target; one decode per image per request), while the host
+  projects images to placeholder text before a text-only model, so image bytes
+  never reach a model that cannot read them. A missing attachment service fails
+  only image requests, loudly (`UNSUPPORTED_CONTENT`); text requests work as
+  usual.
 
 ## Usage
 

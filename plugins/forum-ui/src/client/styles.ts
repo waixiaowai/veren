@@ -40,6 +40,12 @@ const SITE_CSS = `
 .forum-button.is-primary { background: var(--forum-primary); color: var(--forum-background); }
 .forum-button.is-secondary { background: var(--forum-secondary); color: var(--forum-foreground); }
 .forum-button.is-danger { background: var(--forum-destructive); color: var(--forum-background); }
+// Hover belongs to the component: the host paints every button:hover near-black.
+.forum-button.is-primary:hover { background: var(--forum-primary-hover); }
+.forum-button.is-secondary:hover { background: var(--forum-secondary-hover); }
+.forum-button.is-danger:hover { filter: brightness(0.92); }
+.forum-button[disabled]:hover { background: inherit; filter: none; }
+
 .forum-button.is-full { width: 100%; justify-content: center; }
 .forum-button:focus-visible { outline: 2px solid var(--forum-ring); outline-offset: 2px; }
 

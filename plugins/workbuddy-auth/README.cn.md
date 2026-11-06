@@ -15,6 +15,11 @@
   [docs/workbuddy-protocol.cn.md](../../docs/workbuddy-protocol.cn.md)）。
 - **登录零指纹**：设备指纹只出在 chat/计费端点并按 uid 确定性派生；OAuth 三端
   点不带任何设备身份。
+- **图片按模型能力分流**：目录声明 `supportsImages` 的模型收到真图（OpenAI 兼容
+  `image_url`，data URL 由宿主附件服务按本路由的请求目标缩放/重编码后给出，同一
+  张图一个请求只解码一次）；文本模型由宿主先把图片投影成占位文本，适配器绝不把
+  图片字节发给不认图的模型。附件服务缺失时只有图片请求响亮失败（`UNSUPPORTED_CONTENT`），
+  文本请求照常。
 
 ## 用法
 

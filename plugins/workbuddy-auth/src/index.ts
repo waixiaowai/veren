@@ -61,7 +61,15 @@ export function apply(ctx: Context, config: ConfigShape): void {
   const accounts = new WorkbuddyAccounts(ctx)
   const catalog = new WorkbuddyCatalog(resolved, accounts)
   registerWorkbuddyFlow(ctx, { config: resolved, accounts, catalog })
-  const adapter = new WorkbuddyAdapter({ config: resolved, accounts, catalog })
+  const adapter = new WorkbuddyAdapter({
+    config: resolved,
+    accounts,
+    catalog,
+    // 附件服务是可选接缝：没有它时文本请求照常工作，只有图片请求响亮失败。
+    // The attachment service is an optional seam: without it text requests work
+    // as usual and only image requests fail loud.
+    resolveAttachments: () => ctx.get('attachments'),
+  })
   let disposeRoutes: (() => void) | undefined
   try {
     disposeRoutes = ctx.llm.registerAdapter(['workbuddy'], adapter)

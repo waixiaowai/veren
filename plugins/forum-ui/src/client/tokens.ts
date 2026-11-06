@@ -23,6 +23,8 @@ export const COLOR_TOKENS: Readonly<Record<string, { readonly light: string; rea
   muted: { light: 'oklch(0.97 0 0)', dark: 'oklch(0.269 0 0)' },
   mutedForeground: { light: 'oklch(0.556 0 0)', dark: 'oklch(0.708 0 0)' },
   primary: { light: 'oklch(0.488 0.243 264.376)', dark: 'oklch(0.673 0.182 276.935)' },
+  primaryHover: { light: 'oklch(0.42 0.243 264.376)', dark: 'oklch(0.73 0.182 276.935)' },
+  secondaryHover: { light: 'oklch(0.92 0.001 286.375)', dark: 'oklch(0.33 0 0)' },
   secondary: { light: 'oklch(0.967 0.001 286.375)', dark: 'oklch(0.269 0 0)' },
   destructive: { light: 'oklch(0.577 0.245 27.325)', dark: 'oklch(0.704 0.191 22.216)' },
   border: { light: 'oklch(0.922 0 0)', dark: 'oklch(0.275 0 0)' },

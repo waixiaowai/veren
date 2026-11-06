@@ -37,6 +37,8 @@ import { providersOver } from './service-provider.ts'
 import { markAllReadOver, markReadOver } from './service-inbox.ts'
 import { ACCOUNT_KEYS, ACCOUNT_ROUTES, buildAuth, forwardAccount } from './account-routes.ts'
 import { applyTopicAction } from './console-actions.ts'
+import { applyArticleAction } from './article-audit.ts'
+import { readCrudRows, writeCrudRow } from './console-crud.ts'
 import { judgeReport } from './report-audit.ts'
 import { rebuildSearchIndex } from './search-rebuild.ts'
 import { isInstalled, mintAndWriteToken, runInstall } from './service-install.ts'
@@ -351,6 +353,32 @@ export class ForumService extends Service {
    * 从已发布的表重建整个搜索索引。
    * @returns how many documents the index now holds.
    */
+  /**
+   * Apply one console action to one article.
+   * 对一篇文章施加一个运营台动作。
+   * @param action - the action to take.
+   * @param articleId - the article to act on.
+   * @returns what changed.
+   */
+  /**
+   * Read or write one simple console resource.
+   * 读取或写入一个简单的运营台资源。
+   * @param segment - the resource segment.
+   * @param action - `list`, `create`, `update` or `delete`.
+   * @param id - the row id, ignored by `list` and `create`.
+   * @param input - the page number for `list`, the columns to write otherwise.
+   * @returns the rows or what changed.
+   */
+  async crud(segment: string, action: string, id: string, input: unknown): Promise<unknown> {
+    if (action === 'list') return await readCrudRows(this.source, segment, Number(input) * 20, 20)
+    const patch = typeof input === 'object' && input !== null ? input as Record<string, unknown> : {}
+    return await writeCrudRow(this.source, segment, action, id, patch)
+  }
+
+  async articleAction(action: string, articleId: string): Promise<unknown> {
+    return await applyArticleAction(this.source, action, articleId)
+  }
+
   async reindex(): Promise<{ readonly indexed: number }> {
     return await rebuildSearchIndex(this.source)
   }

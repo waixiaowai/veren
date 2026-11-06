@@ -39,6 +39,7 @@
  * @module @veren/workbuddy-auth/adapter
  */
 import { LlmAdapter, LlmError, type GenerateOptions, type LlmModelInfo, type LlmProviderInfo, type LlmResolvedModelInfo, type ResolvedRetryPolicy, type StreamChunk } from '@deepseek-ai/dsh-llm'
+import type { AttachmentStore } from '@deepseek-ai/dsh-attachment'
 import {
   assertNeverKind, chatStream, classifyUpstreamError, regionOfDomain,
   type UpstreamErrorKind, type WorkbuddyAccountEntry,
@@ -46,6 +47,7 @@ import {
 import { NotSignedInError } from '@veren/workbuddy-protocol'
 import type { ResolvedConfig } from './config.ts'
 import type { WorkbuddyCatalog } from './catalog.ts'
+import { prepareRequestImages, requestImageTarget, type RequestImages } from './images.ts'
 import type { WorkbuddyAccounts } from './state-store.ts'
 import { StreamAggregator, parseSse } from './stream.ts'
 import { parseModelId, translateEffort, translateRequest } from './translate.ts'
@@ -57,6 +59,14 @@ export interface WorkbuddyAdapterDeps {
   readonly accounts: WorkbuddyAccounts
   readonly catalog: WorkbuddyCatalog
   readonly baseUrl?: string
+  /**
+   * 请求时解析宿主附件服务。每次调用都重新读 `ctx.get('attachments')`：服务
+   * 的可用性随组合而非插件安装存在，且组合变化后旧实例不再正确。
+   * Resolves the host attachment service per request. Every call re-reads
+   * `ctx.get('attachments')`: availability follows the composition rather than
+   * the plugin install, and a stale instance stops being correct after one.
+   */
+  readonly resolveAttachments?: () => AttachmentStore | undefined
 }
 
 /** workbuddy 单路由适配器。The single-route workbuddy adapter. */
@@ -95,7 +105,7 @@ export class WorkbuddyAdapter extends LlmAdapter {
   /** Catalog facts are credential-independent: resolution works signed-out (the sign-in gate sits at selection in stream). */
   override async resolveModel(_provider: string, model: string): Promise<LlmResolvedModelInfo> {
     const { region, upstreamId } = parseModelId(model)
-    const entry = this.deps.catalog.current(region).find(candidate => candidate.id === upstreamId)
+    const entry = this.deps.catalog.find(region, upstreamId)
     if (entry === undefined) {
       return { provider: 'workbuddy', id: model, name: model, inputModalities: ['text'] }
     }
@@ -109,10 +119,22 @@ export class WorkbuddyAdapter extends LlmAdapter {
     }
   }
 
+  /**
+   * 声明本路由的每图请求目标（像素预算与字节上限）。宿主据此在派发前投影，
+   * 与序列化用的是同一份目标，附件服务只做一次解码。
+   * Declares this route's per-image request target (pixel budget and byte
+   * ceiling). The host projects with it before dispatch, so the target the
+   * serializer sees is the one the attachment service encodes against once.
+   */
+  override imageRequestTarget(_provider: string, _model: string, image: Parameters<LlmAdapter['imageRequestTarget']>[2]) {
+    return requestImageTarget(image)
+  }
+
   override async *stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
     const { region, upstreamId } = parseModelId(options.model)
     const entry = await this.requireCredential(region, options.sessionId === undefined ? undefined : String(options.sessionId))
-    const body = JSON.stringify(translateRequest(options, upstreamId, translateEffort(options.reasoningEffort), region))
+    const images = await this.prepareImages(options)
+    const body = JSON.stringify(translateRequest(options, upstreamId, translateEffort(options.reasoningEffort), region, images))
     const controller = new AbortController()
     const onAbort = (): void => controller.abort()
     options.signal?.addEventListener('abort', onAbort, { once: true })
@@ -139,6 +161,29 @@ export class WorkbuddyAdapter extends LlmAdapter {
       clearTimeout(timer)
       options.signal?.removeEventListener('abort', onAbort)
     }
+  }
+
+  /**
+   * 准备本请求的图片版本；没有图片时为空表（不触碰附件服务）。
+   * 宿主只在模型声明 `image` 输入时派发图片块，所以走到这里还拿不到附件服务
+   * 是组合缺陷，而非用户输入错误——响亮抛。
+   * Prepares this request's image versions, or an empty map when the request
+   * has none (the attachment service is then never touched). The host only
+   * dispatches image blocks to a model declaring `image` input, so reaching
+   * here without an attachment service is a composition defect rather than bad
+   * user input, and it fails loud.
+   */
+  private async prepareImages(options: GenerateOptions): Promise<RequestImages> {
+    const hasImage = options.messages.some(message => message.content.some(block => block.type === 'image'))
+    if (!hasImage) return new Map()
+    const attachments = this.deps.resolveAttachments?.()
+    if (attachments === undefined) {
+      throw new LlmError(
+        'workbuddy: image input requires the host attachment service, which is not mounted',
+        'UNSUPPORTED_CONTENT',
+      )
+    }
+    return prepareRequestImages(options.messages, attachments, options.signal ?? new AbortController().signal)
   }
 
   /** 选号 + 惰性刷新；未登录/登录失效响亮报 SIGN_IN_REQUIRED/AUTH。 */
