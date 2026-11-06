@@ -13,7 +13,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { MAX_REPLY_DEPTH, canReplyAt, commentRequest, countComments, toReplyTree } from '../src/client/reply-tree.ts'
+import { MAX_REPLY_DEPTH, canReplyAt, commentRequest, countComments, isUnfolded, toReplyTree } from '../src/client/reply-tree.ts'
 import type { ApiComment } from '../src/client/api-topic.ts'
 
 /**
@@ -74,6 +74,25 @@ describe('toReplyTree', () => {
     const tree = toReplyTree([commentOf({ depth: 0, replies: [commentOf({ id: 'c-2', depth: 0 })] })])
     expect(tree[0]?.depth).toBe(1)
     expect(tree[0]?.replies[0]?.depth).toBe(2)
+  })
+})
+
+describe('isUnfolded', () => {
+  it('keeps a branch closed until the reader opens it', () => {
+    // 这条楼默认收起：读者没动过的分支是收起的，因此「不在集合里」就是收起。
+    // The thread is closed by default: a branch the reader never touched is closed, so
+    // "not in the set" means closed.
+    const unfolded = new Set<string>()
+    expect(isUnfolded(unfolded, 'c-1')).toBe(false)
+  })
+
+  it('opens only the branch the reader opened', () => {
+    // 展开一支不该把别的支也带出来：读者展开的是他要看的那一支。
+    // Opening one branch must not bring others with it: the reader opens the one branch
+    // he wants to see.
+    const unfolded = new Set(['c-1'])
+    expect(isUnfolded(unfolded, 'c-1')).toBe(true)
+    expect(isUnfolded(unfolded, 'c-2')).toBe(false)
   })
 })
 

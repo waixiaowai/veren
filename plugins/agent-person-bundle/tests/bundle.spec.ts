@@ -17,11 +17,14 @@ const rows = (parseDocument(readFileSync(join(dirname(fileURLToPath(import.meta.
 
 /** The one inserted host-plugin row. 唯一插入的主机插件行。 */
 const row = rows.find(entry => entry.insert !== undefined)?.insert?.find(item => item.id === 'agent-person')
+/** The inserted page row. 插入的页面行。 */
+const uiRow = rows.find(entry => entry.insert !== undefined)?.insert?.find(item => item.id === 'agent-person-ui')
 
 describe('agent-person bundle patch | agent-person 组合包 patch', () => {
-  it('inserts exactly one host-plugin row with the default policy | 恰好插入一行主机插件并带默认策略', () => {
-    expect(rows).toHaveLength(1)
+  it('inserts the host plugin and its web page | 插入主机插件与其网页', () => {
+    expect(rows.find(entry => entry.insert !== undefined)?.insert).toHaveLength(2)
     expect(row?.name).toBe('@veren/agent-person')
+    expect(uiRow?.name).toBe('@veren/agent-person-ui')
     expect(row?.config).toMatchObject({
       autoBind: true,
       injectStory: true,

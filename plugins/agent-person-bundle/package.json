@@ -18,10 +18,12 @@
     "dsh": ">=0.2.1-rc.2 <0.3.0"
   },
   "peerDependencies": {
-    "@veren/agent-person": "workspace:*"
+    "@veren/agent-person": "workspace:*",
+    "@veren/agent-person-ui": "workspace:*"
   },
   "devDependencies": {
-    "@veren/agent-person": "workspace:*"
+    "@veren/agent-person": "workspace:*",
+    "@veren/agent-person-ui": "workspace:*"
   },
   "scripts": {
     "test": "vitest run --no-fsModuleCache"

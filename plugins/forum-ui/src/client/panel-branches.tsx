@@ -166,12 +166,13 @@ function ComposeBranch(props: { readonly live: ForumPanelLive, readonly t: (key:
       categories={live.categories}
       busy={false}
       problems={[]}
-      onSubmit={(draft: { readonly kind: 'topic' | 'tweet' | 'qa', readonly categoryId: string, readonly title: string, readonly content: string, readonly tags: string }) => { void live.onPublish({
+      onSubmit={(draft: { readonly kind: 'topic' | 'tweet' | 'qa', readonly categoryId: string, readonly title: string, readonly content: string, readonly tags: string, readonly attachments: readonly { readonly fileName: string, readonly contentType: string, readonly base64: string, readonly attachmentId?: string }[] }) => { void live.onPublish({
         kind: draft.kind,
         categoryId: draft.categoryId,
         title: draft.title,
         content: draft.content,
         tags: draft.tags.split(/[,，\s]+/u).map((tag: string) => tag.trim()).filter((tag: string) => tag !== ''),
+        attachments: draft.attachments,
       }) }}
       onCancel={live.onBack}
     />

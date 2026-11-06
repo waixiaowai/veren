@@ -2102,6 +2102,9 @@ importers:
       '@veren/agent-person':
         specifier: workspace:*
         version: link:../agent-person
+      '@veren/agent-person-ui':
+        specifier: workspace:*
+        version: link:../agent-person-ui
 
   plugins/agent-person-ui:
     devDependencies:

@@ -20,6 +20,9 @@ import type { ForumKey } from './locales.ts'
 export const enExtra: Readonly<Partial<Record<ForumKey, string>>> = {
   compose: 'Compose',
   publish: 'Publish',
+  attachmentsLabel: 'Attachments',
+  uploading: 'Uploading…',
+  uploaded: 'Uploaded',
   publishFailed: 'The post was not published.',
   publishDone: 'Published. Opening your topic…',
   postKind: 'Kind',
@@ -71,6 +74,9 @@ export const enExtra: Readonly<Partial<Record<ForumKey, string>>> = {
 export const zhExtra: Readonly<Partial<Record<ForumKey, string>>> = {
   compose: '发布话题',
   publish: '发布',
+  attachmentsLabel: '附件',
+  uploading: '上传中…',
+  uploaded: '已上传',
   publishFailed: '帖子没有发布成功。',
   publishDone: '已发布，正在打开你的话题…',
   postKind: '类型',

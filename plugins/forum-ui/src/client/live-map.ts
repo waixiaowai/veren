@@ -127,6 +127,30 @@ export function dataOf(state: ScreenData): ForumPanelData {
       loading: state.screen.page === undefined, hasMore: false, ...failure,
     }
   }
+  return otherScreenOf(state, rows, emptyInbox)
+}
+
+/**
+ * The screens that carry no failure text and no loaded payload of their own.
+ *
+ * The search, compose, console, profile and favourites screens each answer one
+ * question, so their projections are one line each — but five one-liners in a row
+ * is a function that no longer fits on a page.
+ *
+ * 那些既不带失败文本、也不带自己那份已载入内容的屏。
+ *
+ * 搜索、发布、运营台、资料与收藏这五屏各自回答一个问题，因此它们的投影各是一行——但五行排在一起就是个放不下页面的函数。
+ *
+ * @param state - the loaded screen, rows, failure and whether more exists.
+ * @param rows - the rows the feed holds.
+ * @param emptyInbox - the inbox every screen carries.
+ * @returns the panel data.
+ */
+function otherScreenOf(
+  state: ScreenData,
+  rows: readonly TopicListItem[],
+  emptyInbox: { readonly unread: number, readonly messages: readonly [] },
+): ForumPanelData {
   if (state.screen.kind === 'search') {
     return { kind: 'search', title: '', topics: rows, inbox: emptyInbox, loading: false, hasMore: false, hits: state.screen.hits }
   }
@@ -138,23 +162,15 @@ export function dataOf(state: ScreenData): ForumPanelData {
   }
   if (state.screen.kind === 'profile') {
     return {
-      kind: 'profile',
-      title: '',
-      topics: rows,
-      inbox: emptyInbox,
-      loading: state.screen.profile === undefined,
-      hasMore: false,
+      kind: 'profile', title: '', topics: rows, inbox: emptyInbox,
+      loading: state.screen.profile === undefined, hasMore: false,
       ...state.screen.profile === undefined ? {} : { profile: state.screen.profile },
     }
   }
   if (state.screen.kind === 'favorites') {
     return {
-      kind: 'favorites',
-      title: '',
-      topics: rows,
-      inbox: emptyInbox,
-      loading: state.screen.items === undefined,
-      hasMore: false,
+      kind: 'favorites', title: '', topics: rows, inbox: emptyInbox,
+      loading: state.screen.items === undefined, hasMore: false,
       ...state.screen.items === undefined ? {} : { favoriteItems: state.screen.items },
     }
   }

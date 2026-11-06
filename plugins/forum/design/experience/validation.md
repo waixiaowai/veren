@@ -133,6 +133,8 @@ lastUpdated: 2026-11-06
 | 主题跟随 | `src/client/tokens.ts` | 已实现 | 暗色调色板跟随宿主 `body[data-ds-dark-theme]`（ThemePresenter 写入），纯 CSS、零监听；实测切换前后令牌正确翻转 |
 | 成员主页 | `src/client/api-member.ts`、`pages-member.tsx` | 已实现 | 详情作者名可点击进资料卡（话题/回复/积分/等级/加入时间），走 `/user/:id` |
 | 收藏列表 | `src/client/pages-member.tsx` | 已实现 | 流页「我的收藏」入口，走 `/user/favorites`；已删除的收藏显示但不可打开 |
+| 附件上传 | `src/client/api-actions.ts`、`page-compose.tsx` | 已实现 | 发布页选文件即传（base64/JSON，与服务端一致），已上传列表带删除；发布请求携带 `attachmentIds`；端到端探针验证上传→发布→详情全链路 |
+| 键盘可达性 | 真机审计 | 已验证 | 49 个交互元素可访问名称齐全；Tab 焦点顺序与视觉一致；h1/h2 层级正确 |
 
 ## 9. Risks And Unknowns
 

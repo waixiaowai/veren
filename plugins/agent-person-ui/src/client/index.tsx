@@ -27,6 +27,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
 import { NS, en, zh, type PersonKey } from './locales.ts'
 import { PersonPanel, type PersonPanelInjected, type PersonPanelSnapshot } from './panel.tsx'
+import { createPersonsSource } from './source.ts'
 import { personRemote, type PersonRemoteApi, type PersonRemoteResult } from './remote.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
@@ -66,40 +67,6 @@ interface PersonsSource {
 interface HostObservableOf {
   getSnapshot: () => PersonPanelSnapshot
   subscribe: (listener: () => void) => () => void
-}
-
-/**
- * Build the source: one snapshot, republished after every successful write, so
- * the panel never reads a stale roster.
- * 构建源：一份快照，每次成功写入后重新发布，面板永远不读旧名册。
- */
-function createPersonsSource(api: PersonRemoteApi): PersonsSource {
-  let snapshot: PersonPanelSnapshot = { persons: [], status: 'loading', error: '' }
-  const listeners = new Set<() => void>()
-  const publish = (next: PersonPanelSnapshot): void => {
-    snapshot = next
-    for (const listener of listeners) listener()
-  }
-  const refresh = async (): Promise<void> => {
-    try {
-      const settled = await api.list({})
-      if (settled.ok) publish({ persons: settled.value, status: 'ready', error: '' })
-      else publish({ persons: [], status: 'error', error: settled.error.message })
-    } catch (error: unknown) {
-      publish({ persons: [], status: 'error', error: String(error) })
-    }
-  }
-  void refresh()
-  return {
-    source: {
-      getSnapshot: () => snapshot,
-      subscribe: listener => {
-        listeners.add(listener)
-        return () => { listeners.delete(listener) }
-      },
-    },
-    refresh,
-  }
 }
 
 /** Unwrap one write result, raising the Host's message on refusal. */

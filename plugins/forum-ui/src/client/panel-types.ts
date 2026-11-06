@@ -113,7 +113,7 @@ export interface ForumPanelLive {
   /** Open the compose screen. 打开发布屏。 */
   readonly onCompose: () => void
   /** Publish the composed draft; answers whether the site took it. 发布草稿；答出站点是否收下。 */
-  readonly onPublish: (draft: { readonly kind: 'topic' | 'tweet' | 'qa', readonly categoryId: string, readonly title: string, readonly content: string, readonly tags: readonly string[] }) => Promise<boolean>
+  readonly onPublish: (draft: { readonly kind: 'topic' | 'tweet' | 'qa', readonly categoryId: string, readonly title: string, readonly content: string, readonly tags: readonly string[], readonly attachments?: readonly { readonly fileName: string, readonly contentType: string, readonly base64: string, readonly attachmentId?: string }[] }) => Promise<boolean>
   /** React to the open topic: like or favorite, with its reverse. 对打开的话题表态：点赞或收藏，含取消。 */
   readonly onReact: (action: 'like' | 'unlike' | 'favorite' | 'unfavorite') => Promise<boolean>
   /** Open the search screen. 打开搜索屏。 */

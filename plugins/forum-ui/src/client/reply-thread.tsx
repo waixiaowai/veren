@@ -20,6 +20,7 @@ import { Avatar, Chip } from './display.tsx'
 import { Icon } from './icons.tsx'
 import { ReplyComposer, ReplyTools } from './reply-controls.tsx'
 import type { ReplyItem, ThreadState } from './reply-tree.ts'
+import { isUnfolded } from './reply-tree.ts'
 import { absoluteTimeOf, isoTimeOf, relativeTimeLabel, relativeTimeOf, TIME_FALLBACK } from './time.ts'
 
 /** The props every part of the thread needs. 楼里每一部分都需要的属性。 */
@@ -34,22 +35,24 @@ interface ThreadProps {
 }
 
 /**
- * Hold the thread's own state: which composer is open and which branches are folded.
+ * Hold the thread's own state: which composer is open and which branches are open.
  *
- * Opening a composer unfolds the branch it sits in, because a reply the reader
- * cannot see is a reply they will not write.
+ * The thread is closed by default: a branch shows only its own comment and how many
+ * replies it holds. Opening a composer opens the branch it sits in, because a reply
+ * the reader cannot see is a reply they will not write.
  *
- * 持有楼自己的状态：哪个输入框开着，哪些分支被折起。
+ * 持有楼自己的状态：哪个输入框开着，哪些分支展开着。
  *
- * 打开输入框时会把所在的分支展开，因为读者看不见的回复，是读者不会写的回复。
+ * 这条楼默认收起：一个分支只显示它自己那条评论与它有多少条回复。打开输入框时会把所在的分支展开，因为读者看不见的回复，
+ * 是读者不会写的回复。
  *
  * @returns the thread's state and the actions that change it.
  */
 export function useThreadState(): ThreadState {
   const [replyingTo, setReplyingTo] = useState<string | undefined>(undefined)
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set())
   const toggle = useCallback((id: string): void => {
-    setCollapsed(current => {
+    setUnfolded(current => {
       const next = new Set(current)
       if (next.has(id)) next.delete(id)
       else next.add(id)
@@ -57,11 +60,11 @@ export function useThreadState(): ThreadState {
     })
   }, [])
   const reply = useCallback((id: string): void => {
-    setCollapsed(current => { const next = new Set(current); next.delete(id); return next })
+    setUnfolded(current => new Set(current).add(id))
     setReplyingTo(id)
   }, [])
   const close = useCallback((): void => { setReplyingTo(undefined) }, [])
-  return { replyingTo, collapsed, toggle, reply, close }
+  return { replyingTo, unfolded, toggle, reply, close }
 }
 
 /**
@@ -110,7 +113,7 @@ function ReplyNode(props: {
   readonly onAccept?: ((commentId: string) => Promise<void>) | undefined
 }) {
   const node = props.node
-  const folded = props.state.collapsed.has(node.id)
+  const folded = !isUnfolded(props.state.unfolded, node.id)
   return (
     <li className="forum-reply" data-depth={node.depth}>
       <Avatar name={node.author} size="sm" />

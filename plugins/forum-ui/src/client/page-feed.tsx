@@ -70,34 +70,33 @@ function FeedActions(props: {
 }) {
   return (
     <div className="forum-feed-actions">
-      {props.onSearch === undefined ? null : (
-        <Button variant="secondary" onPress={props.onSearch}>
-          <Icon name="sparkles" />
-          {props.t?.('search') ?? '搜索'}
-        </Button>
-      )}
-      {props.onConsole === undefined ? null : (
-        <Button variant="secondary" onPress={props.onConsole}>
-          {props.t?.('console') ?? '运营台'}
-        </Button>
-      )}
-      {props.onFavorites === undefined ? null : (
-        <Button variant="secondary" onPress={props.onFavorites}>
-          {props.t?.('myFavorites') ?? '我的收藏'}
-        </Button>
-      )}
-      {props.onOpenInbox === undefined ? null : (
-        <Button variant="secondary" onPress={props.onOpenInbox}>
-          <Icon name="mail" />
-          {props.t?.('messages') ?? '我的消息'}
-        </Button>
-      )}
-      {props.onCompose === undefined ? null : (
-        <Button variant="primary" onPress={props.onCompose}>
-          {props.t?.('compose') ?? '发布话题'}
-        </Button>
-      )}
+      <FeedAction onPress={props.onSearch} icon="sparkles" label={props.t?.('search') ?? '搜索'} />
+      <FeedAction onPress={props.onConsole} label={props.t?.('console') ?? '运营台'} />
+      <FeedAction onPress={props.onFavorites} label={props.t?.('myFavorites') ?? '我的收藏'} />
+      <FeedAction onPress={props.onOpenInbox} icon="mail" label={props.t?.('messages') ?? '我的消息'} />
+      <FeedAction onPress={props.onCompose} primary label={props.t?.('compose') ?? '发布话题'} />
     </div>
+  )
+}
+
+/**
+ * 页头的一个动作；没有动作时什么都不画。
+ * One action in the page head; nothing is drawn when there is no action.
+ * @param props - the action, its label and whether it is the primary one.
+ * @returns the element tree.
+ */
+function FeedAction(props: {
+  readonly onPress?: (() => void) | undefined
+  readonly label: string
+  readonly icon?: string | undefined
+  readonly primary?: boolean | undefined
+}) {
+  if (props.onPress === undefined) return null
+  return (
+    <Button variant={props.primary === true ? 'primary' : 'secondary'} onPress={props.onPress}>
+      {props.icon === undefined ? null : <Icon name={props.icon} />}
+      {props.label}
+    </Button>
   )
 }
 

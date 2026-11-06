@@ -16,6 +16,7 @@
 import type { FormEvent } from 'react'
 import type { ForumKey } from './locales.ts'
 import { Button, Field } from './basic.tsx'
+import { Chip } from './display.tsx'
 import type { ApiCategory } from './api.ts'
 import type { TopicDraft } from './api-actions.ts'
 
@@ -136,24 +137,42 @@ function ComposeAttachments(props: {
         disabled={props.busy}
         onChange={event => { void pick(event.target.files).then(() => { event.target.value = '' }) }}
       />
-      {props.draft.attachments.length === 0 ? null : (
-        <ul className="forum-compose-files">
-          {props.draft.attachments.map(file => (
-            <li key={file.fileName} className="forum-compose-file">
-              {file.attachmentId === undefined ? <Chip tone="warning">{props.t?.('uploading') ?? '上传中…'}</Chip> : <Chip tone="success">{props.t?.('uploaded') ?? '已上传'}</Chip>}
-              <span className="forum-compose-file-name">{file.fileName}</span>
-              <button
-                type="button"
-                className="forum-reply-tool"
-                onClick={() => props.set({ attachments: props.draft.attachments.filter(other => other !== file) })}
-              >
-                {props.t?.('delete') ?? '删除'}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <AttachmentList files={props.draft.attachments} t={props.t} set={props.set} />
     </Field>
+  )
+}
+
+/**
+ * 列出已选中的附件：上传中的与已上传的，并可以删掉其中一条。
+ * List the chosen attachments: the ones still uploading and the ones already up, each
+ * removable.
+ * @param props - the files, the translator and the setter.
+ * @returns the element tree.
+ */
+function AttachmentList(props: {
+  readonly files: readonly ComposeDraft['attachments'][number][]
+  readonly t?: ((key: ForumKey) => string) | undefined
+  readonly set: (patch: Partial<ComposeDraft>) => void
+}) {
+  if (props.files.length === 0) return null
+  return (
+    <ul className="forum-compose-files">
+      {props.files.map(file => (
+        <li key={file.fileName} className="forum-compose-file">
+          {file.attachmentId === undefined
+            ? <Chip tone="warning">{props.t?.('uploading') ?? '上传中…'}</Chip>
+            : <Chip tone="success">{props.t?.('uploaded') ?? '已上传'}</Chip>}
+          <span className="forum-compose-file-name">{file.fileName}</span>
+          <button
+            type="button"
+            className="forum-reply-tool"
+            onClick={() => props.set({ attachments: props.files.filter(other => other !== file) })}
+          >
+            {props.t?.('delete') ?? '删除'}
+          </button>
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -169,9 +188,7 @@ async function readFileBase64(file: File): Promise<{ readonly fileName: string, 
   for (const byte of buffer) binary += String.fromCharCode(byte)
   return { fileName: file.name, contentType: file.type || 'application/octet-stream', base64: btoa(binary) }
 }
- * @param props - the draft, the translator and the setter.
- * @returns the element tree.
- */
+
 /**
  * 选类型：讨论、问答还是动态。
  * Choose the kind: a discussion, a question or a tweet.

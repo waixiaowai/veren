@@ -1,8 +1,8 @@
-# The agent-person bundle layer: inserts the host plugin with its default policy.
-# The profile may override the row by id to change autoBind / defaultPerson /
-# injectStory; overriding replaces the whole config, so restate every key.
-# agent-person 组合包层：以默认策略插入主机插件。profile 可按行 id 覆盖 autoBind /
-# defaultPerson / injectStory；覆盖一行会替换其整个 config，需重述全部键。
+# The agent-person bundle layer: inserts the host plugin and its web page with
+# the default policy. The profile may override a row by id; overriding replaces
+# the whole config, so restate every key.
+# agent-person 组合包层：以默认策略插入主机插件与其网页。profile 可按行 id 覆盖；覆盖
+# 一行会替换其整个 config，需重述全部键。
 - insert:
     - id: agent-person
       name: '@veren/agent-person'
@@ -13,3 +13,5 @@
         injectAge: false
         avatarMaxChars: 2048
         storyMaxChars: 4000
+    - id: agent-person-ui
+      name: '@veren/agent-person-ui'

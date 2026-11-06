@@ -132,13 +132,21 @@ function ReplyField(props: {
 }
 
 /**
- * Render the actions one comment offers: answer it, fold its branch, accept it.
+ * Render the actions one comment offers: answer it, open its branch, accept it.
+ *
+ * The branch is closed by default, so the button says "展开回复" until the reader
+ * opens it and then "收起回复" — the label always names what the button will do.
+ * A closed branch also states how many replies it hides, so the reader knows there
+ * is something to open rather than a dead end.
  *
  * The answer action stops at the forum's own cap; the explanation is on screen
  * rather than in a tooltip, because a disabled control the reader cannot read is
  * a control the reader will try again.
  *
- * 渲染一条评论提供的动作：回答它、折叠它的分支、采纳它。
+ * 渲染一条评论提供的动作：回答它、展开它的分支、采纳它。
+ *
+ * 分支默认收起，因此按钮在读者展开它之前说「展开回复」，展开之后说「收起回复」——按钮上的字始终说明它按下会发生什么。
+ * 收起的分支还会说明它藏了多少条回复，让读者知道这里有东西可以展开，而不是一条死路。
  *
  * 回答动作停在论坛自己的上限；理由写在屏上而不是提示框里，因为读者读不懂的禁用控件，是读者会再点一次的控件。
  *

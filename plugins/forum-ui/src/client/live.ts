@@ -16,7 +16,7 @@
 
 import { useRef, useState } from 'react'
 import { fetchTopic } from './api-topic.ts'
-import { publishTopic, reactTopic, searchTopics } from './api-actions.ts'
+import { publishTopic, reactTopic, searchTopics, uploadAttachment } from './api-actions.ts'
 import { adminTopicAction, fetchAdminTopics } from './api-console.ts'
 import { fetchFavorites, fetchProfile } from './api-member.ts'
 import { INITIAL_FILTER, useCategories, useFeedRows } from './feed-state.ts'
@@ -199,7 +199,16 @@ function publishAction(
   setScreen: (screen: Screen) => void,
 ): (draft: Parameters<ForumPanelLive['onPublish']>[0]) => Promise<boolean> {
   return async draft => {
-    const result = await publishTopic(fetchImpl, draft)
+    // 附件先上传：发布请求只带编号，因此每个选中的文件都要在发布前拿到站点给的 id。
+    // Upload the attachments first: the publish request carries ids only, so every chosen
+    // file needs the site's id before the post goes out.
+    const attachmentIds: string[] = []
+    for (const file of draft.attachments ?? []) {
+      const uploaded = await uploadAttachment(fetchImpl, file)
+      if (!uploaded.ok) return false
+      attachmentIds.push(uploaded.attachmentId)
+    }
+    const result = await publishTopic(fetchImpl, { ...draft, attachmentIds })
     if (!result.ok) return false
     setScreen({ kind: 'feed' })
     openTopicOver(fetchImpl, result.topicId, setScreen)

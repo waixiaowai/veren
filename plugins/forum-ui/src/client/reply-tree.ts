@@ -51,25 +51,51 @@ export interface ReplyItem {
 /**
  * What the thread holds while it is being read.
  *
- * The open composer and the folded branches are the reader's own view of the
+ * The open composer and the unfolded branches are the reader's own view of the
  * thread, not part of the thread itself — which is why they live here rather than
  * in the data the server sent.
  *
+ * The thread is **closed by default**: a branch shows only its own comment and how
+ * many replies it holds, and the reader opens the branch they want. A deep thread
+ * that opens every branch at once is a wall of indented text, and the reader has to
+ * scroll to the bottom to find the comment they actually came for.
+ *
  * 楼在被阅读期间持有的东西。
  *
- * 打开的输入框与被折起的分支是读者自己对这条楼的视图，并不是这条楼本身——因此它们住在这里，而不是住在服务端发来的数据里。
+ * 打开的输入框与展开的分支是读者自己对这条楼的视图，并不是这条楼本身——因此它们住在这里，而不是住在服务端发来的数据里。
+ *
+ * 这条楼**默认收起**：一个分支只显示它自己那条评论与它有多少条回复，读者打开自己要看的那一支。一条一上来就全部展开的深楼是一堵
+ * 缩进的文字墙，读者得滚到底才能找到他真正要的那条评论。
  */
 export interface ThreadState {
   /** The comment whose composer is open, or `undefined` when none is. 打开输入框的那条评论，或 `undefined` 表示没有。 */
   readonly replyingTo: string | undefined
-  /** The comments whose branches are folded away. 被折起的那些分支的评论。 */
-  readonly collapsed: ReadonlySet<string>
-  /** Fold or unfold one branch. 折叠或展开一个分支。 */
+  /** The comments whose branches are open. 展开着的那几支的评论。 */
+  readonly unfolded: ReadonlySet<string>
+  /** Open or close one branch. 展开或收起一支。 */
   readonly toggle: (id: string) => void
   /** Open the composer under one comment. 打开某条评论下面的输入框。 */
   readonly reply: (id: string) => void
   /** Close whichever composer is open. 关闭当前打开的输入框。 */
   readonly close: () => void
+}
+
+/**
+ * Whether a branch is open.
+ *
+ * A branch is open only when the reader opened it: the thread is closed by default,
+ * so "not in the set" means closed.
+ *
+ * 一支是否展开。
+ *
+ * 只有读者亲手展开过的分支才是展开的：这条楼默认收起，因此「不在集合里」就是收起。
+ *
+ * @param unfolded - the branches that are open.
+ * @param id - the comment whose branch is asked about.
+ * @returns whether the branch is open.
+ */
+export function isUnfolded(unfolded: ReadonlySet<string>, id: string): boolean {
+  return unfolded.has(id)
 }
 
 /**

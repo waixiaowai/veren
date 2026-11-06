@@ -234,18 +234,28 @@ export interface ComposePageProps {
   readonly t?: ((key: ForumKey) => string) | undefined
   readonly categories: readonly ApiCategory[]
   readonly busy: boolean
-  readonly problems: readonly string[]
   readonly onSubmit: (draft: ComposeDraft) => void
   readonly onCancel: () => void
 }
 
 /**
  * The compose page: one form on the reading measure, because writing is prose work.
+ *
+ * The page owns the draft, because a form that forgets what the reader typed is a
+ * form that throws their work away when they pick a board. The problems are derived
+ * from that draft rather than passed in, so they always describe what is on screen.
+ *
  * 发布页：阅读度量上的一张表单，因为写作是正文的工作。
- * @param props - the boards, the draft state and the actions.
+ *
+ * 这一页持有草稿，因为一张忘掉读者写了什么的表单，会在读者选板块时把他们的工作扔掉。问题清单由那份草稿推导，而不是从外面传进来，
+ * 因此它永远描述屏幕上真正的内容。
+ *
+ * @param props - the boards, the busy flag and the actions.
  * @returns the page.
  */
 export function ComposePage(props: ComposePageProps) {
+  const [draft, setDraft] = useState<ComposeDraft>(INITIAL_DRAFT)
+  const problems = draftProblems(draft, props.t)
   return (
     <MainShell width="reading">
       <BackLink t={props.t} onBack={props.onCancel} />
@@ -255,13 +265,13 @@ export function ComposePage(props: ComposePageProps) {
         </div>
       </div>
       <ComposeForm
-        draft={INITIAL_DRAFT}
+        draft={draft}
         categories={props.categories}
-        problems={props.problems}
+        problems={problems}
         busy={props.busy}
         t={props.t}
-        onDraft={() => undefined}
-        onSubmit={() => props.onSubmit(INITIAL_DRAFT)}
+        onDraft={setDraft}
+        onSubmit={() => props.onSubmit(draft)}
         onCancel={props.onCancel}
       />
     </MainShell>

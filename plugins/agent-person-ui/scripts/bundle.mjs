@@ -7,6 +7,7 @@
  * @module @veren/agent-person-ui/bundle
  */
 
+import { spawnSync } from 'node:child_process'
 import { build } from 'esbuild'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -79,6 +80,10 @@ async function emitClientHalf() {
   return envelope.length
 }
 
+// Node 半边的类型产物由 tsc 直出（esbuild 只出 js）。
+// The node half's types come from tsc (esbuild emits js only).
+const tsc = spawnSync(process.execPath, [resolve(root, '../../deepseek/deepseek-harness/node_modules/typescript/bin/tsc'), '-p', join(root, 'tsconfig.build.json')], { stdio: 'inherit' })
+if (tsc.status !== 0) process.exit(tsc.status ?? 1)
 await emitNodeHalf()
 const clientBytes = await emitClientHalf()
 console.log(`emitted dist/index.js and lib/client.js (${String(clientBytes)} bytes) for ${packageName}`)

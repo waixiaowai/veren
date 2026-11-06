@@ -40,6 +40,7 @@ export type ForumKey =
   | 'latest' | 'hot' | 'categories' | 'allCategories' | 'recommended' | 'solved' | 'trending' | 'noTrending'
   | 'inboxSubtitle' | 'emptyFilteredTitle' | 'emptyFilteredBody' | 'clearFilter' | 'joinDiscussion'
   | 'compose' | 'publish' | 'publishFailed' | 'publishDone' | 'postKind' | 'kindTopic' | 'chooseCategory'
+  | 'attachmentsLabel' | 'uploading' | 'uploaded'
   | 'titleLabel' | 'titlePlaceholder' | 'contentLabel' | 'contentPlaceholder' | 'tagsLabel' | 'tagsPlaceholder'
   | 'titleTooShort' | 'contentTooShort' | 'categoryRequired'
   | 'like' | 'liked' | 'favorite' | 'favorited' | 'loginToAct'
