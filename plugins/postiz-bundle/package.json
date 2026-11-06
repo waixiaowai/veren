@@ -1,0 +1,38 @@
+{
+  "name": "@veren/postiz-bundle",
+  "displayName": "内容排期发布组合包",
+  "version": "0.1.0",
+  "description": "Use when a DSH profile needs the whole cross-channel scheduling and publishing stack installed and composed in one step: it is a configuration-only bundle whose patch inserts the single postiz application row (/apps/postiz calendar and detail pages plus the seven postiz__* tools and the delivery queue), it declares @veren/app-host-bundle as a dependency so the application framework's loader rows stay owned by that single bundle (never double-inserted when several application bundles coexist), and the member plugin ships as a plain dependency without a bundle declaration of its own. Skip it when you want only the headless store, or prefer composing the row by row in your own patch.",
+  "type": "module",
+  "engines": {
+    "dsh": ">=0.2.1-rc.2 <0.3.0"
+  },
+  "exports": {
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "cordis.patch.yml",
+    "README.md",
+    "README.cn.md",
+    "icon.svg"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "scripts": {
+    "test": "vitest run --no-fsModuleCache"
+  },
+  "dependencies": {
+    "@veren/app-host-bundle": "workspace:^",
+    "@veren/postiz": "workspace:^"
+  },
+  "devDependencies": {
+    "js-yaml": "^4.1.0",
+    "vitest": "^5.0.4"
+  },
+  "license": "MIT"
+}

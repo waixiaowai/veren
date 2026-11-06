@@ -1,0 +1,66 @@
+{
+  "name": "@veren/postiz",
+  "displayName": "内容排期发布",
+  "version": "0.1.0",
+  "description": "Use when a DSH deployment must run a cross-channel content scheduling and publishing workbench: it holds the durable publishing store (content groups, channel integrations, media references, failure ledger) over a durable storage domain, validates and submits a piece of content as one group expanded per channel, keeps schedule time/repeat rules and a persistent job ledger, delivers each channel item at its scheduled minute through declared channel adapters with failure classification and a compensation sweep, and surfaces the calendar / editor / detail pages under /apps/postiz - skip it when no channel adapter is declared (nothing can be delivered).",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "README.cn.md",
+    "icon.svg"
+  ],
+  "engines": {
+    "dsh": ">=0.2.1-rc.2 <0.3.0"
+  },
+  "dsh": {},
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "pnpm run build",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.5",
+    "@deepseek-ai/dsh-agent": ">=0.2.1-rc.2 <0.3.0",
+    "@deepseek-ai/dsh-llm": ">=0.2.1-rc.2 <0.3.0",
+    "@deepseek-ai/dsh-storage-domain": ">=0.2.1-rc.2 <0.3.0",
+    "@deepseek-ai/dsh-tools": ">=0.2.1-rc.2 <0.3.0",
+    "@veren/app-registry": "workspace:^",
+    "@veren/page-registry": "workspace:^",
+    "@veren/prompt-page": "workspace:^",
+    "@veren/task-center": "workspace:^"
+  },
+  "dependencies": {
+    "@deepseek-ai/schemastery": "^3.18.4",
+    "@veren/effects": "workspace:^",
+    "@veren/prompt-core": "workspace:^",
+    "zod": "4.4.3"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "^4.0.5",
+    "@deepseek-ai/dsh-agent": "0.2.1-rc.2",
+    "@deepseek-ai/dsh-llm": "0.2.1-rc.2",
+    "@deepseek-ai/dsh-storage-domain": "0.2.1-rc.2",
+    "@deepseek-ai/dsh-tools": "0.2.1-rc.2",
+    "@veren/app-registry": "workspace:^",
+    "@veren/effects": "workspace:^",
+    "@veren/page-registry": "workspace:^",
+    "@veren/prompt-core": "workspace:^",
+    "@veren/prompt-page": "workspace:^",
+    "@veren/task-center": "workspace:^",
+    "@veren/test-support": "workspace:^",
+    "typescript": "^5.6.0",
+    "vitest": "^5.0.4"
+  },
+  "license": "MIT"
+}

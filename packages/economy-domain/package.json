@@ -1,0 +1,36 @@
+{
+  "name": "@veren/economy-domain",
+  "displayName": "Veren Economy Domain",
+  "version": "0.1.0",
+  "description": "Use when any @veren/economy package needs the ecosystem's fixed vocabulary - branded ids, the stable error-code table, the quest/order/craft/license state machines, integer VC arithmetic and the ledger balance invariants - because it is pure types and rules with no Cordis, no storage and no Node built-ins, so every rule is unit-testable on its own; skip it when you consume the economy as a whole, in which case depend on @veren/economy instead.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "README.cn.md"
+  ],
+  "engines": {
+    "dsh": ">=0.2.1-rc.2 <0.3.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepack": "pnpm run build",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.5",
+    "typescript": "^5.9.3",
+    "vitest": "^5.0.4"
+  },
+  "license": "MIT"
+}

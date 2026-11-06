@@ -1,0 +1,132 @@
+/**
+ * 发布库的类型化访问器：域句柄开关 + 每表一个显式方法集（照 zhihu-ops 惯例，
+ * 不写泛型访问器）。键形状在这里定死——post 按内容 id，组扫描靠内存过滤，
+ * 因此"同组重复提交"天然可读出整组既有根，且天然幂等。
+ * The publishing store's typed accessor: the domain handle plus one explicit
+ * method set per table (the zhihu-ops convention; no generic accessor). The
+ * key shapes pin here — a post keys by its id, group scans filter in memory —
+ * so a resubmitted group reads out its existing roots and stays idempotent.
+ * @module @veren/postiz/store/store
+ */
+import type { Context } from '@deepseek-ai/cordis'
+import { POSTIZ_DOMAIN_NAME, postizDomain } from './schema.ts'
+import type { PostizStore } from './schema.ts'
+import type { AttemptRow, IntegrationRow, PostErrorRow, PostRow, OauthStateRow } from './rows.ts'
+import type { EffectRow } from '@veren/effects'
+
+/**
+ * 错误账的键：`内容 id + 分隔符 + 时刻戳`（追加写天然稳定）。
+ * The error-ledger key: content id + separator + moment (append-only is naturally stable).
+ */
+export function postErrorKey(postId: string, atUtc: string): string {
+  return `${postId}::${atUtc}`
+}
+
+/** 尝试账键 / the attempt ledger key */
+export function attemptKey(postId: string, attemptNo: number): string {
+  return `${postId}::${attemptNo}`
+}
+
+/**
+ * 发布库。
+ * The publishing store.
+ */
+export class PublishingStorage {
+  private domain: PostizStore | undefined
+
+  /** 打开域；上次激活留下的句柄先关 / opens the domain; closes a stale handle first */
+  async open(ctx: Context): Promise<void> {
+    const stale = ctx.storageDomain.get(POSTIZ_DOMAIN_NAME)
+    if (stale !== undefined) {
+      try {
+        await stale.close()
+        ctx.logger.warn('postiz: closed the storage domain left open by a previous activation')
+      } catch (error: unknown) {
+        ctx.logger.warn(`postiz: the previous storage domain could not close: ${String(error)}`)
+      }
+    }
+    this.domain = await ctx.storageDomain.open(postizDomain)
+  }
+
+  /** 关闭域；可重复调用 / closes the domain; safe to call twice */
+  async close(): Promise<void> {
+    const domain = this.domain
+    this.domain = undefined
+    await domain?.close()
+  }
+
+  /** 指定组织全部内容行（含已软删；调用方自行过滤）/ every post row of an organization (deleted included) */
+  posts(): PostRow[] {
+    return [...this.opened().table('posts').entries()].map(([, row]) => row)
+  }
+
+  /** 一次 write / one put */
+  async putPost(row: PostRow): Promise<void> {
+    await this.opened().table('posts').put(row.id, row)
+  }
+
+  /** 指定组织全部渠道行 / every integration row of an organization */
+  integrations(): IntegrationRow[] {
+    return [...this.opened().table('integrations').entries()].map(([, row]) => row)
+  }
+
+  /** 一次渠道 write / one put */
+  async putIntegration(row: IntegrationRow): Promise<void> {
+    await this.opened().table('integrations').put(row.id, row)
+  }
+
+  /** 全部错误账行（最新 sort 交给调用方）/ every error-ledger row (sorting is the caller's) */
+  postErrors(): PostErrorRow[] {
+    return [...this.opened().table('post_errors').entries()].map(([, row]) => row)
+  }
+
+  /** 追加一条失败记录 / appends one failure record */
+  async putPostError(row: PostErrorRow): Promise<void> {
+    await this.opened().table('post_errors').put(postErrorKey(row.postId, row.createdAt), row)
+  }
+
+  /** 全部 OAuth 状态 / every OAuth state */
+  oauthStates(): OauthStateRow[] {
+    return [...this.opened().table('oauth_states').entries()].map(([, row]) => row)
+  }
+
+  /** 一次 OAuth 状态 write / one put */
+  async putOauthState(row: OauthStateRow): Promise<void> {
+    await this.opened().table('oauth_states').put(row.state, row)
+  }
+
+  /** 删一条一次性状态（消费即失效）/ deletes a one-time state (consumed ⇒ dead) */
+  async deleteOauthState(state: string): Promise<void> {
+    await this.opened().table('oauth_states').delete(state)
+  }
+
+  /** 全部尝试账行 / every attempt ledger row */
+  attempts(): AttemptRow[] {
+    return [...this.opened().table('attempts').entries()].map(([, row]) => row)
+  }
+
+  /** 一次尝试账 write / one put */
+  async putAttempt(row: AttemptRow): Promise<void> {
+    await this.opened().table('attempts').put(attemptKey(row.postId, row.attemptNo), row)
+  }
+
+  /** 全部作业账行 / every job row */
+  jobs(): EffectRow[] {
+    return [...this.opened().table('jobs').entries()].map(([, row]) => row)
+  }
+
+  /**
+   * 作业账表句柄（effects 介质的绑定面；供 openDeliverQueue 传入）。
+   * The job-ledger table handle (the effects medium's binding face; for openDeliverQueue).
+   */
+  jobsTable(): Parameters<typeof import('@veren/effects').kvEffectStorage>[0] {
+    return this.opened().table('jobs') as unknown as Parameters<typeof import('@veren/effects').kvEffectStorage>[0]
+  }
+
+  /** 取已开域；没开=内部错误 / the opened domain; unopened ⇒ internal error */
+  private opened(): PostizStore {
+    const domain = this.domain
+    if (domain === undefined) throw new Error('[postiz] the storage domain is not open')
+    return domain
+  }
+}

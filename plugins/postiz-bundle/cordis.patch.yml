@@ -1,0 +1,24 @@
+# Postiz bundle: composes the scheduling & publishing app in one profile layer.
+# 内容排期发布组合包：用一个 profile 层装好排期发布应用。
+#
+# This bundle is the ONLY profile layer of this stack: the member plugin does
+# not declare `dsh.bundle.patch`, so the dsh plugin reconciliation activates
+# exactly this layer — installing the bundle can never double-insert a row.
+# 本组合包是本技术栈唯一的 profile 层：成员插件不声明 `dsh.bundle.patch`，
+# dsh plugin 的 reconciliation 因此只会激活这一层——安装组合包绝不会重复插行。
+#
+# The application framework (app registry, page registry, task center, app-host)
+# is NOT listed here: it rides in through the @veren/app-host-bundle dependency
+# and inserts its own framework rows.
+# 应用框架（应用注册表、页面注册表、任务中心、app-host）不在这里罗列：
+# 它经 @veren/app-host-bundle 依赖带入，由后者插入自己的框架行。
+
+- insert:
+    # The app layer IS the whole stack: the scheduling & publishing workbench as
+    # an application — the durable publishing store, the channel adapters, the
+    # authoring/scheduling/delivery chain, the delivery queue and the calendar /
+    # detail pages under /apps/postiz.
+    # 应用层即整栈：把排期发布工作台暴露为应用——持久发布库、渠道适配器、
+    # 撰写/排期/投递链路、投递队列，以及 /apps/postiz 下的日历页与详情页。
+    - id: postiz
+      name: '@veren/postiz'

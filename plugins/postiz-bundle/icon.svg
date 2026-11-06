@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Postiz scheduling and publishing">
+  <rect x="3" y="3" width="58" height="58" rx="13" fill="#e8f0fe" stroke="#1a73e8" stroke-width="2.5"/>
+  <rect x="15" y="17" width="34" height="30" rx="4" fill="#ffffff" stroke="#1a73e8" stroke-width="2"/>
+  <line x1="15" y1="25" x2="49" y2="25" stroke="#1a73e8" stroke-width="2"/>
+  <line x1="24" y1="12" x2="24" y2="20" stroke="#b3245b" stroke-width="2.5" stroke-linecap="round"/>
+  <line x1="40" y1="12" x2="40" y2="20" stroke="#b3245b" stroke-width="2.5" stroke-linecap="round"/>
+  <circle cx="23" cy="33" r="2.6" fill="#1a73e8"/>
+  <circle cx="32" cy="33" r="2.6" fill="#b3245b"/>
+  <circle cx="41" cy="33" r="2.6" fill="#137333"/>
+  <circle cx="23" cy="41" r="2.6" fill="#137333"/>
+  <path d="M30 41l5 0 3.5-3" stroke="#b3245b" stroke-width="2" fill="none" stroke-linecap="round"/>
+</svg>
