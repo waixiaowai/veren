@@ -56,6 +56,14 @@ describe('focus rings', () => {
   })
 })
 
+describe('layout containment', () => {
+  it('never lets the page sections shrink (the real-browser overlap defect)', () => {
+    const styles = clientSources().find((file) => file.name === 'styles.ts')?.text ?? ''
+    /** 固定高度的页面 + 可收缩的子项 = 列表溢出、渠道段压在行上 / a fixed-height page with shrinkable children lets the list overflow and the channel section sit on the rows */
+    expect(styles).toMatch(/\.pz-page > \* \{ flex: 0 0 auto; \}/)
+  })
+})
+
 describe('four page states', () => {
   it('keeps loading, failed, empty and ready in one component', () => {
     const state = clientSources().find((file) => file.name === 'state.tsx')?.text ?? ''

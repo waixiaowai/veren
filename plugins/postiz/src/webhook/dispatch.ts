@@ -11,6 +11,8 @@
 import type { PublishingStorage } from '../store/store.ts'
 import type { WebhookEvent, WebhookRow } from '../store/rows.ts'
 import { newDeliveryId, type WebhookPayload } from './sign.ts'
+import { judgeWebhookAddress } from './guard.ts'
+import { DomainError } from '../domain/errors.ts'
 
 /** 事件来源行（内容行或渠道行的最小面）/ the event source row (the minimal face of a post or channel row) */
 export interface WebhookSource {
@@ -133,6 +135,9 @@ export async function upsertWebhook(
   input: WebhookUpsertInput,
   faces: WebhookUpsertFaces,
 ): Promise<WebhookRow> {
+  /** SSRF 防护（T5）：内网/本机/非 HTTP(S) 地址在保存时即拒绝 / the SSRF guard (T5): an internal, loopback or non-HTTP(S) address is refused at save time */
+  const verdict = judgeWebhookAddress(input.url)
+  if (!verdict.ok) throw new DomainError('VALIDATION_FAILED', { message: verdict.reason })
   const existing = input.webhookId === undefined
     ? undefined
     : store.webhooks().find((row) => row.id === input.webhookId && row.organizationId === organizationId)

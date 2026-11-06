@@ -23,6 +23,18 @@ export interface LongOptions {
   readonly rounds: number
   readonly persons: number
   readonly seed: number
+  /** Rounds after which to snapshot the metrics (steady-state trend). 在这些轮之后取指标快照（看稳态趋势）。 */
+  readonly snapshotRounds?: readonly number[]
+  /** Calibration knobs; defaults keep the recorded baseline. 校准旋钮；默认值保持已记录的基线。 */
+  readonly starterBudget?: number
+  readonly marketFeeBps?: number
+  readonly craftReviewFee?: number
+}
+
+/** A steady-state run: the final metrics plus the requested snapshots. 稳态运行：最终指标与所取快照。 */
+export interface LongRunResult {
+  readonly final: LongMetrics
+  readonly snapshots: ReadonlyArray<{ readonly round: number; readonly metrics: LongMetrics }>
 }
 
 /** A deterministic pseudo-random generator. 确定性伪随机生成器。 */
@@ -191,17 +203,41 @@ async function evolveOnce(harness: Harness, author: Party, key: string): Promise
  * @returns the measured result.
  */
 export async function runLongSimulation(options: LongOptions): Promise<LongMetrics> {
-  const harness = await boot({ starterBudget: 1_000, marketFeeBps: 200, craftReviewFee: 20, autoSync: false })
+  return (await runSteadySimulation(options)).final
+}
+
+/**
+ * Run the rounds, snapshotting the metrics at the requested checkpoints.
+ *
+ * A steady-state claim needs the trend, not only the last number: the same
+ * committed-row reader runs at each checkpoint, so every snapshot is comparable.
+ *
+ * @param options - rounds, person count, seed and the snapshot rounds.
+ * @returns the final metrics plus the snapshots.
+ */
+export async function runSteadySimulation(options: LongOptions): Promise<LongRunResult> {
+  const starterBudget = options.starterBudget ?? 1_000
+  const harness = await boot({
+    starterBudget, marketFeeBps: options.marketFeeBps ?? 200,
+    craftReviewFee: options.craftReviewFee ?? 20, autoSync: false,
+  })
   const random = seeded(options.seed)
   const roster = Array.from({ length: options.persons }, (_, index) => party(`long${String(index)}`))
   const publishers = roster.slice(0, Math.floor(roster.length * 0.75))
+  const issued = starterBudget * roster.length
+  const snapshotRounds = new Set(options.snapshotRounds ?? [])
+  const snapshots: Array<{ round: number; metrics: LongMetrics }> = []
   let actions = 0
   try {
     for (const person of roster) await harness.economy.ledger.grantStarter(person)
     for (let round = 0; round < options.rounds; round += 1) {
       actions = await runRound(harness, roster, publishers, random, round, actions)
+      const finished = round + 1
+      if (snapshotRounds.has(finished)) {
+        snapshots.push({ round: finished, metrics: await metricsOf(harness, roster, issued, actions) })
+      }
     }
-    return await metricsOf(harness, roster, 1_000 * roster.length, actions)
+    return { final: await metricsOf(harness, roster, issued, actions), snapshots }
   } finally {
     await harness.dispose()
   }

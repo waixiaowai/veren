@@ -48,6 +48,7 @@
 | `autoSync` | `true` | 激活时运行 ORM schema 差集 |
 | `requireEntities` | `true` | 共享数据源缺经济实体、且未配置自有数据库时拒绝激活 |
 | `databaseFile` | `economy.sqlite` | 共享 `verenOrm` 数据源没有经济实体时，服务自己打开的 SQLite 文件（有 `DSH_HOME` 时按它解析）；空串表示禁止自开 |
+| `operatorView` | `true` | 挂载只读且留审计的创始人视图（`GET /economy/api/operator`）；它永远不能移动资金，共享部署应在宿主层关闭 |
 
 共享数据源已经带 `ECONOMY_ENTITIES` 时一律共用。profile 的 ORM 行是 YAML，只能声明驱动选项、不能声明实体对象，
 因此 profile 安装回落到服务自己的 SQLite 文件——同样的表，由本插件拥有那一条连接。

@@ -22,12 +22,13 @@ export function actorFixture(): Actor {
   return { personId: asPersonId('p-1'), controllerId: asControllerId('c-1') }
 }
 
-/** 由假服务构造页面运行时（导航与时钟都可预测）/ the page runtime over the fake service */
+/** 由假服务构造页面运行时（导航、绑定与时钟都可预测）/ the page runtime over the fake service */
 export function runtimeOf(fake: FakeEconomy): AppRuntime {
   return {
     economy: fake.face,
     readLimit: 50,
     openUrl: async url => ({ sessionId: 'session-opened', url, title: url }),
+    bindSession: async () => undefined,
     now: () => 1_700_000_100_000,
   }
 }

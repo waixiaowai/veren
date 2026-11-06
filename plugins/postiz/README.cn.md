@@ -107,12 +107,100 @@ mastodon:
 
 ## 模型工具面
 
-二十个工具，全部前缀 `postiz__`：四个读（`list_posts`、`list_channels`、`post_detail`、
+三十八个工具，全部前缀 `postiz__`：四个读（`list_posts`、`list_channels`、`post_detail`、
 `suggest_slot`）、三个写（`submit_post`、`reschedule_post`、`delete_post`）、四个渠道治理
 （`connect_channel`、`finish_channel_connect`、`channel_action`、`renew_channels`）、
 六个外围触达（`set_webhook`、`list_webhooks`、`delete_webhook`、`set_mail_preference`、
 `list_mail_outbox`、`resend_mail`）、三个接口密钥（`create_api_key`、`list_api_keys`、
-`revoke_api_key`）。任何返回值都不含机密字段。
+`revoke_api_key`）、五个媒体（`ingest_media`、`list_media`、`media_status`、
+`delete_media`、`upload_ticket`）、一个指标（`channel_analytics`）与四个订阅源自动化（`set_autopost_rule`、
+`list_autopost_rules`、`run_autopost_rule`、`delete_autopost_rule`）与六个组织协作
+（`list_members`、`invite_member`、`set_member_state`、`add_comment`、`list_comments`、
+`resolve_comment`）与两个智能生成（`generate_content`、`draft_week`）。任何返回值都不含机密字段。
+
+## 智能生成
+
+assistant.md G1–G4：`POST /postiz/api/assistant/generate` 以 Server-Sent Events 逐条返回事件，
+`generate_content` 是等价的模型工具面。
+
+- **额度先判**：组织的每月候选额度最先判定；额度用尽只返回一条 `error` 事件
+  （`AI_QUOTA_EXCEEDED`）并结束。
+- **流一定收尾**：模型失败以 `error` 事件（`GENERATION_FAILED`）收尾——绝不留悬着的连接。
+- **候选只是候选**：`draft_week` 只以 `draft` 意图落草稿；生成内容走正常提交路径，与手写内容
+  同样过复核（超长候选被拒、不进队列）。
+- **两条模型实现**：缺省模板生成器给确定性候选，让额度/收尾/复核规则在任何部署上都能验收；
+  真实模型通过 `AssistantModel` 接缝接入（`createLlmModel` 包住 DSH LLM 的流式调用，产物同样
+  只是一个候选）。
+
+## 组织协作（成员与评论）
+
+- **成员**（`invite_member` / `list_members` / `set_member_state`）：单人档邀请第二名成员以
+  `QUOTA_EXCEEDED` 拒绝（列表不变）；同邮箱返回冲突并带当前状态，不产生第二条成员关系；
+  成员是**停用而非删除**，停用后不再占席位。邀请信走既有的邮件发件箱，发信失败只记录、
+  不回滚成员关系。
+- **评论**（`add_comment` / `list_comments` / `resolve_comment`）：评论可锚定正文片段
+  （`start` / `end` / `quote`，写入时与当前正文校验）。正文之后被改写时，锚点报 `invalid`
+  **且评论仍在列表里**，同时给出当前片段与引用片段对照——讨论不会因改写而丢失。标记已解决
+  不会删除评论。
+
+**如实记录的偏离**：本部署是单组织（`main`），设计里的切换组织（W3）未实现——没有可切换的
+成员主体。按偏离记录，不假装支持。
+
+## 订阅源自动化
+
+automation.md T1/T2：一条规则绑定订阅源地址、目标渠道与四个选项；`run_autopost_rule`
+（或 `POST /postiz/api/autopost-run`）读取订阅源、按条目标识去重，并经由**与手动提交
+完全相同**的复核链提交——自动化不绕过复核。
+
+- 订阅源读取认 RSS、Atom 与 JSON 三种形状，并归一成同一个条目结构。
+- 去重键是"规则 + 条目标识"；**提交成功后才写**已发布标记，所以被拒的提交下一轮会重试，
+  不会被永久跳过。
+- 复核拒绝会把逐渠道拒绝并进 `lastError`；订阅源取不到记原因等下一轮。
+- 自动发布内容带 `creationMethod: AUTOPOST`，审计能与人工区分。
+- 订阅源地址同样过"内网地址"防护。
+
+## 计费与 Webhook 地址防护
+
+- **内容组月上限**（billing.md P2）：按"当月创建的组"计数（同组多行算一组）；超过档位上限时
+  提交以 `QUOTA_EXCEEDED` 拒绝并说明上限，已排队内容不受影响。
+- **自建计费**（billing.md P4）：没有支付方凭据时 `billing.mode: auto`（缺省）呈现最高档并跳过
+  配额判定；`billing.mode: configured` 配 `billing.plan` 恢复按档位判定。
+
+```yaml
+billing:
+  mode: auto        # auto | configured | selfhost
+  plan: STANDARD    # 只在 mode: configured 时有效
+```
+
+- **Webhook 地址防护**（automation.md T5）：回环、内网、链路本地、`*.internal`/`*.local` 或
+  非 http(s) 的端点**在保存时**即拒绝，句子点名网段。如实记录的边界：只在 DNS 解析阶段才
+  落到内网的地址（DNS rebinding）需要在投递时按解析结果再判一次，本仓当前没有那一步。
+
+## 指标统计
+
+指标按需读取、从不回写：`channel_analytics`（以及 `GET /postiz/api/analytics?channelId=…&days=…`）
+给每个指标一条序列，每天一个点，并带环比变化率。analytics.md 的三条规则原样落地：
+
+- 指标只按需读取——不缓存、不归档、不重复读取。
+- 令牌在 5 分钟窗口内先续期（`renewed: true`）；续期被拒返回空序列并把渠道留在 `REFRESH_NEEDED`。
+- 渠道不声明指标能力、或平台取数失败，返回空序列（并记日志）——**指标缺失绝不报成发布失败**，
+  空序列正是界面渲染空态的依据。
+
+天数夹取在 1..90（缺省 7）；趋势由序列自身算出，基数为 0 时给 0 而不是假百分比。平台字段在
+适配器内部翻译——通用层只认识 `label / points / percentageChange`。
+
+## 媒体库
+
+媒体面遵循 media.md 的顺序：**先登记 → 再落对象 → 再转码**。
+
+- `ingest_media` 先登记 `processing` 记录，再落对象。落盘失败把记录回滚为 `error` 并带原因
+  （绝不出现"有记录无对象"）；落盘成功补路径并入队转码。
+- 转码（`runMediaProcessing`）成功把素材变 `ready` 并补缩略图；失败标 `error` 并记原因——
+  **记录保留**，失败素材仍可见，草稿仍可保存（M3）。
+- 只有 `ready` 素材能投递：提交闸门对处理中/失败/已删/未知引用一律按渠道拒绝并点名
+  （`MEDIA_INVALID`）；草稿不过这道闸门。
+- 删除是软删：已发布内容与平台副本不受影响（M4）；之后引用它的投递被拒绝并说明原因。
+- 嵌入上传用短期一次性票券（`upload_ticket`），只在内存——重启即全部失效，这是刻意的。
 
 ## 公开接口（接口密钥 + 限流）
 

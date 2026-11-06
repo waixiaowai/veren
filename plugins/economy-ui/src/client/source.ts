@@ -143,6 +143,9 @@ export class EconomySource {
       }
       case 'wallet': return { wallet: await this.client.wallet(), licenses: await this.client.inventory() }
       case 'policy': return { policy: await this.client.policy() }
+      // 全生态只读视图自己取数（不需要主体），切换页签时不需要预取。
+      // The whole-economy read-only view fetches on its own (no subject), so switching needs no prefetch.
+      case 'god': return {}
     }
   }
 

@@ -25,6 +25,9 @@ export interface Subject {
   readonly controllerId: string
 }
 
+/** One selectable person identity from the deployment directory. 部署目录里可选的人身份。 */
+export type IdentityEntry = Subject
+
 /** A refusal carrying the service's stable code. 携带服务稳定码的拒绝。 */
 export class EconomyApiError extends Error {
   /**
@@ -89,6 +92,37 @@ export class EconomyClient {
   /** Read the caller's overview. 读调用方的首页。 */
   async overview<T>(): Promise<T> {
     return await this.request<T>('GET', '/overview', undefined, { since: '0' })
+  }
+
+  /**
+   * Read the whole economy through the audited founder view. It needs no acting
+   * subject and can never move money.
+   *
+   * 经审计的创始人视图读取全生态。不需要执行主体，也永远不会移动资金。
+   */
+  async operator<T>(): Promise<T> {
+    const response = await this.fetchImpl(`${API_PREFIX}/operator`, {
+      method: 'GET', headers: { 'content-type': 'application/json' },
+    })
+    const envelope = await response.json() as Envelope<T>
+    if (!envelope.ok) throw new EconomyApiError(envelope.code ?? 'ECON_INTERNAL', envelope.message ?? 'request refused')
+    return envelope.data as T
+  }
+
+  /** List the person identities that already hold an account, so the founder can
+   * pick the identity to inspect instead of typing opaque ids. The directory never
+   * carries balances and works before a subject is chosen.
+   *
+   * 列出已有账户的人身份，让创始者从目录里选要查看的身份，而不是手打不透明 id。目录不含余额，且在选择
+   * 主体之前就能读取。
+   */
+  async identities<T>(): Promise<T> {
+    const response = await this.fetchImpl(`${API_PREFIX}/identities`, {
+      method: 'GET', headers: { 'content-type': 'application/json' },
+    })
+    const envelope = await response.json() as Envelope<T>
+    if (!envelope.ok) throw new EconomyApiError(envelope.code ?? 'ECON_INTERNAL', envelope.message ?? 'request refused')
+    return envelope.data as T
   }
 
   /** List quests by status. 按状态列任务。 */

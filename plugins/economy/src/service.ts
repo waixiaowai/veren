@@ -37,6 +37,7 @@ import { ledgerApi, type LedgerApi } from './api-ledger.ts'
 import { mountApi, marketApi, rightsApi, type MarketApi, type MountApi, type RightsApi } from './api-market.ts'
 import { patronApi, policyApi, socialApi, type PatronApi, type PolicyApi, type SocialApi } from './api-governance.ts'
 import { questsApi, type QuestsApi } from './api-quests.ts'
+import { operatorApi, type OperatorApi } from './api-operator.ts'
 
 /** The service name, also the `ctx.economy` property and the inject key. 服务名，也是属性名与注入键。 */
 export const ECONOMY_NAME = 'economy'
@@ -66,6 +67,11 @@ export class EconomyService extends Service {
   /** The caller seam the HTTP surface reads; a host may replace its resolver. HTTP 面读取的调用方接缝。 */
   readonly actors = new ActorDirectory()
 
+  /** The resolved configuration, for handlers that gate optional surfaces. 已解析配置；供按开关挂载可选面的处理器使用。 */
+  get economyConfig(): EconomyConfig {
+    return this.settings
+  }
+
   /** Accounts, balances, issuance. 账户、余额、发行。 */
   readonly ledger!: LedgerApi
   /** Funded quests and settlement. 带资金的任务与结算。 */
@@ -88,6 +94,8 @@ export class EconomyService extends Service {
   readonly evolution!: EvolutionApi
   /** Controlled external access. 受控外界访问。 */
   readonly connector!: ConnectorApi
+  /** Read-only founder view over the whole economy. 只读的全生态创始人视图。 */
+  readonly operator!: OperatorApi
 
   /**
    * @param ctx - the owning context.
@@ -180,6 +188,7 @@ export class EconomyService extends Service {
       social: socialApi(runtime),
       evolution: evolutionApi(runtime),
       connector: connectorApi(runtime),
+      operator: operatorApi(runtime),
     })
   }
 }

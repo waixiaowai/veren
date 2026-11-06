@@ -44,6 +44,16 @@ export interface EconomyConfig {
    * 仍然共用那条连接。
    */
   readonly databaseFile: string
+  /**
+   * Whether the read-only founder view is mounted (`GET /economy/api/operator`).
+   * It exposes every account and aggregate but can never move money; each read is
+   * audited. Local single-tenant deployments keep it on; a shared deployment should
+   * turn it off at the host boundary.
+   *
+   * 是否挂载只读的创始人视图（`GET /economy/api/operator`）。它暴露全部账户与聚合，但永远不能移动资金，
+   * 且每次读取都留审计。本地单租户部署保持开启；共享部署应在宿主层关闭。
+   */
+  readonly operatorView: boolean
 }
 
 /** Schema with every default resolved, so the operator sees what will apply. 每个默认值都解析出来，运营者看到的就是生效值。 */
@@ -54,6 +64,7 @@ export const Config: z<EconomyConfig> = z.object({
   autoSync: z.boolean().default(true),
   requireEntities: z.boolean().default(true),
   databaseFile: z.string().default('economy.sqlite'),
+  operatorView: z.boolean().default(true),
 })
 
 /** The defaults, usable when a caller composes the service directly. 直接组合服务时使用的默认值。 */
@@ -64,6 +75,7 @@ export const DEFAULT_ECONOMY_CONFIG: EconomyConfig = {
   autoSync: true,
   requireEntities: true,
   databaseFile: 'economy.sqlite',
+  operatorView: true,
 }
 
 /**
@@ -79,5 +91,6 @@ export function normalizeConfig(input: Partial<EconomyConfig> = {}): EconomyConf
     autoSync: input.autoSync ?? DEFAULT_ECONOMY_CONFIG.autoSync,
     requireEntities: input.requireEntities ?? DEFAULT_ECONOMY_CONFIG.requireEntities,
     databaseFile: input.databaseFile ?? DEFAULT_ECONOMY_CONFIG.databaseFile,
+    operatorView: input.operatorView ?? DEFAULT_ECONOMY_CONFIG.operatorView,
   }
 }

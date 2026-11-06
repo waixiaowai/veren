@@ -10,7 +10,45 @@
 import type { Subject } from './api.ts'
 
 /** One screen the panel can show. 面板可显示的屏幕。 */
-export type Tab = 'home' | 'quests' | 'market' | 'craft' | 'wallet' | 'policy'
+export type Tab = 'home' | 'quests' | 'market' | 'craft' | 'wallet' | 'policy' | 'god'
+
+/** One account line in the founder view. 创始人视图里的一行账户。 */
+export interface GodAccountRow {
+  readonly ownerKind: string
+  readonly ownerId: string
+  readonly controllerId: string
+  readonly available: number
+  readonly held: number
+}
+
+/** One person's aggregated usage in the founder view. 创始人视图里按人聚合的用量。 */
+export interface GodUsageRow {
+  readonly personId: string
+  readonly sessions: number
+  readonly outputTokens: number
+  readonly reported: boolean
+}
+
+/** The whole-economy read model the founder view renders. 创始人视图渲染的全生态读取模型。 */
+export interface GodView {
+  readonly asOf: number
+  readonly supply: number
+  readonly recycle: number
+  readonly accounts: readonly GodAccountRow[]
+  readonly quests: Readonly<Record<string, number>>
+  readonly settlements: {
+    readonly paid: number
+    readonly refunded: number
+    readonly disputed: number
+    readonly total: number
+  }
+  readonly listings: number
+  readonly orders: number
+  readonly licenses: number
+  readonly consumptions: number
+  readonly usage: { readonly reportedRows: number; readonly unreportedRows: number; readonly byPerson: readonly GodUsageRow[] }
+  readonly auditRows: number
+}
 
 /** One quest row. 一条任务行。 */
 export interface QuestRow {

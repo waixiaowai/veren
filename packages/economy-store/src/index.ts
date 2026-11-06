@@ -25,6 +25,7 @@ export * from './craft.ts'
 export * from './patron.ts'
 export * from './evolution.ts'
 export * from './session.ts'
+export * from './operator.ts'
 
 import { AccountSchema, EntrySchema, HoldSchema, TransactionSchema } from './accounts.ts'
 import { DeliverySchema, QuestSchema, SettlementSchema } from './quests.ts'
@@ -32,6 +33,7 @@ import { ConsumptionSchema, LicenseSchema, ListingSchema, OrderSchema, VersionSc
 import { CraftSchema, NegotiationSchema, ReputationSchema } from './craft.ts'
 import { AllowanceSchema, ApprovalSchema, ParametersSchema, UsageSchema } from './patron.ts'
 import { SessionBindingSchema } from './session.ts'
+import { OperatorReadSchema } from './operator.ts'
 import {
   BaselineSchema, CandidateSchema, ConnectorSchema, EVOLUTION_ENTITIES, ExplorationSchema, NicheSchema,
   TrialSchema,
@@ -56,6 +58,8 @@ export const ECONOMY_ENTITIES = [
   CraftSchema, ReputationSchema, NegotiationSchema,
   // 用户预算、用量与参数 / Patron budgets, usage and parameters
   AllowanceSchema, ApprovalSchema, UsageSchema, ParametersSchema, SessionBindingSchema,
+  // 运营者读取审计 / Operator read audit
+  OperatorReadSchema,
   // 进化、谱系与受控外界 / Evolution, lineage and controlled external access
   ...EVOLUTION_ENTITIES,
 ] as const

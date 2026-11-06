@@ -51,6 +51,8 @@ export const ECONOMY_ERRORS = {
   craftInvalid: { code: 'ECON_CRAFT_INVALID', retryable: false, module: 'craft' },
   /** The caller may not read or write the target across subjects. 跨主体调用方无权读写目标。 */
   forbidden: { code: 'ECON_FORBIDDEN', retryable: false, module: 'global' },
+  /** The request carries no acting identity at all. 请求没有携带任何执行主体身份。 */
+  identityRequired: { code: 'ECON_IDENTITY_REQUIRED', retryable: false, module: 'global' },
   /** A filter or cursor is malformed. 筛选或游标不合法。 */
   queryInvalid: { code: 'ECON_QUERY_INVALID', retryable: false, module: 'global' },
   /** A risk action carries no auditable reason. 风险处置没有可审计的原因。 */

@@ -18,6 +18,7 @@ const EXPECTED_TABLES = [
   'economy_orders', 'economy_parameters', 'economy_quests', 'economy_reputation', 'economy_settlements',
   'economy_trials', 'economy_transactions', 'economy_usage', 'economy_versions', 'economy_allowances',
   'economy_session_bindings',
+  'economy_operator_reads',
 ].sort()
 
 /**

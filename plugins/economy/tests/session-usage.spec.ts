@@ -10,7 +10,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { usageFromHost } from '@veren/economy-domain'
-import { tokenUsageOf } from '../src/session-bridge.ts'
+import { attributeSessionUsage, tokenUsageOf } from '../src/session-bridge.ts'
 import { boot, party } from './support/harness.ts'
 
 describe('projection guard', () => {
@@ -20,6 +20,26 @@ describe('projection guard', () => {
     expect(tokenUsageOf(undefined)).toBeUndefined()
     expect(tokenUsageOf({ outputTokens: 5 })).toBeUndefined()
     expect(tokenUsageOf({ uncachedInputTokens: '10', outputTokens: 5, cacheReadTokens: 2, cacheWriteTokens: 1 })).toBeUndefined()
+  })
+
+  it('attributes a committed response only for a bound session', async () => {
+    const harness = await boot()
+    try {
+      const alice = party('alice')
+      await harness.economy.patron.bindSession({
+        sessionId: 'bridge-session', personId: alice.personId, controllerId: alice.controllerId,
+      })
+      const projection = { uncachedInputTokens: 100, outputTokens: 40, cacheReadTokens: 10, cacheWriteTokens: 5 }
+      expect(await attributeSessionUsage(harness.economy.runtime, 'bridge-session', projection)).toBe(true)
+      expect(await attributeSessionUsage(harness.economy.runtime, 'bridge-session', projection)).toBe(false)
+      expect(await attributeSessionUsage(harness.economy.runtime, 'unbound-session', projection)).toBe(false)
+      const rows = await harness.runtime.repos.usage.find()
+      expect(rows).toHaveLength(1)
+      expect(rows[0]?.owner_id).toBe(alice.personId)
+      expect(rows[0]?.output_tokens).toBe(40)
+    } finally {
+      await harness.dispose()
+    }
   })
 })
 

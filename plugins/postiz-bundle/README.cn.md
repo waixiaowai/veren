@@ -21,6 +21,20 @@
   重复插行。
 - 零运行时代码：成员插件作为普通依赖随行。
 
+## 从应用市场安装（已发布）
+
+本组合包已发布到 `https://npm.veren.top/` 并通过市场索引列出（`@veren/postiz-bundle`，
+分类 automation，标签 official）。在 DSH 的「发现」页搜索「内容排期」安装，或命令行：
+
+```bash
+# DSH_HOME 必须是目标环境自己的 home；这里的例子是稳定测试节点
+$env:DSH_HOME='deepseek\.dsh'
+pnpm --dir deepseek/deepseek-harness dsh plugin --profile web add @veren/postiz-bundle
+```
+
+成员包 `@veren/postiz`、`@veren/postiz-ui` 与运行时依赖 `@veren/effects` 同样已发布到该
+registry，因此这次安装不需要 tarball、不需要 `file:` 改写。
+
 ## 本地 tarball 安装
 
 `node scripts/pack.mjs` 把每个成员（外加尚未发布到 registry 的第一方依赖

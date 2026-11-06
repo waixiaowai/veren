@@ -39,6 +39,7 @@ import { assembleFaces, DEFAULT_ORG, type PostizFaces } from './runtime.ts'
 import { mountGateway } from './http/mount.ts'
 import type { GatewayFaces } from './http/routes.ts'
 import type { PlanTier } from './billing/quota.ts'
+import { effectivePlan } from './billing/quota.ts'
 import { suggestSlotOf } from './scheduling/when.ts'
 import { bindPostizRuntime } from './pages.ts'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
@@ -48,6 +49,24 @@ import { createPostizChannelTools, type ChannelToolBindings } from './tools-chan
 import { createPostizPeripheralTools, type PeripheralToolBindings } from './tools-peripheral.ts'
 import { createPostizApiKeyTools, type ApiKeyToolBindings } from './tools-api.ts'
 import { createPostizMediaTools, type MediaToolBindings } from './tools-media.ts'
+import { createPostizAnalyticsTools, type AnalyticsToolBindings } from './tools-analytics.ts'
+import { createPostizAutopostTools, type AutopostToolBindings } from './tools-autopost.ts'
+import { createPostizWorkspaceTools, type WorkspaceToolBindings } from './tools-workspace.ts'
+import { createPostizAssistantTools, type AssistantToolBindings } from './tools-assistant.ts'
+import { collectGeneration, draftWeek, generateStream, quotaOf, type AssistantFaces } from './assistant/generate.ts'
+import type { SubmitInput } from './domain/inputs.ts'
+import { createTemplateModel } from './assistant/model.ts'
+import { inviteMember, newMembershipId, publicMemberOf, setMemberState } from './workspace/members.ts'
+import { addComment, commentsOf, newCommentId, resolveComment } from './workspace/comments.ts'
+import type { CommentFaces, CommentView } from './workspace/comments.ts'
+import type { MemberFaces } from './workspace/members.ts'
+import { runRule as runAutopostRule, newRuleId, publicRuleOf } from './automation/rule.ts'
+import type { RuleFaces } from './automation/rule.ts'
+import { judgeWebhookAddress } from './webhook/guard.ts'
+import { DomainError } from './domain/errors.ts'
+import type { AutopostRuleRow } from './store/rows.ts'
+import { createHttpFeedSource } from './automation/feed.ts'
+import { channelAnalytics, type AnalyticsFaces } from './analytics/service.ts'
 import { createDefaultProcessor, createFingerprintBlobStore, ingestMedia, newMediaId, publicMediaOf, removeMedia, runMediaProcessing } from './media/library.ts'
 import { createTicketService } from './media/tickets.ts'
 import { RateLimiter } from './api/ratelimit.ts'
@@ -76,6 +95,12 @@ function builtinsOf(config: PostizConfig): { readonly mastodon?: { clientId: str
 
 import { CalendarPage, CalendarMeta } from './page-calendar.tsx'
 import { PostPage, PostMeta } from './page-post.tsx'
+import { AnalyticsPage, AnalyticsMeta } from './page-analytics.tsx'
+import { MediaPage as MediaLibraryPage, MediaMeta } from './page-media.tsx'
+import { SettingsPage, SettingsMeta } from './page-settings.tsx'
+import { PreviewPage, PreviewMeta } from './page-preview.tsx'
+import { BillingPage, BillingMeta } from './page-billing.tsx'
+import { AgentPage, AgentMeta } from './page-agent.tsx'
 
 export { Config }
 export const name = 'veren-postiz'
@@ -112,6 +137,7 @@ function resolveConfig(rawConfig: unknown): PostizConfig {
     sweepIntervalMs: partial.sweepIntervalMs ?? DEFAULTS.sweepIntervalMs,
     kickIntervalMs: partial.kickIntervalMs ?? DEFAULTS.kickIntervalMs,
     mastodon: { ...DEFAULTS.mastodon, ...partial.mastodon },
+    billing: { ...DEFAULTS.billing, ...partial.billing },
   }
 }
 
@@ -127,6 +153,8 @@ async function assemble(ctx: Context, config: PostizConfig, storage: PublishingS
     notifyReconnect: async (row, reason) => {
       await notifyReconnectRequired(ctx.taskCenter, row, reason)
     },
+    plan: effectivePlan(config.billing.mode, config.billing.plan),
+    billingMode: config.billing.mode,
   })
   const queue = await openDeliverQueue(storage.jobsTable(), (payload) => runJob(ctx, faces, hold, sides, payload), {
     webhook: (payload) => runWebhookDelivery(webhookFacesOf(ctx, storage), payload),
@@ -135,11 +163,16 @@ async function assemble(ctx: Context, config: PostizConfig, storage: PublishingS
   })
   hold.current = queue
   const sides = peripheralSidesOf(ctx, storage, hold)
-  wireApp(ctx, faces, hold)
+  wireApp(ctx, faces, hold, effectivePlan(config.billing.mode, config.billing.plan))
   startKickCadence(ctx, queue)
   startSweep(ctx, config, storage, queue)
   startChannelRenewal(ctx, faces)
-  mountGateway(ctx, gatewayFacesOf(faces, hold), publicFacesOf(faces))
+  mountGateway(
+    ctx,
+    gatewayFacesOf(faces, hold, effectivePlan(config.billing.mode, config.billing.plan)),
+    publicFacesOf(faces, effectivePlan(config.billing.mode, config.billing.plan)),
+    (request) => generateStream(assistantFacesOf(faces, effectivePlan(config.billing.mode, config.billing.plan)), { ...request, organizationId: DEFAULT_ORG }),
+  )
   ctx.effect(() => async () => { await queue.drain() }, 'postiz:queue-drain')
 }
 
@@ -276,11 +309,11 @@ function webhookUpsertFacesOf() {
 }
 
 /** 公开接口面（限流器每个进程一份）/ the public interface's faces (one limiter per process) */
-function publicFacesOf(faces: PostizFaces): PublicFaces {
+function publicFacesOf(faces: PostizFaces, plan: PlanTier): PublicFaces {
   return {
     store: faces.storage,
     organizationId: DEFAULT_ORG,
-    plan: DEFAULT_PLAN,
+    plan,
     submit: (input) => faces.submitBound(input),
     limiter: sharedLimiter,
     nowUtc: () => new Date().toISOString(),
@@ -326,11 +359,11 @@ async function resendMailOf(storage: PublishingStorage, hold: QueueHolder, outbo
 
 /** 网关依赖组装：把领域面绑到 HTTP 层（业务全在领域侧）/
  * assembles the gateway's dependencies: binds the domain faces to the HTTP layer (all business lives domain-side) */
-function gatewayFacesOf(faces: PostizFaces, hold: QueueHolder): GatewayFaces {
+function gatewayFacesOf(faces: PostizFaces, hold: QueueHolder, plan: PlanTier): GatewayFaces {
   return {
     store: faces.storage,
     organizationId: DEFAULT_ORG,
-    plan: DEFAULT_PLAN,
+    plan,
     submit: (input) => faces.submitBound(input),
     schedule: (request) => faces.scheduleBound(request),
     applyAction: (channelId, action) => faces.channelFaces.applyAction(DEFAULT_ORG, channelId, action),
@@ -339,71 +372,94 @@ function gatewayFacesOf(faces: PostizFaces, hold: QueueHolder): GatewayFaces {
       return await faces.channelFaces.completeAuthorization(DEFAULT_ORG, grant.stateToken, code)
     },
     ...gatewayPeripheralOf(faces),
+    ...gatewayWorkspaceOf(faces, plan),
     ...gatewayMediaOf(faces, hold),
+    ...gatewayAutopostOf(faces),
+    analytics: async (channelId: string, days: number | undefined) => {
+      const answer = await channelAnalytics(analyticsFacesOf(faces), {
+        organizationId: DEFAULT_ORG,
+        channelId,
+        ...(days === undefined ? {} : { days }),
+      })
+      return { days: answer.days, renewed: answer.renewed, series: answer.series.map((entry) => ({ ...entry })) }
+    },
   }
 }
 
-/** 媒体转码器（进程级一份；真实部署换实现）/ the media processor (one per process; a real deployment swaps it) */
-const mediaProcessor = createDefaultProcessor()
-
-/** 媒体票券服务（只在内存；重启即失效）/ the media ticket service (memory only; a restart invalidates it) */
-const mediaTickets = createTicketService()
-
-/** 媒体工具绑定 / the media tool bindings */
-function mediaBindingsOf(faces: PostizFaces, hold: QueueHolder): MediaToolBindings {
-  const organizationId = DEFAULT_ORG
+/** 网关的自动发布面 / the gateway's auto-publish face */
+function gatewayAutopostOf(faces: PostizFaces) {
   return {
-    organizationId,
-    ingest: async (input) => await ingestMedia({
-      store: faces.storage,
-      blobs: createFingerprintBlobStore(),
-      nowUtc: () => new Date().toISOString(),
-      newId: newMediaId,
-      enqueueProcessing: (assetId) => holdQueueOf(hold).enqueue('media', assetId, { assetId }),
-    }, { organizationId, ...input }),
-    list: () => faces.storage.media().filter((row) => row.organizationId === organizationId),
-    status: (mediaId) => faces.storage.media().find((row) => row.id === mediaId && row.organizationId === organizationId),
-    remove: async (mediaId) => await removeMedia({ store: faces.storage, nowUtc: () => new Date().toISOString() }, organizationId, mediaId),
-    issueTicket: (purpose) => mediaTickets.issue({ organizationId, purpose, expiresInSeconds: 15 * 60 }),
-    consumeTicket: (ticket) => mediaTickets.consume(ticket, organizationId),
-  }
-}
-
-/** 网关的媒体面 / the gateway's media face */
-function gatewayMediaOf(faces: PostizFaces, hold: QueueHolder) {
-  return {
-    mediaList: () => faces.storage.media()
+    autopostList: () => faces.storage.autopostRules()
       .filter((row) => row.organizationId === DEFAULT_ORG)
-      .map((row) => ({ ...publicMediaOf(row) })),
-    mediaIngest: async (input: { readonly name: string, readonly type: 'image' | 'video', readonly fileSize?: number, readonly alt?: string, readonly source?: string }) => ({
-      ...publicMediaOf(await ingestMediaOf(faces, hold, input)),
+      .map((row) => ({ ...publicRuleOf(row) })),
+    autopostSet: async (input: Record<string, unknown>) => ({
+      ...publicRuleOf(await upsertAutopostRule(faces.storage, DEFAULT_ORG, ruleInputOfBody(input))),
     }),
-    mediaDelete: async (mediaId: string) => ({
-      ...publicMediaOf(await removeMedia({ store: faces.storage, nowUtc: () => new Date().toISOString() }, DEFAULT_ORG, mediaId)),
-    }),
+    autopostRun: async (ruleId: string) => await runAutopostRule(ruleFacesOf(faces), ruleId),
+    autopostDelete: async (ruleId: string) => {
+      const row = faces.storage.autopostRules().find((entry) => entry.id === ruleId && entry.organizationId === DEFAULT_ORG)
+      if (row === undefined) return { deleted: false }
+      await faces.storage.deleteAutopostRule(row.id)
+      return { deleted: true }
+    },
   }
 }
 
-/** 入库一个素材（工具面与网关面共用一条路径）/ ingests one asset (the tool and gateway faces share one path) */
-async function ingestMediaOf(
-  faces: PostizFaces,
-  hold: QueueHolder,
-  input: { readonly name: string, readonly type: 'image' | 'video', readonly fileSize?: number, readonly alt?: string, readonly source?: string },
-) {
-  return await ingestMedia({
+/** 网关的协作面（席位按生效档位判定，与配额视图一致）/ the gateway's workspace face (seats follow the effective tier, consistent with the quota view) */
+function gatewayWorkspaceOf(faces: PostizFaces, plan: PlanTier) {
+  return {
+    assistantQuota: () => quotaOf(assistantFacesOf(faces, plan), DEFAULT_ORG),
+    members: () => workspaceBindingsOf(faces, plan).members()
+      .filter((row) => row.organizationId === DEFAULT_ORG)
+      .map((row) => ({ ...publicMemberOf(row) })),
+    inviteMember: async (email: string, role: string) => {
+      const result = await workspaceBindingsOf(faces, plan).invite(email, role === 'ADMIN' ? 'ADMIN' : 'USER')
+      return { ...publicMemberOf(result.membership), mailSent: result.mailSent }
+    },
+    setMemberState: async (membershipId: string, disabled: boolean) => ({
+      ...publicMemberOf(await workspaceBindingsOf(faces, plan).setMemberState(membershipId, disabled ? 'DISABLED' : 'ACTIVE')),
+    }),
+    comments: (postId: string) => workspaceBindingsOf(faces, plan).comments(postId).map((view) => ({ ...view })),
+  }
+}
+
+/** 生成模型的缺省实现（模板生成器；真实部署换成接 DSH LLM 的适配器）/ the default model (the template generator; a real deployment swaps in the DSH LLM adapter) */
+const assistantModel = createTemplateModel()
+
+/** 生成服务的依赖 / the generation service's faces */
+function assistantFacesOf(faces: PostizFaces, plan: PlanTier): AssistantFaces {
+  return {
     store: faces.storage,
-    blobs: createFingerprintBlobStore(),
+    model: assistantModel,
+    planOf: (): PlanTier => plan,
     nowUtc: () => new Date().toISOString(),
-    newId: newMediaId,
-    enqueueProcessing: (assetId) => holdQueueOf(hold).enqueue('media', assetId, { assetId }),
-  }, {
+    logger: { warn: (message: string) => { console.warn(message) } },
+  }
+}
+
+/** 生成工具绑定 / the generation tool bindings */
+function assistantBindingsOf(faces: PostizFaces, plan: PlanTier): AssistantToolBindings {
+  const assistant = assistantFacesOf(faces, plan)
+  return {
     organizationId: DEFAULT_ORG,
-    source: input.source === 'url' || input.source === 'generated' ? input.source : 'file',
-    name: input.name,
-    type: input.type,
-    ...(input.fileSize === undefined ? {} : { fileSize: input.fileSize }),
-    ...(input.alt === undefined ? {} : { alt: input.alt }),
-  })
+    generate: async (input) => await collectGeneration(assistant, {
+      organizationId: DEFAULT_ORG,
+      channelIdentifiers: input.channelIdentifiers,
+      topic: input.topic,
+      locale: input.locale,
+      variants: input.variants,
+      ...(input.tone === undefined ? {} : { tone: input.tone }),
+    }),
+    draftWeek: async (input) => {
+      const facesForWeek = {
+        submit: (request: SubmitInput) => faces.submitBound(request),
+        providerOf: (channelId: string, organizationId: string) => faces.providerOf(channelId, organizationId),
+        nowUtc: () => new Date().toISOString(),
+      }
+      return await draftWeek(facesForWeek, { organizationId: DEFAULT_ORG, ...input })
+    },
+    quota: () => quotaOf(assistant, DEFAULT_ORG),
+  }
 }
 
 /** 网关的外围面（Webhook、发件箱与接口密钥）/ the gateway's peripheral faces (webhooks, the outbox and the API keys) */
@@ -468,6 +524,246 @@ function gatewayApiKeyFacesOf(faces: PostizFaces) {
   }
 }
 
+/** 媒体转码器（进程级一份；真实部署换实现）/ the media processor (one per process; a real deployment swaps it) */
+const mediaProcessor = createDefaultProcessor()
+
+/** 媒体票券服务（只在内存；重启即失效）/ the media ticket service (memory only; a restart invalidates it) */
+const mediaTickets = createTicketService()
+
+/** 订阅源读取（进程级一份；真实部署可换成带缓存的实现）/ the feed reader (one per process; a real deployment may swap in a caching one) */
+const feedSource = createHttpFeedSource()
+
+/** 网关的媒体面 / the gateway's media face */
+function gatewayMediaOf(faces: PostizFaces, hold: QueueHolder) {
+  return {
+    mediaList: () => faces.storage.media()
+      .filter((row) => row.organizationId === DEFAULT_ORG)
+      .map((row) => ({ ...publicMediaOf(row) })),
+    mediaIngest: async (input: { readonly name: string, readonly type: 'image' | 'video', readonly fileSize?: number, readonly alt?: string, readonly source?: string }) => ({
+      ...publicMediaOf(await ingestMediaOf(faces, hold, input)),
+    }),
+    mediaDelete: async (mediaId: string) => ({
+      ...publicMediaOf(await removeMedia({ store: faces.storage, nowUtc: () => new Date().toISOString() }, DEFAULT_ORG, mediaId)),
+    }),
+  }
+}
+
+/** 入库一个素材（工具面与网关面共用一条路径）/ ingests one asset (the tool and gateway faces share one path) */
+async function ingestMediaOf(
+  faces: PostizFaces,
+  hold: QueueHolder,
+  input: { readonly name: string, readonly type: 'image' | 'video', readonly fileSize?: number, readonly alt?: string, readonly source?: string },
+) {
+  return await ingestMedia({
+    store: faces.storage,
+    blobs: createFingerprintBlobStore(),
+    nowUtc: () => new Date().toISOString(),
+    newId: newMediaId,
+    enqueueProcessing: (assetId) => holdQueueOf(hold).enqueue('media', assetId, { assetId }),
+  }, {
+    organizationId: DEFAULT_ORG,
+    source: input.source === 'url' || input.source === 'generated' ? input.source : 'file',
+    name: input.name,
+    type: input.type,
+    ...(input.fileSize === undefined ? {} : { fileSize: input.fileSize }),
+    ...(input.alt === undefined ? {} : { alt: input.alt }),
+  })
+}
+
+/** 媒体工具绑定 / the media tool bindings */
+function mediaBindingsOf(faces: PostizFaces, hold: QueueHolder): MediaToolBindings {
+  const organizationId = DEFAULT_ORG
+  return {
+    organizationId,
+    ingest: async (input) => await ingestMediaOf(faces, hold, { ...input, source: input.source }),
+    list: () => faces.storage.media().filter((row) => row.organizationId === organizationId),
+    status: (mediaId) => faces.storage.media().find((row) => row.id === mediaId && row.organizationId === organizationId),
+    remove: async (mediaId) => await removeMedia({ store: faces.storage, nowUtc: () => new Date().toISOString() }, organizationId, mediaId),
+    issueTicket: (purpose) => mediaTickets.issue({ organizationId, purpose, expiresInSeconds: 15 * 60 }),
+    consumeTicket: (ticket) => mediaTickets.consume(ticket, organizationId),
+  }
+}
+
+/** 指标服务面（令牌续期复用渠道治理的那份实现）/ the analytics service's faces (the token renewal reuses the channel-governance one) */
+function analyticsFacesOf(faces: PostizFaces): AnalyticsFaces {
+  return {
+    store: faces.storage,
+    registry: faces.registry,
+    nowMs: () => Date.now(),
+    refresh: (integration) => faces.channelFaces.refreshForRetry(integration),
+    logger: { warn: (message: string) => { console.warn(message) } },
+  }
+}
+
+/** 指标工具绑定 / the analytics tool bindings */
+function analyticsBindingsOf(faces: PostizFaces): AnalyticsToolBindings {
+  return {
+    organizationId: DEFAULT_ORG,
+    series: async (channelId, days) => await channelAnalytics(analyticsFacesOf(faces), {
+      organizationId: DEFAULT_ORG,
+      channelId,
+      ...(days === undefined ? {} : { days }),
+    }),
+  }
+}
+
+/** 规则执行的依赖（与手动提交同一条链）/ the rule run's faces (the same chain as a manual submit) */
+function ruleFacesOf(faces: PostizFaces): RuleFaces {
+  return {
+    store: faces.storage,
+    feeds: feedSource,
+    suggestSlot: (organizationId, fromUtc) => suggestSlotOf({ store: faces.storage }, organizationId, fromUtc),
+    submit: (input) => faces.submitBound(input),
+    providerOf: (channelId, organizationId) => faces.providerOf(channelId, organizationId),
+    nowUtc: () => new Date().toISOString(),
+    plan: DEFAULT_PLAN,
+    logger: { warn: (message: string) => { console.warn(message) } },
+  }
+}
+
+/** 自动发布工具绑定 / the auto-publish tool bindings */
+function autopostBindingsOf(faces: PostizFaces): AutopostToolBindings {
+  return {
+    organizationId: DEFAULT_ORG,
+    rules: () => faces.storage.autopostRules(),
+    upsert: async (input) => await upsertAutopostRule(faces.storage, DEFAULT_ORG, input),
+    remove: async (ruleId) => {
+      const row = faces.storage.autopostRules().find((entry) => entry.id === ruleId && entry.organizationId === DEFAULT_ORG)
+      if (row === undefined) return false
+      await faces.storage.deleteAutopostRule(row.id)
+      return true
+    },
+    run: async (ruleId) => await runAutopostRule(ruleFacesOf(faces), ruleId),
+  }
+}
+
+/** 新建或更新一条规则（更新保留创建时刻与最近一次运行痕迹）/ creates or updates one rule (an update keeps createdAt and the last-run trace) */
+async function upsertAutopostRule(
+  storage: PublishingStorage,
+  organizationId: string,
+  input: AutopostRuleInput,
+): Promise<AutopostRuleRow> {
+  const existing = input.ruleId === undefined
+    ? undefined
+    : storage.autopostRules().find((row) => row.id === input.ruleId && row.organizationId === organizationId)
+  /** 订阅源地址同样过内网防护（T5 的规则侧照同一标准）/ the feed address passes the same internal-address guard as a webhook (T5's rule side) */
+  const verdict = judgeWebhookAddress(input.feedUrl)
+  if (!verdict.ok) throw new DomainError('VALIDATION_FAILED', { message: `订阅源地址不可用：${verdict.reason}` })
+  if (input.channelIds.length === 0) throw new DomainError('VALIDATION_FAILED', { message: '规则至少要绑定一个渠道' })
+  const row: AutopostRuleRow = {
+    id: existing?.id ?? newRuleId(),
+    organizationId,
+    feedUrl: input.feedUrl,
+    title: input.title.length === 0 ? '未命名规则' : input.title.slice(0, 120),
+    channelIds: [...input.channelIds],
+    useNextSlot: input.useNextSlot,
+    onlyNew: input.onlyNew,
+    addPicture: input.addPicture,
+    rewriteWithModel: input.rewriteWithModel,
+    active: input.active,
+    createdAt: existing?.createdAt ?? new Date().toISOString(),
+    ...(existing?.lastRunAt === undefined ? {} : { lastRunAt: existing.lastRunAt }),
+    ...(existing?.lastError === undefined ? {} : { lastError: existing.lastError }),
+  }
+  await storage.putAutopostRule(row)
+  return row
+}
+
+/** 规则写入入参 / the rule write input */
+interface AutopostRuleInput {
+  readonly feedUrl: string
+  readonly title: string
+  readonly channelIds: readonly string[]
+  readonly useNextSlot: boolean
+  readonly onlyNew: boolean
+  readonly addPicture: boolean
+  readonly rewriteWithModel: boolean
+  readonly active: boolean
+  readonly ruleId?: string
+}
+
+/** 网关的规则写入入参（body 形状 → 规则入参）/ the gateway's rule input (the body shape → the rule input) */
+function ruleInputOfBody(input: Record<string, unknown>): AutopostRuleInput {
+  const rawChannels = input['channelIds']
+  const channelIds = Array.isArray(rawChannels)
+    ? rawChannels.filter((entry): entry is string => typeof entry === 'string' && entry.length > 0)
+    : []
+  return {
+    feedUrl: String(input['feedUrl'] ?? ''),
+    title: String(input['title'] ?? ''),
+    channelIds,
+    useNextSlot: input['useNextSlot'] !== false,
+    onlyNew: input['onlyNew'] !== false,
+    addPicture: input['addPicture'] === true,
+    rewriteWithModel: input['rewriteWithModel'] === true,
+    active: input['active'] !== false,
+    ...(typeof input['ruleId'] === 'string' ? { ruleId: input['ruleId'] } : {}),
+  }
+}
+
+/** 协作工具绑定（邀请信走发件箱：失败只记录，不回滚成员关系）/ the workspace tool bindings (the invitation rides the mail outbox: a failure is only recorded, never rolling the membership back) */
+function workspaceBindingsOf(faces: PostizFaces, plan: PlanTier): WorkspaceToolBindings {
+  const organizationId = DEFAULT_ORG
+  const memberFaces = memberFacesOf(faces, plan)
+  const commentFaces = commentFacesOf(faces)
+  return {
+    organizationId,
+    members: () => faces.storage.memberships(),
+    invite: async (email, role) => await inviteMember(memberFaces, { organizationId, email, role }),
+    setMemberState: async (membershipId, state) => await setMemberState(memberFaces, { organizationId, membershipId, state }),
+    comments: (postId) => commentsOf(commentFaces, organizationId, postId),
+    addComment: async (postId, body, anchor) => {
+      const row = await addComment(commentFaces, {
+        organizationId, postId, authorUserId: DEFAULT_ORG, body,
+        ...(anchor === undefined ? {} : { anchor }),
+      })
+      return viewOfComment(commentFaces, organizationId, postId, row.id)
+    },
+    resolveComment: async (commentId, resolved) => {
+      const row = await resolveComment(commentFaces, { organizationId, commentId, resolved })
+      return viewOfComment(commentFaces, organizationId, row.postId, row.id)
+    },
+  }
+}
+
+/** 成员的依赖面（邀请信走发件箱，失败只记录）/ the member faces (the invitation rides the outbox; a failure is only recorded) */
+function memberFacesOf(faces: PostizFaces, plan: PlanTier): MemberFaces {
+  const nowUtc = (): string => new Date().toISOString()
+  return {
+    store: faces.storage,
+    planOf: (): PlanTier => plan,
+    nowUtc,
+    newId: newMembershipId,
+    sendInvitation: async (input: { readonly email: string, readonly organizationId: string, readonly role: string, readonly membershipId: string }) => {
+      await enqueueMail({
+        store: faces.storage,
+        enqueue: async () => undefined,
+        nowUtc,
+        newId: () => `m-invite-${input.membershipId}`,
+      }, {
+        organizationId: input.organizationId,
+        userId: input.email,
+        kind: 'digest',
+        subject: '组织邀请',
+        body: `你被邀请加入组织（角色 ${input.role}）。`,
+      })
+      return true
+    },
+  }
+}
+
+/** 评论的依赖面（时间与 id）/ the comment faces (clock and ids) */
+function commentFacesOf(faces: PostizFaces): CommentFaces {
+  return { store: faces.storage, nowUtc: () => new Date().toISOString(), newId: newCommentId }
+}
+
+/** 一条评论的当前视图（写完立刻回读，锚点状态与列表一致）/ one comment's current view (read back after the write so the anchor state matches the list) */
+function viewOfComment(faces: CommentFaces, organizationId: string, postId: string, commentId: string): CommentView {
+  const view = commentsOf(faces, organizationId, postId).find((entry) => entry.id === commentId)
+  if (view === undefined) throw new Error('VALIDATION_FAILED: 评论写入后回读失败')
+  return view
+}
+
 /** 单组织部署的套餐档位（网关视图与配额判定共用）/ the plan tier of a single-tenant deployment (shared by the gateway view and the quota check) */
 const DEFAULT_PLAN: PlanTier = 'STANDARD'
 
@@ -514,6 +810,45 @@ function runnerFacesOf(ctx: Context, faces: PostizFaces, hold: QueueHolder, side
 
 /** 队列 effects 类型的本文件别名（一次真实来源）/
  * this file's alias for the queue's effects type (a single truthful source) */
+/** 页面的只读读取面（配额与用量由运行时算好再交给页面）/ the pages' read face (the runtime works out the quota and usage before the page sees them) */
+function pageStoreOf(faces: PostizFaces, plan: PlanTier): PublishingStorageLite {
+  return {
+    posts: () => faces.storage.posts(),
+    media: () => faces.storage.media().map((row) => ({
+      id: row.id,
+      name: row.name,
+      type: row.type,
+      fileSize: row.fileSize,
+      status: row.status,
+      ...(row.processingError === undefined ? {} : { processingError: row.processingError }),
+    })),
+    channels: () => faces.storage.integrations().map((row) => ({
+      id: row.id,
+      name: row.customName ?? row.name,
+      providerIdentifier: row.providerIdentifier,
+      state: row.state,
+      ...(row.deletedAt === undefined ? {} : { deletedAt: row.deletedAt }),
+    })),
+    members: () => faces.storage.memberships().map((row) => ({
+      membershipId: row.membershipId,
+      email: row.email,
+      role: row.role,
+      state: row.state,
+    })),
+    quota: () => {
+      const snapshot = quotaSnapshot({ store: faces.storage, planOf: () => plan }, DEFAULT_ORG)
+      const assistantQuota = quotaOf(assistantFacesOf(faces, plan), DEFAULT_ORG)
+      return {
+        plan: snapshot.plan,
+        channelLimit: snapshot.limit,
+        channelUsed: snapshot.used,
+        aiUsed: assistantQuota.used,
+        aiLimit: assistantQuota.limit,
+      }
+    },
+  }
+}
+
 type QueueEffects = import('@veren/effects').Effects<PostizPayloadMap>
 
 /** 持有者的队列（未开即装配错误 fail loud）/ the holder's queue (unopened = an assembly error, fail loud) */
@@ -531,15 +866,21 @@ async function advanceRepeatOf(faces: PostizFaces, root: PostRow): Promise<boole
 
 /** 单一 effect 收线（G13 规则 3）：定义 → 工具 → 页面；失败逆序回滚 /
  * the single effect owns the wiring (G13 rule 3): definition → tools → pages; failures roll back in reverse */
-function wireApp(ctx: Context, faces: PostizFaces, hold: QueueHolder): void {
+function wireApp(ctx: Context, faces: PostizFaces, hold: QueueHolder, plan: PlanTier): void {
   ctx.effect(() => {
     const done: Array<() => void> = []
     try {
       done.push(ctx.apps.register(APP_DEFINITION, ctx))
-      bindPostizRuntime({ tools: fullTools(faces, hold), store: { posts: () => faces.storage.posts() } })
+      bindPostizRuntime({ tools: fullTools(faces, hold, plan), store: pageStoreOf(faces, plan) })
       const pages = ctx.apps.pages(APP_ID, ctx)
       done.push(pages.register(CalendarPage, CalendarMeta))
       done.push(pages.register(PostPage, PostMeta))
+      done.push(pages.register(AnalyticsPage, AnalyticsMeta))
+      done.push(pages.register(MediaLibraryPage, MediaMeta))
+      done.push(pages.register(SettingsPage, SettingsMeta))
+      done.push(pages.register(PreviewPage, PreviewMeta))
+      done.push(pages.register(BillingPage, BillingMeta))
+      done.push(pages.register(AgentPage, AgentMeta))
     } catch (error: unknown) {
       for (const dispose of done.reverse()) dispose()
       throw error
@@ -549,7 +890,7 @@ function wireApp(ctx: Context, faces: PostizFaces, hold: QueueHolder): void {
 }
 
 /** 工具绑定：读 + 写 + 渠道治理 + 外围触达，全部换全名 / the tool bindings: reads, writes, channel governance and peripheral reach, all renamed to full names */
-function fullTools(faces: PostizFaces, hold: QueueHolder): ToolDefinition[] {
+function fullTools(faces: PostizFaces, hold: QueueHolder, plan: PlanTier): ToolDefinition[] {
   return [
     ...createPostizReadTools(readBindingsOf(faces)),
     ...createPostizWriteTools(writeBindingsOf(faces)),
@@ -557,6 +898,10 @@ function fullTools(faces: PostizFaces, hold: QueueHolder): ToolDefinition[] {
     ...createPostizPeripheralTools(peripheralBindingsOf(faces, hold)),
     ...createPostizApiKeyTools(apiKeyBindingsOf(faces)),
     ...createPostizMediaTools(mediaBindingsOf(faces, hold)),
+    ...createPostizAnalyticsTools(analyticsBindingsOf(faces)),
+    ...createPostizAutopostTools(autopostBindingsOf(faces)),
+    ...createPostizWorkspaceTools(workspaceBindingsOf(faces, plan)),
+    ...createPostizAssistantTools(assistantBindingsOf(faces, plan)),
   ].map(renameToolFull)
 }
 

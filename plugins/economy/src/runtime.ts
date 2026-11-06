@@ -23,7 +23,7 @@ import {
   AccountSchema, ApprovalSchema, BaselineSchema, CandidateSchema, ConnectorSchema, ConsumptionSchema,
   CraftSchema, DeliverySchema, EntrySchema, ExplorationSchema, HoldSchema, LicenseSchema, ListingSchema,
   NegotiationSchema, NicheSchema, OrderSchema, ParametersSchema, QuestSchema, ReputationSchema,
-  SettlementSchema, SessionBindingSchema, TransactionSchema, TrialSchema, UsageSchema, VersionSchema, AllowanceSchema,
+  SettlementSchema, SessionBindingSchema, OperatorReadSchema, TransactionSchema, TrialSchema, UsageSchema, VersionSchema, AllowanceSchema,
 } from '@veren/economy-store'
 import type {
   EconomyAccountEntity, EconomyApprovalEntity, EconomyAllowanceEntity, EconomyBaselineEntity,
@@ -32,7 +32,7 @@ import type {
   EconomyLicenseEntity, EconomyListingEntity, EconomyNegotiationEntity, EconomyNicheEntity,
   EconomyOrderEntity, EconomyParametersEntity, EconomyQuestEntity, EconomyReputationEntity,
   EconomySessionBindingEntity, EconomySettlementEntity, EconomyTransactionEntity, EconomyTrialEntity, EconomyUsageEntity,
-  EconomyVersionEntity,
+  EconomyVersionEntity, EconomyOperatorReadEntity,
 } from '@veren/economy-store'
 import type { EconomyConfig } from './config.ts'
 
@@ -58,6 +58,7 @@ export interface EconomyRepos {
   readonly usage: Repository<EconomyUsageEntity>
   readonly parameters: Repository<EconomyParametersEntity>
   readonly sessionBindings: Repository<EconomySessionBindingEntity>
+  readonly operatorReads: Repository<EconomyOperatorReadEntity>
   readonly niches: Repository<EconomyNicheEntity>
   readonly candidates: Repository<EconomyCandidateEntity>
   readonly trials: Repository<EconomyTrialEntity>
@@ -93,6 +94,7 @@ export function repositoriesOf(manager: EntityManager): EconomyRepos {
     usage: manager.getRepository(UsageSchema),
     parameters: manager.getRepository(ParametersSchema),
     sessionBindings: manager.getRepository(SessionBindingSchema),
+    operatorReads: manager.getRepository(OperatorReadSchema),
     niches: manager.getRepository(NicheSchema),
     candidates: manager.getRepository(CandidateSchema),
     trials: manager.getRepository(TrialSchema),

@@ -36,6 +36,12 @@ Veren 客户端插件，实现经济设计的一个主面板与一个侧栏入�
 - 页签是真正的 `tablist`（`role="tab"`、`aria-selected`、roving `tabIndex`），响应方向键与 Home/End。
 - 切换执行主体会重置屏幕、丢弃上一个主体在途的响应（`EconomySource` 的序号守卫），并按主体重挂载屏幕，
   草稿不会跨主体泄漏。
+- 选中主体后，面板的**以当前主体打开任务页**按钮会经部署的页面会话远端（`appHost/open`）打开
+  `/apps/economy/quests/?personId=…&controllerId=…`，页面会话因此一开始就绑定到该人，其模型用量也归到该人。
+  部署没有挂载该远端时，按钮如实显示「此部署没有可用的页面会话」，而不是静默失败。
+- 主体区还会列出所有已开账户的身份（`GET /economy/api/identities`，只含 id，绝不含余额），运营者可以直接
+  选中要查看的身份，不必手打不透明 id。缺身份返回 `ECON_IDENTITY_REQUIRED`，面板提示补全两个字段；真正的
+  跨主体读取仍返回 `ECON_FORBIDDEN`。
 - 所有可见文案来自本地化词典；两种语言键完全一致。
 - 动效只有一个过渡，在 `prefers-reduced-motion: reduce` 下坍缩为直接切换。
 

@@ -82,6 +82,14 @@ export async function mount(service: EconomyService, actors: ActorDirectory, req
 }
 
 /** Read one person's wallet and budget; only their own. 读某个人的钱包与预算；只能是自己的。 */
+export async function identities(service: EconomyService): Promise<ApiResponse> {
+  try {
+    return ok(await service.ledger.directory())
+  } catch (error: unknown) {
+    return fail(error)
+  }
+}
+
 export async function wallet(service: EconomyService, actors: ActorDirectory, request: ApiRequest): Promise<ApiResponse> {
   try {
     const caller = actors.require(request.headers)

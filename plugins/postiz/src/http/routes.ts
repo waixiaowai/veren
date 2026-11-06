@@ -38,6 +38,26 @@ export interface GatewayFaces {
   readonly apiKeys: () => ReadonlyArray<Record<string, unknown>>
   /** 注销一把接口密钥 / revokes one API key */
   readonly revokeApiKey: (keyId: string) => Promise<Record<string, unknown>>
+  /** 生成本周期用量与额度 / this period's generation usage and cap */
+  readonly assistantQuota: () => { readonly allowed: boolean, readonly used: number, readonly limit: number }
+  /** 成员列表 / the member list */
+  readonly members: () => ReadonlyArray<Record<string, unknown>>
+  /** 邀请成员 / invites a member */
+  readonly inviteMember: (email: string, role: string) => Promise<Record<string, unknown>>
+  /** 停用或启用成员 / disables or enables a member */
+  readonly setMemberState: (membershipId: string, disabled: boolean) => Promise<Record<string, unknown>>
+  /** 一个内容的评论（带锚点状态）/ one content's comments (with anchor states) */
+  readonly comments: (postId: string) => ReadonlyArray<Record<string, unknown>>
+  /** 自动发布规则列表 / the auto-publish rules */
+  readonly autopostList: () => ReadonlyArray<Record<string, unknown>>
+  /** 新建或更新一条规则 / creates or updates one rule */
+  readonly autopostSet: (input: Record<string, unknown>) => Promise<Record<string, unknown>>
+  /** 跑一条规则 / runs one rule */
+  readonly autopostRun: (ruleId: string) => Promise<{ created: string[], skipped: string[] }>
+  /** 删除一条规则 / deletes one rule */
+  readonly autopostDelete: (ruleId: string) => Promise<{ deleted: boolean }>
+  /** 渠道指标（天数夹取在服务内）/ the channel metrics (the day range is clamped in the service) */
+  readonly analytics: (channelId: string, days: number | undefined) => Promise<Record<string, unknown>>
   /** 媒体素材列表 / the media asset list */
   readonly mediaList: () => ReadonlyArray<Record<string, unknown>>
   /** 入库一个媒体素材 / ingests one media asset */
@@ -57,6 +77,8 @@ export interface GatewayRequest {
   readonly path: string
   /** 已解析的 JSON 体（GET 为 undefined）/ the parsed JSON body (undefined for GET) */
   readonly body?: unknown
+  /** 查询串（相对路径上的 `?` 段已由挂载层保留）/ the query string (the mount keeps the `?` segment of the relative path) */
+  readonly query?: Readonly<Record<string, string>>
 }
 
 /** 路由处理（可测的纯入口）/ the route dispatch (a testable pure entry) */
@@ -71,23 +93,58 @@ export async function handleGateway(faces: GatewayFaces, request: GatewayRequest
 /** 分发 / dispatch */
 async function dispatch(faces: GatewayFaces, request: GatewayRequest): Promise<GatewayResponse> {
   const path = normalizePath(request.path)
-  if (path === '/calendar' && request.method === 'GET') return ok(calendarOf(faces))
-  if (path === '/channels' && request.method === 'GET') return ok({ channels: channelsOf(faces) })
-  if (path === '/submit' && request.method === 'POST') return ok(await faces.submit(submitInputOf(faces, request.body)))
-  if (path === '/reschedule' && request.method === 'POST') return ok(await faces.schedule(scheduleInputOf(faces, request.body)))
-  if (path === '/channel-action' && request.method === 'POST') return ok(await channelActionOf(faces, request.body))
-  if (path === '/channel-connect' && request.method === 'POST') return ok(await channelConnectOf(faces, request.body))
-  if (path === '/webhooks' && request.method === 'GET') return ok({ webhooks: faces.webhooks() })
+  const route = ROUTES.find((entry) => entry.method === request.method && entry.path === path)
+  if (route !== undefined) return await route.handle(faces, request)
   if (path === '/webhook' && request.method === 'POST') return ok(await setWebhookOf(faces, request.body))
   if (path === '/webhook-delete' && request.method === 'POST') return ok(await deleteWebhookOf(faces, request.body))
-  if (path === '/mail' && request.method === 'GET') return ok({ mails: faces.mailOutbox() })
-  if (path === '/media' && request.method === 'GET') return ok({ media: faces.mediaList() })
-  if (path === '/media' && request.method === 'POST') return ok(await faces.mediaIngest(mediaInputOf(request.body)))
-  if (path === '/media-delete' && request.method === 'POST') return ok(await faces.mediaDelete(requiredString(objectOf(request.body)['mediaId'])))
-  if (path === '/api-key' && request.method === 'POST') return ok(await faces.mintApiKey(apiKeyInputOf(request.body)))
-  if (path === '/api-keys' && request.method === 'GET') return ok({ keys: faces.apiKeys() })
-  if (path === '/api-key-revoke' && request.method === 'POST') return ok(await faces.revokeApiKey(requiredString(objectOf(request.body)['keyId'])))
+  if (path === '/member-invite' && request.method === 'POST') return ok(await inviteMemberOf(faces, request.body))
+  if (path === '/member-state' && request.method === 'POST') return ok(await setMemberStateOf(faces, request.body))
+  if (path === '/analytics' && request.method === 'GET') return ok(await faces.analytics(analyticsChannelOf(request.query), analyticsDaysOf(request.query)))
   return { status: 404, body: { ok: false, error: { code: 'NOT_FOUND', message: `没有这条网关路由：${request.method} ${path}` } } }
+}
+
+/** 一条路由（静态路径 + 方法）/ one route (a static path plus its method) */
+interface Route {
+  readonly method: 'GET' | 'POST'
+  readonly path: string
+  readonly handle: (faces: GatewayFaces, request: GatewayRequest) => Promise<GatewayResponse>
+}
+
+/** 静态路由表（简单转发；带查询或特殊入参的留在 dispatch 里）/ the static route table (plain forwarding; the ones with a query or a special input stay in dispatch) */
+const ROUTES: readonly Route[] = [
+  { method: 'GET', path: '/calendar', handle: async (faces) => ok(calendarOf(faces)) },
+  { method: 'GET', path: '/channels', handle: async (faces) => ok({ channels: channelsOf(faces) }) },
+  { method: 'GET', path: '/members', handle: async (faces) => ok({ members: faces.members() }) },
+  { method: 'GET', path: '/assistant/quota', handle: async (faces) => ok(faces.assistantQuota()) },
+  { method: 'GET', path: '/comments', handle: async (faces, request) => ok({ comments: faces.comments(requiredString(request.query?.['postId'])) }) },
+  { method: 'GET', path: '/webhooks', handle: async (faces) => ok({ webhooks: faces.webhooks() }) },
+  { method: 'GET', path: '/api-keys', handle: async (faces) => ok({ keys: faces.apiKeys() }) },
+  { method: 'GET', path: '/media', handle: async (faces) => ok({ media: faces.mediaList() }) },
+  { method: 'GET', path: '/mail', handle: async (faces) => ok({ mails: faces.mailOutbox() }) },
+  { method: 'GET', path: '/autopost', handle: async (faces) => ok({ rules: faces.autopostList() }) },
+  { method: 'POST', path: '/submit', handle: async (faces, request) => ok(await faces.submit(submitInputOf(faces, request.body))) },
+  { method: 'POST', path: '/reschedule', handle: async (faces, request) => ok(await faces.schedule(scheduleInputOf(faces, request.body))) },
+  { method: 'POST', path: '/channel-action', handle: async (faces, request) => ok(await channelActionOf(faces, request.body)) },
+  { method: 'POST', path: '/channel-connect', handle: async (faces, request) => ok(await channelConnectOf(faces, request.body)) },
+  { method: 'POST', path: '/api-key', handle: async (faces, request) => ok(await faces.mintApiKey(apiKeyInputOf(request.body))) },
+  { method: 'POST', path: '/api-key-revoke', handle: async (faces, request) => ok(await faces.revokeApiKey(requiredString(objectOf(request.body)['keyId']))) },
+  { method: 'POST', path: '/media', handle: async (faces, request) => ok(await faces.mediaIngest(mediaInputOf(request.body))) },
+  { method: 'POST', path: '/media-delete', handle: async (faces, request) => ok(await faces.mediaDelete(requiredString(objectOf(request.body)['mediaId']))) },
+  { method: 'POST', path: '/autopost', handle: async (faces, request) => ok(await faces.autopostSet(objectOf(request.body))) },
+  { method: 'POST', path: '/autopost-run', handle: async (faces, request) => ok(await faces.autopostRun(requiredString(objectOf(request.body)['ruleId']))) },
+  { method: 'POST', path: '/autopost-delete', handle: async (faces, request) => ok(await faces.autopostDelete(requiredString(objectOf(request.body)['ruleId']))) },
+]
+
+/** 邀请成员入参 / the member-invite input */
+async function inviteMemberOf(faces: GatewayFaces, body: unknown): Promise<Record<string, unknown>> {
+  const input = objectOf(body)
+  return await faces.inviteMember(requiredString(input['email']), input['role'] === 'ADMIN' ? 'ADMIN' : 'USER')
+}
+
+/** 成员状态入参 / the member-state input */
+async function setMemberStateOf(faces: GatewayFaces, body: unknown): Promise<Record<string, unknown>> {
+  const input = objectOf(body)
+  return await faces.setMemberState(requiredString(input['membershipId']), input['disabled'] === true)
 }
 
 /** 路径归一（去尾斜杠，根路径视作空）/ path normalization (drops a trailing slash; the root becomes empty) */
@@ -190,6 +247,21 @@ async function channelConnectOf(faces: GatewayFaces, body: unknown): Promise<{ c
     optionalString(input['instanceUrl']),
   )
   return { channel: publicChannelOf(result.integration), updated: result.updated }
+}
+
+/** 查询串里的渠道 id / the channel id from the query */
+function analyticsChannelOf(query: Readonly<Record<string, string>> | undefined): string {
+  const value = query?.['channelId']
+  if (value === undefined || value.length === 0) throw new Error('VALIDATION_FAILED: 缺少 channelId 查询参数')
+  return value
+}
+
+/** 查询串里的天数 / the day count from the query */
+function analyticsDaysOf(query: Readonly<Record<string, string>> | undefined): number | undefined {
+  const value = query?.['days']
+  if (value === undefined || value.length === 0) return undefined
+  const parsed = Number.parseInt(value, 10)
+  return Number.isFinite(parsed) ? parsed : undefined
 }
 
 /** 媒体入库入参 / the media ingest input */

@@ -62,17 +62,36 @@ async function publishListing(harness: Harness, author: ReturnType<typeof party>
 }
 
 describe('identity and ownership', () => {
-  it('refuses a private read with no identity and another person with ECON_FORBIDDEN', async () => {
+  it('tells a missing identity apart from a foreign read', async () => {
     const harness = await boot()
     try {
       const alice = party('alice')
       const http = new EconomyHttp(harness.economy, harness.economy.actors)
-      expect(codeOf(await http.handle(get('/wallet', null)))).toBe('ECON_FORBIDDEN')
+      expect(codeOf(await http.handle(get('/wallet', null)))).toBe('ECON_IDENTITY_REQUIRED')
       const foreign = await http.handle(get('/wallet', alice, { personId: party('bob').personId }))
       expect(foreign.status).toBe(403)
       expect(codeOf(foreign)).toBe('ECON_FORBIDDEN')
       const own = await http.handle(get('/wallet', alice))
       expect(dataOf<{ readonly personId: string }>(own).personId).toBe(alice.personId)
+    } finally {
+      await harness.dispose()
+    }
+  })
+
+  it('lists the person directory as ids only, so a founder can pick a subject to inspect', async () => {
+    const harness = await boot()
+    try {
+      const alice = party('alice')
+      const bob = party('bob')
+      await credit(harness, alice, 100)
+      await credit(harness, bob, 100)
+      const http = new EconomyHttp(harness.economy, harness.economy.actors)
+      const entries = dataOf<readonly { readonly personId: string; readonly controllerId: string }[]>(
+        await http.handle(get('/identities', null)),
+      )
+      expect(entries).toContainEqual({ personId: alice.personId, controllerId: alice.controllerId })
+      expect(entries).toContainEqual({ personId: bob.personId, controllerId: bob.controllerId })
+      expect(Object.keys(entries[0] ?? {})).toEqual(['personId', 'controllerId'])
     } finally {
       await harness.dispose()
     }

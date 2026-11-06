@@ -72,7 +72,7 @@ export class ActorDirectory {
    */
   require(headers: Readonly<Record<string, string>>): Caller {
     const caller = this.resolver(headers)
-    if (caller === undefined) throw economyError('forbidden', 'the request carries no identity', {})
+    if (caller === undefined) throw economyError('identityRequired', 'the request carries no identity', {})
     return caller
   }
 

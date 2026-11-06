@@ -413,6 +413,31 @@
         "report",
         "运营分析"
       ]
+    },
+    "@veren/postiz-bundle": {
+      "title": {
+        "en": "Content Schedule (Postiz)",
+        "zh": "内容排期（Postiz）"
+      },
+      "description": {
+        "en": "Plans and publishes content across platforms the way the Postiz design specifies: content groups with per-channel items, a durable delivery queue with retry and repeat chains, a publishing store that stays the single schedule fact, webhook delivery with HMAC signatures and an internal-address guard, transactional mail with preferences, a media library behind a readiness gate, per-channel analytics, feed automation that never bypasses the review, and a browser panel over the same gateway its tools use. Skip it when nothing is to be published or scheduled from this host.",
+        "zh": "按 Postiz 设计方案跨平台排期与发布：内容组与按渠道的内容项、带重试与重复链的持久投递队列、以发布库为唯一排期事实、带 HMAC 签名与内网地址拦截的 Webhook 投递、带偏好的事务邮件、带就绪闸门的媒体库、按渠道的指标、不绕过复核的订阅源自动化，以及与其工具共用同一网关的浏览器面板。本机没有要排期或发布的内容时不要安装。"
+      },
+      "category": "automation",
+      "labels": [
+        "official"
+      ],
+      "keywords": [
+        "postiz",
+        "schedule",
+        "publish",
+        "content",
+        "social",
+        "webhook",
+        "analytics",
+        "排期",
+        "发布"
+      ]
     }
   }
 }

@@ -14,7 +14,7 @@
  * @module @veren/economy/http-handlers-admin
  */
 
-import type { Environment } from '@veren/economy-domain'
+import { economyError, type Environment } from '@veren/economy-domain'
 import type { EconomyService } from './service.ts'
 import type { ActorDirectory } from './http-actors.ts'
 import { partyOf } from './http-actors.ts'
@@ -22,6 +22,16 @@ import type { ApiRequest, ApiResponse } from './http-router.ts'
 import { fail, fieldOf, listFieldOf, numberFieldOf, ok, queryOf, recordOf } from './http-helpers.ts'
 
 /** List one author's production orders. 列某个作者的生产单。 */
+export async function godView(service: EconomyService, request: ApiRequest): Promise<ApiResponse> {
+  try {
+    if (!service.economyConfig.operatorView) throw economyError('forbidden', 'the founder view is disabled', {})
+    const operatorId = request.headers['x-economy-actor'] ?? 'operator_panel'
+    return ok(await service.operator.godView({ operatorId }))
+  } catch (error: unknown) {
+    return fail(error)
+  }
+}
+
 export async function listCraft(service: EconomyService, request: ApiRequest): Promise<ApiResponse> {
   try {
     return ok(await service.crafts.list({ authorId: queryOf(request.query, 'authorId') ?? '' }))

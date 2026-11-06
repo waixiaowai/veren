@@ -12,6 +12,8 @@ import type { ScheduleRequest, ScheduleResult, SubmitInput, SubmitResult, Workfl
 import type { IntegrationRow, PostRow } from './store/rows.ts'
 import type { PublishingStorage } from './store/store.ts'
 import type { SubmitFaces } from './authoring/submit.ts'
+import { assertContentQuota } from './billing/quota.ts'
+import type { BillingMode } from './billing/quota.ts'
 import type { SchedulerFaces } from './scheduling/scheduler.ts'
 import type { ChannelAction } from './channel/governance.ts'
 
@@ -61,7 +63,14 @@ export function assembleFaces(args: AssembleArgs): PostizFaces {
   const { storage, registry, workflows } = args
   const nowUtc = (): string => new Date().toISOString()
   const startWorkflows = (rootPostIds: readonly string[], publishAtUtc: string): Promise<boolean[]> => startWorkflowsOf(args, rootPostIds, publishAtUtc)
-  const submitFaces = { store: storage, registry, startWorkflows, nowUtc }
+  const submitFaces = {
+    store: storage,
+    registry,
+    startWorkflows,
+    nowUtc,
+    /** 内容组月配额（P2）：自建模式不计数，配置模式按档位判定 / the monthly content-group quota (P2): self-hosted counts nothing; configured mode judges by tier */
+    assertContentQuota: (organizationId: string) => assertContentQuotaOf(args, storage, organizationId, nowUtc),
+  }
   const schedulerFaces = { store: storage, workflows, nowUtc }
   const channelFaces = assembleChannelFaces(args)
   return {
@@ -111,6 +120,10 @@ export interface AssembleArgs {
   readonly workflows: WorkflowRegistry & { enqueueOccurrence: (rootPostId: string, occurrence: number, waitMs: number) => Promise<void> }
   /** 需重连通知（入口绑定任务中心）/ the reconnect notice (the entry binds the task center) */
   readonly notifyReconnect?: (row: IntegrationRow, reason: string) => Promise<void>
+  /** 套餐档位（缺省 STANDARD）/ the plan tier (STANDARD by default) */
+  readonly plan?: PlanTier
+  /** 计费模式（缺省 configured；selfhost=全部放行，P4）/ the billing mode (configured by default; selfhost allows everything, P4) */
+  readonly billingMode?: BillingMode
 }
 
 /** 单组织部署的套餐档位（联网计费前的静态档位）/ the plan tier of a single-tenant deployment (static until billing wires in) */
@@ -159,4 +172,21 @@ export async function deleteGroupOf(args: AssembleArgs, organizationId: string, 
 /** provider 判别 / the provider resolver */
 function providerOf(storage: PublishingStorage, integrationId: string, organizationId: string): string | undefined {
   return storage.integrations().find((row) => row.id === integrationId && row.organizationId === organizationId && row.deletedAt === undefined)?.providerIdentifier
+}
+
+/** 内容组月配额的绑定：自建模式放行（P4），配置模式按档位判定（P2）/
+ * the content-quota binding: self-hosted allows everything (P4); configured mode
+ * judges by tier (P2) */
+function assertContentQuotaOf(
+  args: AssembleArgs,
+  storage: PublishingStorage,
+  organizationId: string,
+  nowUtc: () => string,
+): void {
+  if (args.billingMode !== 'configured') return
+  assertContentQuota({
+    store: storage,
+    planOf: () => args.plan ?? 'STANDARD',
+    nowUtc,
+  }, organizationId)
 }

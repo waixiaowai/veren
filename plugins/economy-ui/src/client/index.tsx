@@ -22,7 +22,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
-import { EconomyClient, type Subject } from './api.ts'
+import { EconomyClient, type IdentityEntry, type Subject } from './api.ts'
+import type { GodView } from './types.ts'
 import { enCopy, NS, zhCopy, type EconomyKey } from './locales.ts'
 import { EconomyPanel, type EconomyInjected } from './panel.tsx'
 import { EconomySource } from './source.ts'
@@ -36,6 +37,11 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 
 /** Sidebar and main-panel identity of the panel. 面板的侧栏与主面板标识。 */
 const PANEL_ID = 'economy' as MainPanelId
+
+/** The minimal face of the app-page remote this panel uses to open a page session. 面板用来打开页面会话的最小远端面。 */
+interface PageOpener {
+  open(appId: string, url?: string): Promise<unknown>
+}
 
 /** Where the acting subject is remembered across reloads. 执行主体在刷新之间记住的位置。 */
 const SUBJECT_KEY = 'veren.economy.subject'
@@ -135,7 +141,21 @@ export function apply(ctx: Context): void {
       await baseActions.applySubject(subject)
     },
   }
+  // 页面会话是可选能力且由另一插件在更晚的 apply 里挂载命名空间：入口在点击时解析，缺席时返回 false，
+  // 面板据此显示"此部署没有可用的页面会话"，而不是假装打开。
+  // Page sessions are optional and mounted by another plugin's later apply: resolve the namespace
+  // at click time; absence answers false and the panel says the deployment has none.
+  const openPage = async (url: string): Promise<boolean> => {
+    const appHost = ctx.get('remote.appHost') as PageOpener | undefined
+    if (appHost === undefined) return false
+    await appHost.open('economy', url)
+    return true
+  }
   ctx.effect(() => ctx.locale.register(NS, { zh: zhCopy, en: enCopy }), 'economy-ui:dictionaries')
   installStyles(ctx)
-  registerSlots(ctx, () => ({ hooks: { economy: source.observable }, actions }))
+  registerSlots(ctx, () => ({
+    hooks: { economy: source.observable }, actions, openPage,
+    loadIdentities: async () => await client.identities<readonly IdentityEntry[]>(),
+    loadGodView: async () => await client.operator<GodView>(),
+  }))
 }

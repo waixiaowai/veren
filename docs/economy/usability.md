@@ -25,7 +25,7 @@ lastUpdated: 2026-11-06
 
 结构面已可机器复核：`plugins/economy/tests/usability.spec.ts` 对 UT-1 至 UT-5 断言动作数（2、3、3、5、5）与决定事实在提交前可见（冻结奖励、报价总价、状态迁移、VC 与 token 额度并列、超限挂起且不扣款）。这不等于阈值达标——完成率、错误数与 SEQ 仍只能来自真人试运行；该用例防止的是「路径变长或决定事实消失」这类回归。
 
-试运行记录口径：每名用户先做一次练习任务，再依次完成 UT-1 至 UT-5；记录完成/失败、误路、求助次数、SEQ 五分制与耗时；失败任务记录停在哪一步、屏幕上缺什么。首测后据此校准目标值，不预先填写虚构分钟数。
+试运行记录口径：每名用户先做一次练习任务，再依次完成 UT-1 至 UT-5；记录完成/失败、误路、求助次数、SEQ 七分制（1–7）与耗时；失败任务记录停在哪一步、屏幕上缺什么。首测后据此校准目标值，不预先填写虚构分钟数。播种夹具、主持脚本、任务卡与记录表见[真人试运行包](./usability-trial/)——用 `plugins/economy/scripts/seed-trial.mjs` 一条命令即可得到完整起点，记录表用 `plugins/economy/scripts/trial-report-cli.mjs` 从 CSV 复算三项指标，前提与可完成性由 `tests/usability-trial.spec.ts` 守住。
 
 ## 3. Economy Metrics
 

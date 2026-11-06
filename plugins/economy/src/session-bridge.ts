@@ -43,6 +43,28 @@ export function tokenUsageOf(value: unknown): ModelUsage | undefined {
 }
 
 /**
+ * Attribute one committed model response to its bound session's person.
+ *
+ * A session without a binding, or a projection without the four buckets, records
+ * nothing: the bridge never invents an owner and never turns an unreadable
+ * projection into a zero cost.
+ * @param runtime - the activated runtime.
+ * @param sessionId - the host session id.
+ * @param projectionValue - the host's `tokenUsage` projection value, unvalidated.
+ * @returns true when one usage row was written.
+ */
+export async function attributeSessionUsage(
+  runtime: EconomyRuntime, sessionId: string, projectionValue: unknown,
+): Promise<boolean> {
+  const usage = tokenUsageOf(projectionValue)
+  if (usage === undefined) return false
+  const recorded = await recordSessionUsage(runtime, {
+    sessionId, cumulative: usage, reported: !isUsageEmpty(usage),
+  })
+  return recorded !== undefined
+}
+
+/**
  * Mount the bridge on the host's session projection service.
  *
  * `sessionProjections` is optional: a host without it still runs the economy and
@@ -56,11 +78,8 @@ export function mountSessionUsageBridge(ctx: Context, runtimeOf: () => EconomyRu
   ctx.inject(['sessionProjections'], injected => {
     injected.effect(() => injected.on('session/event', (session: Session, event: SessionEvent) => {
       if (event.type !== 'assistant/message') return
-      const usage = tokenUsageOf(injected.sessionProjections.snapshot(session).values['tokenUsage'])
-      if (usage === undefined) return
-      void recordSessionUsage(runtimeOf(), {
-        sessionId: session.id, cumulative: usage, reported: !isUsageEmpty(usage),
-      }).catch((error: unknown) => {
+      const projection = injected.sessionProjections.snapshot(session).values['tokenUsage']
+      void attributeSessionUsage(runtimeOf(), session.id, projection).catch((error: unknown) => {
         if (warned) return
         warned = true
         process.stderr.write(`economy: session usage attribution failed: ${error instanceof Error ? error.message : String(error)}\n`)

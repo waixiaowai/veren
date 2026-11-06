@@ -20,7 +20,16 @@ import type { PostizTranslate } from './panel-types.ts'
 import type { ChannelView, QuotaView } from './types.ts'
 
 /**
- * Render the page header: title, purpose, and the keyboard grammar.
+ * Render the page header: the title, what the page is for, and the three steps.
+ *
+ * A reader who has never seen this page must learn what it does without asking —
+ * so the purpose sentence and the three numbered steps are part of the header, not
+ * documentation elsewhere. The keyboard grammar stays, but as a labelled secondary
+ * line instead of an unexplained row of symbols.
+ * 页头：标题、这个页面是做什么的、以及三步上手。
+ *
+ * 第一次打开这个页面的人应当不用问就知道它做什么——因此用途句与三个步骤编号属于页头本身，而不是
+ * 别处的文档。键盘语法保留，但作为带标签的次要说明，而不是一行没有解释的符号。
  * @param props - the translator.
  * @returns the header.
  */
@@ -29,8 +38,33 @@ export function PanelHeader({ t }: { readonly t: PostizTranslate }) {
     <header className="pz-head">
       <h2 className="pz-title">{t('panelTitle')}</h2>
       <p className="pz-subtitle">{t('panelSubtitle')}</p>
-      <p className="pz-hint">{t('keyboardHint')}</p>
+      <p className="pz-purpose">{t('panelPurpose')}</p>
+      <Guide t={t} />
+      <p className="pz-hint"><span className="pz-hint-label">{t('keyboardHintLabel')}</span>{t('keyboardHint')}</p>
     </header>
+  )
+}
+
+/**
+ * Render the three-step guide: what to do first, second and third.
+ * @param props - the translator.
+ * @returns the numbered guide strip.
+ */
+function Guide({ t }: { readonly t: PostizTranslate }) {
+  const steps = [
+    { title: t('guideStep1Title'), body: t('guideStep1Body') },
+    { title: t('guideStep2Title'), body: t('guideStep2Body') },
+    { title: t('guideStep3Title'), body: t('guideStep3Body') },
+  ]
+  return (
+    <ol className="pz-guide">
+      {steps.map((step) => (
+        <li key={step.title} className="pz-guide-step">
+          <span className="pz-guide-title">{step.title}</span>
+          <span className="pz-guide-body">{step.body}</span>
+        </li>
+      ))}
+    </ol>
   )
 }
 
@@ -81,9 +115,11 @@ export interface PanelChannelsProps {
  */
 export function PanelChannels({ channels, quota, write, t }: PanelChannelsProps) {
   return (
-    <div>
+    <section className="pz-section" aria-labelledby="pz-channels-title">
+      <h3 id="pz-channels-title" className="pz-section-title">{t('channelsTitle')}</h3>
+      <p className="pz-section-hint">{t('channelsHint')}</p>
       <ChannelSection channels={channels} quota={quota} busyId={write.busyId} onAction={write.run} t={t} />
       {write.failure === undefined ? null : <p className="pz-error" role="alert">{write.failure}</p>}
-    </div>
+    </section>
   )
 }

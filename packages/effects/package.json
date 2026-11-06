@@ -3,8 +3,7 @@
   "displayName": "Veren Effects",
   "version": "0.1.0",
   "description": "Use when a feature must persist side effects durably and run them only after the triggering write lands: it queues rows inside the caller's transaction, coalesces per kind and key, retries with exponential backoff, defers via Later without counting a failure, keeps ordered kinds strict, and reports health only after three consecutive failures; skip it for fire-and-forget work that may be lost on a restart.",
-  "private": true,
-  "type": "module",
+    "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {

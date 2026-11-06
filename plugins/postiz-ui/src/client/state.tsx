@@ -85,6 +85,7 @@ export function EmptyState({ onNew, t }: { readonly onNew: () => void, readonly 
     <div className="pz-state">
       <h3 className="pz-state-title">{t('emptyTitle')}</h3>
       <p className="pz-state-body">{t('emptyBody')}</p>
+      <p className="pz-state-body pz-empty-steps">{t('emptySteps')}</p>
       <Button variant="primary" onClick={onNew}>{t('newContent')}</Button>
     </div>
   )

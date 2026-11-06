@@ -28,10 +28,29 @@ export interface LedgerApi {
   grantStarter(input: { readonly personId: string; readonly controllerId: string }): Promise<AccountId>
   /** Read the whole supply. 读全量供应。 */
   supply(): Promise<number>
+  /**
+   * List the person identities that already hold an account (id and controller
+   * only — never a balance). The panel uses it as a subject picker so an operator
+   * can find the identity to view without typing opaque ids.
+   *
+   * 列出已有账户的人身份（只含 id 与控制主体，绝不含余额）。面板用它做主体选择器，运营者取号查看时不必手打
+   * 不透明 id。
+   */
+  directory(): Promise<readonly DirectoryEntry[]>
 }
 
 /**
  * Build the ledger API over one runtime.
+ * @param runtime - the runtime.
+ * @returns the API.
+ */
+export interface DirectoryEntry {
+  readonly personId: string
+  readonly controllerId: string
+}
+
+/**
+ * The ledger HTTP API bound to one runtime.
  * @param runtime - the runtime.
  * @returns the API.
  */
@@ -53,5 +72,8 @@ export function ledgerApi(runtime: EconomyRuntime): LedgerApi {
       return accountId
     },
     supply: async () => await supplyOf(runtime),
+    directory: async () => (await runtime.repos.accounts.find())
+      .filter(account => account.owner_kind === 'person')
+      .map(account => ({ personId: account.owner_id, controllerId: account.controller_id })),
   }
 }

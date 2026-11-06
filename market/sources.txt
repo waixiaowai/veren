@@ -20,3 +20,4 @@
 @veren/opencode-go
 @veren/zhihu-ops-bundle
 @veren/mail-bundle
+@veren/postiz-bundle

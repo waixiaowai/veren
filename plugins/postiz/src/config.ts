@@ -22,6 +22,21 @@ export interface PostizConfig {
    * credentials there is no usable real platform, and none is ever faked.
    */
   mastodon: MastodonConfig
+  /**
+   * 计费：`auto`（缺省）在本仓这种没有支付方密钥的部署上走自建语义——全部放行并按
+   * 最高档呈现（billing.md P4）；`configured` 按所配档位判定配额；`selfhost` 显式同 auto 的自建语义。
+   * Billing: `auto` (the default) takes the self-hosted semantics on a deployment
+   * without payment credentials — everything is allowed and the highest tier is
+   * reported (billing.md P4); `configured` judges quota by the configured tier;
+   * `selfhost` states the self-hosted semantics explicitly.
+   */
+  billing: BillingConfig
+}
+
+/** 计费配置 / the billing config */
+export interface BillingConfig {
+  readonly mode: 'auto' | 'configured' | 'selfhost'
+  readonly plan: 'FREE' | 'STANDARD' | 'TEAM' | 'PRO' | 'ULTIMATE'
 }
 
 /** Mastodon 应用凭据 / the Mastodon application credentials */
@@ -47,6 +62,12 @@ export const Config: z<PostizConfig> = z.object({
     redirectUri: z.string().default('').description('OAuth 回调地址 / the OAuth redirect uri'),
     maxLength: z.number().default(500).description('字数上限 / the length cap'),
   }).description('Mastodon 兼容渠道的应用凭据 / the Mastodon-compatible channel credentials').default(MASTODON_OFF),
+  billing: z.object({
+    mode: z.union([z.const('auto'), z.const('configured'), z.const('selfhost')]).default('auto')
+      .description('计费模式：auto/selfhost 全部放行；configured 按档位判定 / the billing mode'),
+    plan: z.union([z.const('FREE'), z.const('STANDARD'), z.const('TEAM'), z.const('PRO'), z.const('ULTIMATE')])
+      .default('STANDARD').description('所配档位 / the configured tier'),
+  }).description('计费与配额 / billing and quota').default({ mode: 'auto', plan: 'STANDARD' }),
 })
 
 /** 直接可用的运行时默认（测试装配用）/ ready-to-use runtime defaults (test assembly) */
@@ -55,4 +76,5 @@ export const DEFAULTS: PostizConfig = {
   sweepIntervalMs: 60 * 60_000,
   kickIntervalMs: 2_000,
   mastodon: MASTODON_OFF,
+  billing: { mode: 'auto', plan: 'STANDARD' },
 }

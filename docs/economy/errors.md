@@ -27,6 +27,7 @@ lastUpdated: 2026-11-06
 | `ECON_CONFLICT_OF_INTEREST` | 自审或关联裁决 | 否 | 请选择无利益关系的审核者 |
 | `ECON_CRAFT_INVALID` | 产物、依赖或证据不完整 | 否 | 补齐标记的测试与声明 |
 | `ECON_FORBIDDEN` | 越权或跨主体访问 | 否 | 没有权限；返回自己的资产 |
+| `ECON_IDENTITY_REQUIRED` | 请求没有携带执行主体身份 | 否 | 补全人 id 与控制主体 id，或从已知主体中选择 |
 | `ECON_QUERY_INVALID` | 筛选或游标无效 | 否 | 清除无效筛选后重试 |
 | `ECON_REASON_REQUIRED` | 风险处置没有原因 | 否 | 填写可审计的处置原因 |
 | `ECON_STORAGE_UNAVAILABLE` | 持久化写面不可用 | 是 | 暂未提交；稍后以原请求键重试 |

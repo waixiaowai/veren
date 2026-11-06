@@ -126,6 +126,58 @@ describe('AC-17 to AC-20', () => {
   })
 })
 
+describe('AC-21', () => {
+  it('AC-21 keeps the default on a converged trial and refuses an exhausted budget', async () => {
+    const harness = await boot()
+    try {
+      const environment = {
+        observedInputs: ['summarise a PR'], environmentFacts: ['repo readable'],
+        acceptanceRefs: ['summary file'], budgetClass: 'small', evidenceVersion: 'v1',
+      }
+      const niche = await harness.economy.evolution.registerNiche(environment)
+      const author = party('author')
+      const first = await harness.economy.evolution.propose({
+        authorId: author.personId, nicheKey: niche.niche_key, capabilityKey: 'summarise-pr', assetKind: 'skill',
+        title: 'summary', artifactRef: 'artifact://ac21-a', versionLabel: '1', parentIds: [], motive: 'initial',
+      })
+      await harness.economy.evolution.trial({
+        actorId: author.personId, candidateId: first.id, budgetVc: 0, budgetTokens: 100, spentVc: 0,
+        spentTokens: 80, sampleSize: 3, acceptanceResults: ['passed', 'passed', 'passed'],
+        dimensions: { accepted: 3, rejected: 0, tokens: 200, externalCost: 0, humanInterventions: 0 },
+        evidenceRefs: ['session:ac21'], idempotencyKey: 'ac21-passed',
+      })
+      await harness.economy.evolution.promote({
+        nicheKey: niche.niche_key, candidateId: first.id, decisionBy: 'reviewer', evidenceRefs: ['ac21-passed'],
+      })
+      const second = await harness.economy.evolution.propose({
+        authorId: author.personId, nicheKey: niche.niche_key, capabilityKey: 'summarise-pr', assetKind: 'skill',
+        title: 'summary', artifactRef: 'artifact://ac21-b', versionLabel: '2', parentIds: [first.id], motive: 'cheaper',
+      })
+      const converged = await harness.economy.evolution.trial({
+        actorId: author.personId, candidateId: second.id, budgetVc: 0, budgetTokens: 100, spentVc: 0,
+        spentTokens: 60, sampleSize: 2, acceptanceResults: ['rejected', 'rejected'],
+        dimensions: { accepted: 0, rejected: 2, tokens: 120, externalCost: 0, humanInterventions: 0 },
+        evidenceRefs: ['session:ac21-failed'], idempotencyKey: 'ac21-failed',
+      })
+      expect(converged.verdict).toBe('failed')
+      expect(await errorCodeOf(harness.economy.evolution.promote({
+        nicheKey: niche.niche_key, candidateId: second.id, decisionBy: 'reviewer', evidenceRefs: ['ac21-failed'],
+      }))).toBe('ECON_EVIDENCE_INCOMPARABLE')
+      expect((await harness.economy.evolution.baseline({ nicheKey: niche.niche_key }))?.candidate_id).toBe(first.id)
+      expect(await errorCodeOf(harness.economy.evolution.trial({
+        actorId: author.personId, candidateId: second.id, budgetVc: 0, budgetTokens: 100, spentVc: 0,
+        spentTokens: 200, sampleSize: 2, acceptanceResults: ['passed'], evidenceRefs: ['session:ac21-over'],
+        idempotencyKey: 'ac21-over',
+      }))).toBe('ECON_TRIAL_BUDGET_EXCEEDED')
+      const changed = { ...environment, evidenceVersion: 'v2' }
+      const otherNiche = await harness.economy.evolution.registerNiche(changed)
+      expect(await harness.economy.evolution.baseline({ nicheKey: otherNiche.niche_key })).toBeUndefined()
+    } finally {
+      await harness.dispose()
+    }
+  })
+})
+
 describe('AC-15 and AC-16', () => {
   it('AC-15 keeps tokens separate from VC and marks unreported usage', async () => {
     const harness = await boot()

@@ -12,7 +12,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { ChannelRegistry } from '../src/channel/registry.ts'
 import { beginAuthorization, completeAuthorization } from '../src/channel/authorization.ts'
 import { applyChannelAction, refreshForRetry, renewExpiring, storeCredential } from '../src/channel/governance.ts'
-import { assertChannelQuota, quotaSnapshot, CHANNEL_QUOTA } from '../src/billing/quota.ts'
+import { assertChannelQuota, quotaSnapshot, CHANNEL_QUOTA, CONTENT_QUOTA } from '../src/billing/quota.ts'
 import { createMockAdapter } from '../src/channel/mock.ts'
 import { PublishingStorage } from '../src/store/store.ts'
 import type { IntegrationRow } from '../src/store/rows.ts'
@@ -80,7 +80,7 @@ describe('authorization — C1 quota', () => {
 
   it('reports the plan snapshot', async () => {
     const rig = await rigOf()
-    expect(quotaSnapshot({ store: rig.storage, planOf: () => 'FREE' }, 'main')).toEqual({ plan: 'FREE', limit: CHANNEL_QUOTA.FREE, used: 0 })
+    expect(quotaSnapshot({ store: rig.storage, planOf: () => 'FREE' }, 'main')).toEqual({ plan: 'FREE', limit: CHANNEL_QUOTA.FREE, used: 0, contentLimit: CONTENT_QUOTA.FREE })
   })
 })
 

@@ -40,11 +40,11 @@ export interface ChannelSectionProps {
 }
 
 /** The four governance actions, in the order the column shows them. 四个治理动作及其列内顺序。 */
-const CHANNEL_ACTIONS: readonly { readonly action: ChannelAction, readonly label: PostizPanelKey }[] = [
-  { action: 'disable', label: 'channelActionDisable' },
-  { action: 'enable', label: 'channelActionEnable' },
-  { action: 'disconnect', label: 'channelActionDisconnect' },
-  { action: 'reconnect', label: 'channelActionReconnect' },
+const CHANNEL_ACTIONS: readonly { readonly action: ChannelAction, readonly label: PostizPanelKey, readonly hint: PostizPanelKey }[] = [
+  { action: 'disable', label: 'channelActionDisable', hint: 'channelActionDisableHint' },
+  { action: 'enable', label: 'channelActionEnable', hint: 'channelActionEnableHint' },
+  { action: 'disconnect', label: 'channelActionDisconnect', hint: 'channelActionDisconnectHint' },
+  { action: 'reconnect', label: 'channelActionReconnect', hint: 'channelActionReconnectHint' },
 ]
 
 /** Props of one channel card. 单个渠道卡片的 props。 */

@@ -14,6 +14,8 @@ import type {} from '@deepseek-ai/dsh-host-webserver'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { handleGateway, type GatewayFaces } from './routes.ts'
 import { handlePublic, type PublicFaces } from '../api/public.ts'
+import type { GenerationEvent } from '../assistant/generate.ts'
+import { parseGenerationRequest, STREAM_SUBPATH, streamGeneration, type GenerationProposal } from './stream.ts'
 
 /** 网关注册前缀 / the gateway's registered prefix */
 export const GATEWAY_PREFIX = '/postiz/api'
@@ -28,14 +30,19 @@ const MAX_BODY_BYTES = 64 * 1024
  * Mounts the gateway: registration happens once webServer arrives (a fiber
  * effect owns it, so unload removes it automatically).
  */
-export function mountGateway(ctx: Context, faces: GatewayFaces, publicFaces?: PublicFaces): void {
+export function mountGateway(
+  ctx: Context,
+  faces: GatewayFaces,
+  publicFaces?: PublicFaces,
+  streamGenerate?: (request: GenerationProposal) => AsyncIterable<GenerationEvent>,
+): void {
   ctx.inject(['webServer'], (web: Context) => {
     web.effect(() => {
       const dispose = web.webServer.register({
         kind: 'prefix',
         path: GATEWAY_PREFIX,
         handler: async (request: IncomingMessage, response: ServerResponse) => {
-          await serveGateway(faces, request, response, GATEWAY_PREFIX, publicFaces)
+          await serveGateway(faces, request, response, GATEWAY_PREFIX, publicFaces, streamGenerate)
         },
       })
       return () => { dispose() }
@@ -54,10 +61,17 @@ export async function serveGateway(
   response: ServerResponse,
   prefix: string,
   publicFaces?: PublicFaces,
+  streamGenerate?: (request: GenerationProposal) => AsyncIterable<GenerationEvent>,
 ): Promise<void> {
   const method = request.method === 'POST' ? 'POST' : 'GET'
   const body = method === 'POST' ? await readJsonBody(request) : undefined
   const path = relativePath(request.url ?? '/', prefix)
+  const query = queryOf(request.url ?? '/')
+  /** 流式生成：先于普通网关分支（它自己写响应头与 body）/ streaming generation: before the plain gateway branch (it writes its own headers and body) */
+  if (streamGenerate !== undefined && path === STREAM_SUBPATH && method === 'POST') {
+    await streamGeneration(response, streamGenerate(parseGenerationRequest(body)))
+    return
+  }
   if (publicFaces !== undefined && path.startsWith(PUBLIC_SUBPATH)) {
     const result = await handlePublic(publicFaces, {
       method,
@@ -68,7 +82,7 @@ export async function serveGateway(
     write(response, result.status, result.body, result.headers)
     return
   }
-  const result = await handleGateway(faces, { method, path, ...(body === undefined ? {} : { body }) })
+  const result = await handleGateway(faces, { method, path, query, ...(body === undefined ? {} : { body }) })
   write(response, result.status, result.body)
 }
 
@@ -90,6 +104,16 @@ function relativePath(url: string, prefix: string): string {
   const pathname = url.split('?')[0] ?? '/'
   const rest = pathname.startsWith(prefix) ? pathname.slice(prefix.length) : pathname
   return rest.length === 0 ? '/' : rest
+}
+
+/** 查询串 → 键值表（重复键取第一个）/ the query string → a key/value map (a repeated key keeps the first) */
+function queryOf(url: string): Record<string, string> {
+  const raw = url.split('?')[1] ?? ''
+  const out: Record<string, string> = {}
+  for (const [key, value] of new URLSearchParams(raw)) {
+    if (out[key] === undefined) out[key] = value
+  }
+  return out
 }
 
 /** 读 JSON 体（超限即拒绝，不把整包读进内存）/ reads the JSON body (an oversized body is refused, never fully buffered) */

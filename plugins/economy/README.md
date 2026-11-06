@@ -46,6 +46,7 @@ Use it when a DSH deployment needs real economic circulation between people and 
 | `marketFeeBps` | `200` | Platform fee on purchases, in basis points, rounded up |
 | `craftReviewFee` | `20` | Non-refundable review fee per production order |
 | `autoSync` | `true` | Run the ORM schema diff on activation |
+| `operatorView` | `true` | Mount the read-only, audited founder view (`GET /economy/api/operator`); it can never move money, and a shared deployment should turn it off at the host boundary |
 | `requireEntities` | `true` | Refuse to activate when the shared data source lacks the economy entities and no own database is configured |
 | `databaseFile` | `economy.sqlite` | SQLite file the service opens itself when the shared `verenOrm` source has no economy entities (resolved against `DSH_HOME`); empty string forbids opening one |
 

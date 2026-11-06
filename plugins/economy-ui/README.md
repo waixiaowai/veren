@@ -43,6 +43,15 @@ an authorization decision — the Host decides what a request may do.
 - Switching the acting subject resets the screen, drops any in-flight response from the previous
   subject (sequence guard in `EconomySource`), and remounts the screen so drafts do not leak across
   subjects.
+- With a subject selected, the panel's **Open quests as this person** button asks the deployment's
+  page-session remote (`appHost/open`) to open `/apps/economy/quests/?personId=…&controllerId=…`, so
+  the page session starts bound to that person and its model usage is attributed to them. When the
+  deployment mounts no such remote the button answers with an honest "page sessions are unavailable"
+  line instead of failing silently.
+- The subject header also lists every identity that already holds an account (`GET
+  /economy/api/identities`, ids only — never balances), so an operator can pick the identity to
+  inspect instead of typing opaque ids. A missing identity answers `ECON_IDENTITY_REQUIRED` and the
+  panel asks for both fields; a real cross-subject read still answers `ECON_FORBIDDEN`.
 - Every visible string comes from the locale dictionaries; both languages carry the same keys.
 - Motion has one transition and collapses to a direct switch under `prefers-reduced-motion: reduce`.
 

@@ -96,3 +96,21 @@ pnpm --dir plugins/postiz-ui test
 - 允许对已发布行改期，并显式询问重发标志；该转换是否合法仍由网关裁决。
 - 面板用一段注入的样式表而不是 CSS Module，因为它在客户端打包器之外构建，而 `*.module.css` 是由那个打包器
   编译的。
+
+## 真机走查
+
+`tests/rules.spec.ts` 锁的是"源码里允许出现什么"，但页面到底排得对不对只有真浏览器能回答。
+证据脚本放在交付这两个包的组合包里：
+
+```powershell
+$key = ((Get-Content deepseek\.dsh\stable-entry.txt -Raw) -replace '.*apiKey=','').Trim()
+node plugins/postiz-bundle/scripts/verify-panel.mjs "http://127.0.0.1:3080/?apiKey=$key"
+```
+
+它用系统 Edge（Playwright Core 无头）打开稳定节点，点侧栏「内容排期」，断言标题、徽标数与行
+按钮数一致、行内字段、布局容纳、键盘提示、行可聚焦、控制台干净、新建对话框开/Esc 关、详情开/Esc
+关。脚本是只读的：从不提交、改期或删除。截图落在 `docs/evidence/postiz-panel.png`。
+
+**它已经抓到的问题**：固定高度的 flex 页面里，列表被 `flex-shrink` 压扁、溢出自己的盒子，渠道段
+画在最后几行上面。修复就是 `.pz-page > * { flex: 0 0 auto; }` 这条规则，规则测试与走查脚本现在都
+断言它。

@@ -35,6 +35,14 @@ export const PANEL_CSS = `
   padding: 16px; overflow: auto; font-family: var(--dsw-font-family);
   color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-base); }
 
+/* The page's sections never shrink. Without this rule the tall list is squeezed by
+   flex-shrink inside the fixed-height page: it then overflows its own box and the
+   channel section below is drawn on top of the last rows (real-browser defect found
+   by scripts/verify-panel.mjs). 页面各段禁止收缩：没有这条规则时，列表在固定高度的页面里
+   被 flex-shrink 压扁，溢出自己的盒子，下面的渠道段便画在最后几行上面（真机走查脚本
+   scripts/verify-panel.mjs 抓到的缺陷）。 */
+.pz-page > * { flex: 0 0 auto; }
+
 .pz-head { display: flex; flex-direction: column; gap: 4px; }
 .pz-title { margin: 0; font-size: var(--dsw-font-m-18-font-size); font-weight: 600;
   line-height: var(--dsw-font-m-18-line-height); color: var(--dsw-alias-label-primary); }
@@ -42,6 +50,25 @@ export const PANEL_CSS = `
   line-height: var(--dsw-font-xxs-12-line-height); color: var(--dsw-alias-label-tertiary); }
 .pz-hint { margin: 0; font-size: var(--dsw-font-xxxs-11-font-size);
   color: var(--dsw-alias-label-tertiary); }
+.pz-hint-label { margin-right: 6px; font-weight: 600; }
+.pz-purpose { margin: 0; font-size: var(--dsw-font-xxs-12-font-size); font-weight: 600;
+  color: var(--dsw-alias-label-secondary); }
+
+/* 三步上手：编号在左、说明在右，一行一步，读者不用猜先后 / the three steps: number left,
+   explanation right, one line each, so the order is never guessed. */
+.pz-guide { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 0; padding: 10px 12px;
+  list-style: none; border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px;
+  background: var(--dsw-alias-bg-l1); }
+.pz-guide-step { display: flex; gap: 8px; align-items: baseline; font-size: var(--dsw-font-xxs-12-font-size); }
+.pz-guide-title { flex: 0 0 auto; font-weight: 600; color: var(--dsw-alias-label-primary); white-space: nowrap; }
+.pz-guide-body { color: var(--dsw-alias-label-secondary); }
+
+.pz-section { display: flex; flex-direction: column; gap: 6px; }
+.pz-section-title { margin: 0; font-size: var(--dsw-font-s-14-font-size); font-weight: 600;
+  line-height: var(--dsw-font-s-14-line-height); color: var(--dsw-alias-label-primary); }
+.pz-section-hint { margin: 0; font-size: var(--dsw-font-xxs-12-font-size);
+  line-height: var(--dsw-font-xxs-12-line-height); color: var(--dsw-alias-label-tertiary); }
+.pz-empty-steps { margin-top: 4px; }
 
 /* One bar of actions: wrapping is the rule, because a translation may be twice
    as long as the source and a fixed width would cut a verb in half. 一行动作：

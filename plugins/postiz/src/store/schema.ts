@@ -13,12 +13,17 @@ import type { Domain } from '@deepseek-ai/dsh-storage-domain'
 import type { EffectRow } from '@veren/effects'
 import { z } from 'zod'
 import {
+  aiUsageRowSchema,
   apiKeyRowSchema,
+  autopostRuleRowSchema,
+  autopostSeenRowSchema,
+  commentRowSchema,
   attemptRowSchema,
   integrationRowSchema,
   mailOutboxRowSchema,
   mailPreferenceRowSchema,
   mediaRowSchema,
+  membershipRowSchema,
   oauthStateRowSchema,
   postErrorRowSchema,
   postRowSchema,
@@ -59,6 +64,11 @@ export const postizDomain = defineDomain({
     mail_outbox: domainTable<string, z.infer<typeof mailOutboxRowSchema>>(mailOutboxRowSchema),
     api_keys: domainTable<string, z.infer<typeof apiKeyRowSchema>>(apiKeyRowSchema),
     media: domainTable<string, z.infer<typeof mediaRowSchema>>(mediaRowSchema),
+    autopost_rules: domainTable<string, z.infer<typeof autopostRuleRowSchema>>(autopostRuleRowSchema),
+    autopost_seen: domainTable<string, z.infer<typeof autopostSeenRowSchema>>(autopostSeenRowSchema),
+    memberships: domainTable<string, z.infer<typeof membershipRowSchema>>(membershipRowSchema),
+    comments: domainTable<string, z.infer<typeof commentRowSchema>>(commentRowSchema),
+    ai_usage: domainTable<string, z.infer<typeof aiUsageRowSchema>>(aiUsageRowSchema),
   },
 })
 

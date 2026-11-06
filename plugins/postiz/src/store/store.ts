@@ -12,7 +12,12 @@ import type { Context } from '@deepseek-ai/cordis'
 import { POSTIZ_DOMAIN_NAME, postizDomain } from './schema.ts'
 import type { PostizStore } from './schema.ts'
 import type {
+  AiUsageRow,
   ApiKeyRow,
+  AutopostRuleRow,
+  AutopostSeenRow,
+  CommentRow,
+  MembershipRow,
   AttemptRow, IntegrationRow, MailOutboxRow, MailPreferenceRow, MediaRow, OauthStateRow,
   PostErrorRow, PostRow, WebhookDeliveryRow, WebhookRow,
 } from './rows.ts'
@@ -190,6 +195,61 @@ export class PublishingStorage {
   /** 一次媒体素材 write / one media asset put */
   async putMedia(row: MediaRow): Promise<void> {
     await this.opened().table('media').put(row.id, row)
+  }
+
+  /** 全部自动发布规则 / every auto-publish rule */
+  autopostRules(): AutopostRuleRow[] {
+    return [...this.opened().table('autopost_rules').entries()].map(([, row]) => row)
+  }
+
+  /** 一次规则 write / one rule put */
+  async putAutopostRule(row: AutopostRuleRow): Promise<void> {
+    await this.opened().table('autopost_rules').put(row.id, row)
+  }
+
+  /** 删一条规则（已发布条目留痕）/ deletes one rule (the published-entry rows stay) */
+  async deleteAutopostRule(id: string): Promise<void> {
+    await this.opened().table('autopost_rules').delete(id)
+  }
+
+  /** 全部已发布条目 / every published entry */
+  autopostSeen(): AutopostSeenRow[] {
+    return [...this.opened().table('autopost_seen').entries()].map(([, row]) => row)
+  }
+
+  /** 记一条已发布条目（幂等键=规则+条目）/ marks one published entry (the key is rule + entry) */
+  async putAutopostSeen(row: AutopostSeenRow): Promise<void> {
+    await this.opened().table('autopost_seen').put(`${row.ruleId}::${row.entryId}`, row)
+  }
+
+  /** 指定组织的成员关系 / the memberships of one organization */
+  memberships(): MembershipRow[] {
+    return [...this.opened().table('memberships').entries()].map(([, row]) => row)
+  }
+
+  /** 一次成员关系 write / one membership put */
+  async putMembership(row: MembershipRow): Promise<void> {
+    await this.opened().table('memberships').put(row.membershipId, row)
+  }
+
+  /** 全部评论（按内容过滤交给调用方）/ every comment (content filtering is the caller's) */
+  comments(): CommentRow[] {
+    return [...this.opened().table('comments').entries()].map(([, row]) => row)
+  }
+
+  /** 一次评论 write / one comment put */
+  async putComment(row: CommentRow): Promise<void> {
+    await this.opened().table('comments').put(row.id, row)
+  }
+
+  /** 全部生成用量行 / every AI usage row */
+  aiUsage(): AiUsageRow[] {
+    return [...this.opened().table('ai_usage').entries()].map(([, row]) => row)
+  }
+
+  /** 一次用量 write / one usage put */
+  async putAiUsage(row: AiUsageRow): Promise<void> {
+    await this.opened().table('ai_usage').put(`${row.organizationId}::${row.period}`, row)
   }
 
   /** 取已开域；没开=内部错误 / the opened domain; unopened ⇒ internal error */

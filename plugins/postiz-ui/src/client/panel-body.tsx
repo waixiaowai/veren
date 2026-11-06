@@ -43,6 +43,8 @@ export function PanelBody({ rows, channels, view, selected, t }: PanelBodyProps)
   return (
     <div className="pz-body">
       <div className="pz-list-wrap">
+        <h3 className="pz-section-title">{t('listTitle')}</h3>
+        <p className="pz-section-hint">{t('listHint')}</p>
         <ContentList rows={rows} channels={channels} selectedId={view.selectedId} activeIndex={view.activeIndex}
           onActivate={view.activate} setRowRef={view.setRowRef} t={t} />
       </div>

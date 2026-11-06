@@ -15,7 +15,7 @@ lastUpdated: 2026-11-06
 | 包 | 职责 | 关键事实 |
 | --- | --- | --- |
 | `packages/economy-domain` | 纯词汇与规则 | 品牌化 id、错误表、四张状态机、整数 VC 算术、余额不变量、权限谓词、token 四桶；无 Cordis、无存储、无时钟 |
-| `packages/economy-store` | 表形状 | 25 张表，幂等唯一约束（交易业务键、任务键、订单键、生产单键、批准键、消费执行 id、每任务唯一结算、每订单唯一授权、候选能力版本、试验键、生态位键、探索键） |
+| `packages/economy-store` | 表形状 | 26 张表，幂等唯一约束（交易业务键、任务键、订单键、生产单键、批准键、消费执行 id、每任务唯一结算、每订单唯一授权、候选能力版本、试验键、生态位键、探索键、会话绑定主键） |
 | `plugins/economy` | 编排、服务与 HTTP 面 | `ctx.economy`：账本、托管、任务、结算、市场、权利、生产、目录、装配、政策、用户、协商、进化与连接器；注入 `ctx.verenOrm`，不另开连接；宿主有 `webServer` 时挂 `/economy/api/*` |
 | `plugins/economy-app` | 页面与模型工具 | 十页 `P-HOME`…`P-POLICY`，页面唯一职责是渲染打开时的静态帧并把读取结果作为一条跟进消息送回；28 个页面作用域工具，全名 `<appId>__<local>`，页面只挂自己那条工具表 |
 | `plugins/economy-ui` | 浏览器面板 | 一个主面板加侧栏入口，页签覆盖首页/任务/市场/生产/钱包/政策；四态、键盘页签、双语词典、减少动态降级；读 `/economy/api/*` |
@@ -72,6 +72,7 @@ const quest = await ctx.economy.quests.publish({ publisher, title, acceptance, r
 | 关联交易不进入价格参考 | `catalog.ts` | `plugins/economy/tests/market.spec.ts` |
 | 用户额度先批准后扣款，人不能自行提额 | `patron.ts`、`economy_approvals` | `plugins/economy/tests/governance.spec.ts` |
 | 模型 token 与 VC 分开，未报告不被当成零 | `policy.ts`、`patron.ts`、`economy_usage` | `plugins/economy/tests/governance.spec.ts` |
+| 模型用量按会话归属：累计样本变成增量，未绑定会话不归属，重放倒退以当前样本为新基线 | `session-usage.ts`、`session-bridge.ts`、`economy_session_bindings` | `plugins/economy/tests/session-usage.spec.ts` |
 | 协商本身不动钱，接受并应用才产生新版本 | `social.ts` | `plugins/economy/tests/governance.spec.ts` |
 | 相同环境归入同一观察键；验收是晋升门槛；薄样本不确定 | `economy-domain/evolution.ts`、`evolution.ts` | `packages/economy-domain/tests/evolution.spec.ts`、`plugins/economy/tests/evolution.spec.ts` |
 | 先复用后生成：基线、通过数与成本排序，绝不按声望或热度 | `evolution.ts`、`economy-domain/evolution.ts` | `plugins/economy/tests/evolution.spec.ts` |
@@ -110,4 +111,4 @@ AC-08 至 AC-11 的验收文字含 UT-1 至 UT-5 的可用性阈值。结构面�
 
 ## 6. Current Status
 
-六个包共 211 条用例通过：领域 40、表 8、宿主服务 79（含 13 条验收账本探针、5 条 HTTP 面探针、3 条连接选择探针、2 条短周期与 1 条长周期经济仿真、5 条核心任务结构探针）、经济应用 61、客户端面板 17、组合包 6。AC-01 至 AC-07、AC-12 至 AC-20 的结构面已通过；AC-08 至 AC-11 的结构面通过、可用性阈值待真人试运行。2026-11-06 已在稳定测试节点 `deepseek\.dsh` 的 web profile 完成组合包安装、真实宿主启动与浏览器内面板验证：经济服务激活、`/economy/api/*` 按身份回答、参数版本写入真实 SQLite、`@veren/economy-ui` 浏览器包由宿主广告并取回 200，面板在 Edge 中真实渲染且四态与页签可用。同日完成短周期参数校准与 20 轮长周期仿真：货币守恒、无负数、每任务一条结算，外部有效率与 token 透明度 100%，基尼 0.20（见[校验记录](./review/)）。尚未完成：5 名目标用户的可用性实测、宿主 token 投影到经济用量的自动对接、更长周期的稳态校准。费用、限额、样本阈值与探索预算仍是校准值，不是已验证的经济常数。
+六个包共 236 条用例通过：领域 40、表 8、宿主服务 97（含 14 条验收账本探针、6 条 HTTP 面探针、3 条连接选择探针、2 条短周期与 1 条长周期、1 条 60 轮稳态仿真、1 条参数校准矩阵、5 条核心任务结构探针、7 条会话用量归属探针、3 条试跑包探针、4 条试跑汇总探针）、经济应用 64（页面 20、工具 38、注册与回滚 6）、客户端面板 19、组合包 6。AC-01 至 AC-07、AC-12 至 AC-21 的结构面已通过；AC-08 至 AC-11 的结构面通过、可用性阈值待真人试运行。2026-11-06 已在稳定测试节点 `deepseek\.dsh` 的 web profile 完成组合包安装、真实宿主启动、浏览器内面板验证与真机会话闭环：经济服务激活、`/economy/api/*` 按身份回答、参数版本写入真实 SQLite、`@veren/economy-ui` 浏览器包由宿主广告并取回 200；面板在 Edge 中真实渲染，四态、页签与主体切换可用；从面板「以当前主体打开任务页」经 `appHost/open` 打开带 `personId/controllerId` 的任务列表页会话，页面打开即绑定会话，真实回合为 `person_bridge` 写入三条按轮增量（`13875/86`、`124/377/13824`、`492/608/13824`，全部 `reported=1`），绑定行同步推进。期间修复并安装 `@veren/app-host-ui` 两处 `appHost/open` 参数个数缺陷（2.2.2），使应用页面会话在真机可打开。同日完成短周期参数校准与 20 轮长周期仿真：货币守恒、无负数、每任务一条结算，外部有效率与 token 透明度 100%，基尼 0.20（见[校验记录](./review/)）。尚未完成：5 名目标用户的可用性实测、更长周期的稳态校准。费用、限额、样本阈值与探索预算仍是校准值，不是已验证的经济常数。真人试跑的准备包已完成：`plugins/economy/scripts/seed-trial.mjs` 一条命令在稳定节点播种四个主体、预算、任务、目录条目与草稿单，写出 `usability-trial-pack.json`；重复运行会核对后复用同一包；`tests/usability-trial.spec.ts` 断言每个核心任务起点可达、UT-2 可走完到 `paid`、已用过的包判定为不可用；真机演练确认面板入口打开的页面会话显示播种任务与额度。记录表汇总也已脚本化：`plugins/economy/scripts/trial-report-cli.mjs` 从 CSV 复算完成率、平均错误与 SEQ 并给出 pass/fail/partial（退出码 0/2/3），`tests/trial-report.spec.ts` 守住三项阈值与「不足五人不算通过」。真机键盘路径复核通过：焦点从主体输入框经 Tab 到「应用」按钮、Enter 提交，`trial_alice` 的 200 VC 与 200000 token 上限可见；切到 `trial_bob` 后上一主体数字消失，页面无报错。主持脚本、任务卡、记录表与判定口径见[真人试运行包](./usability-trial/)。面板身份体验已补：宿主新增只读身份目录 `GET /economy/api/identities`（只含人 id 与控制主体 id，不含余额），面板主体区提供「已知主体」下拉，创始者/运营者可以直接选中任一身份查看其账本；缺身份时返回 `ECON_IDENTITY_REQUIRED` 并引导补全，而不是显示「你无法读取这个范围」。真机复核：下拉列出全部已开户身份，只填一个字段提交时给出补全提示且无 alert，选中 `trial_alice` 后正确显示 200 VC 与 200000 token 上限。

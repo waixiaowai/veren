@@ -43,7 +43,7 @@ export {
   bindSession, recordSessionUsage, sessionBindingOf,
   type BindSessionInput, type SessionUsageInput,
 } from './session-usage.ts'
-export { mountSessionUsageBridge, tokenUsageOf } from './session-bridge.ts'
+export { attributeSessionUsage, mountSessionUsageBridge, tokenUsageOf } from './session-bridge.ts'
 export {
   ActorDirectory, ACTOR_HEADER, CONTROLLER_HEADER, headerActorResolver, partyOf,
   type ActorResolver, type Caller,

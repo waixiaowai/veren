@@ -41,21 +41,30 @@ describe('postiz composition on a real host', () => {
     await fiber.dispose()
   })
 
-  it('binds exactly the twenty-five model tools under the app prefix', async () => {
+  it('binds exactly the thirty-eight model tools under the app prefix', async () => {
     host = await mountAppHost({ taskCenter: true })
     const fiber = await host.ctx.plugin(postiz)
     /** 工具矩阵在装配期绑定（页面渲染时逐条挂进会话作用域）；这里断言绑定的那份 */
     const names = requireRuntime().tools.map((tool) => tool.name).sort()
     expect(names).toEqual([
+      'postiz__add_comment',
       'postiz__channel_action',
+      'postiz__channel_analytics',
       'postiz__create_api_key',
       'postiz__connect_channel',
       'postiz__delete_post',
       'postiz__delete_webhook',
       'postiz__finish_channel_connect',
+      'postiz__delete_autopost_rule',
       'postiz__list_api_keys',
+      'postiz__list_autopost_rules',
       'postiz__ingest_media',
+      'postiz__draft_week',
+      'postiz__generate_content',
+      'postiz__invite_member',
       'postiz__list_channels',
+      'postiz__list_comments',
+      'postiz__list_members',
       'postiz__list_media',
       'postiz__list_mail_outbox',
       'postiz__list_posts',
@@ -63,10 +72,14 @@ describe('postiz composition on a real host', () => {
       'postiz__media_status',
       'postiz__post_detail',
       'postiz__renew_channels',
+      'postiz__run_autopost_rule',
       'postiz__revoke_api_key',
       'postiz__resend_mail',
+      'postiz__resolve_comment',
       'postiz__reschedule_post',
+      'postiz__set_autopost_rule',
       'postiz__set_mail_preference',
+      'postiz__set_member_state',
       'postiz__set_webhook',
       'postiz__submit_post',
       'postiz__suggest_slot',

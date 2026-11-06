@@ -20,6 +20,19 @@ export type OauthStateRow = z.infer<typeof oauthStateRowSchema>
 /** 尝试账行的执行时类型 / the attempt row's runtime type */
 export type AttemptRow = z.infer<typeof attemptRowSchema>
 
+/** 生成用量行 / the AI usage row */
+export type AiUsageRow = z.infer<typeof aiUsageRowSchema>
+
+/** 成员关系行 / the membership row */
+export type MembershipRow = z.infer<typeof membershipRowSchema>
+/** 评论行 / the comment row */
+export type CommentRow = z.infer<typeof commentRowSchema>
+
+/** 自动发布规则行 / the auto-publish rule row */
+export type AutopostRuleRow = z.infer<typeof autopostRuleRowSchema>
+/** 已发布条目行 / the published-entry row */
+export type AutopostSeenRow = z.infer<typeof autopostSeenRowSchema>
+
 /** 媒体素材行的执行时类型 / the media asset row's runtime type */
 export type MediaRow = z.infer<typeof mediaRowSchema>
 
@@ -139,6 +152,78 @@ export const apiKeyRowSchema = z.object({
   createdAt: z.string().min(1),
   lastUsedAt: z.string().min(1).optional(),
   revokedAt: z.string().min(1).optional(),
+})
+
+/** 生成用量的计费周期行（assistant.md 额度）/ one billing-period usage row for generation (assistant.md quota) */
+export const aiUsageRowSchema = z.object({
+  organizationId: z.string().min(1),
+  /** 计费周期（YYYY-MM）/ the billing period (YYYY-MM) */
+  period: z.string().length(7),
+  /** 本周期已生成的候选数 / the candidates generated in this period */
+  used: z.number().int().min(0),
+  updatedAt: z.string().min(1),
+})
+
+/** 组织成员关系（workspace.md §3）/ one organization membership */
+export const membershipRowSchema = z.object({
+  membershipId: z.string().min(1),
+  organizationId: z.string().min(1),
+  /** 用户标识（受邀时可能只有邮箱）/ the user id (an invitation may only know the email) */
+  userId: z.string().min(1),
+  email: z.string().min(3),
+  role: z.enum(['SUPERADMIN', 'ADMIN', 'USER']),
+  state: z.enum(['ACTIVE', 'DISABLED', 'INVITED']),
+  createdAt: z.string().min(1),
+  updatedAt: z.string().min(1).optional(),
+})
+
+/** 评论锚点（引用正文片段）/ a comment anchor (a slice of the body) */
+export const commentAnchorSchema = z.object({
+  start: z.number().int().min(0),
+  end: z.number().int().min(0),
+  quote: z.string(),
+})
+
+/** 内容内评论（workspace.md W4）/ one in-content comment (workspace.md W4) */
+export const commentRowSchema = z.object({
+  id: z.string().min(1),
+  organizationId: z.string().min(1),
+  postId: z.string().min(1),
+  authorUserId: z.string().min(1),
+  body: z.string().min(1).max(4000),
+  anchor: commentAnchorSchema.optional(),
+  resolved: z.boolean(),
+  createdAt: z.string().min(1),
+  resolvedAt: z.string().min(1).optional(),
+})
+
+/** 订阅源自动发布规则（automation.md §3）/ one feed auto-publish rule */
+export const autopostRuleRowSchema = z.object({
+  id: z.string().min(1),
+  organizationId: z.string().min(1),
+  feedUrl: z.string().url(),
+  title: z.string().min(1).max(120),
+  /** 目标渠道集合（空=规则无效，运行时不产出）/ the target channels (empty = the rule produces nothing) */
+  channelIds: z.array(z.string().min(1)),
+  /** 是否占用推荐时隙（否则用当前时刻）/ whether the next suggested slot is used (otherwise "now") */
+  useNextSlot: z.boolean(),
+  /** 是否只在新增条目时发布（规则 2 的幂等键优先）/ whether only new entries publish (rule 2's idempotency key wins) */
+  onlyNew: z.boolean(),
+  addPicture: z.boolean(),
+  rewriteWithModel: z.boolean(),
+  active: z.boolean(),
+  createdAt: z.string().min(1),
+  lastRunAt: z.string().min(1).optional(),
+  lastError: z.string().max(300).optional(),
+})
+
+/** 已发布过的订阅源条目（幂等键 = 规则 + 条目标识）/ a feed entry already published (the key is rule + entry id) */
+export const autopostSeenRowSchema = z.object({
+  ruleId: z.string().min(1),
+  entryId: z.string().min(1),
+  organizationId: z.string().min(1),
+  groupId: z.string().min(1),
+  createdAt: z.string().min(1),
 })
 
 /** 媒体素材（media.md §3）：登记在对象，转码只影响可用性 / one media asset (media.md §3): the record exists first; processing only affects usability */

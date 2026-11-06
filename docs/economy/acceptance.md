@@ -56,3 +56,33 @@ lastUpdated: 2026-11-06
 | RQ-16 核心：受控外界连接 | Evolution、Connector | EXT-EXPLORE | AC-20 |
 
 每条需求至少一个验收，每个验收均回指上述需求；AC-15 还覆盖 RQ-02 至 RQ-06 的资源成本，AC-14 同时覆盖所有主体数据隔离。
+
+## 3. 验收证据索引
+
+状态口径：**通过** = 有可重跑的结构面探针（必要时附真机证据）；**待真人** = 结构面已通过、AC 要求的可用性阈值只能由目标用户实测。
+
+| 验收 | 状态 | 证据 |
+| --- | --- | --- |
+| AC-01 | 通过 | `plugins/economy/tests/acceptance.spec.ts`（拒绝发布无痕迹）+ `ledger.spec.ts`（余额不足/非法金额） |
+| AC-02 | 通过 | `acceptance.spec.ts`（崩溃补偿）+ `quest-flow.spec.ts`（暴露失败释放、恢复暴露） |
+| AC-03 | 通过 | `acceptance.spec.ts`（重复结算只付一次）+ `quest-flow.spec.ts`（并发验收一个终局） |
+| AC-04 | 通过 | `acceptance.spec.ts`（取消退款、争议冻结）+ `quest-flow.spec.ts` |
+| AC-05 | 通过 | `acceptance.spec.ts`（购买只扣一次、恢复半完成授权）+ `market.spec.ts`（改价/过期引用） |
+| AC-06 | 通过 | `acceptance.spec.ts`（次数只扣一次、缺依赖拒绝装配）+ `market.spec.ts` |
+| AC-07 | 通过 | `acceptance.spec.ts`（拒审只花审核费）+ `craft.spec.ts`（证据、自审、修订） |
+| AC-08 | 结构通过、阈值待真人 | `usability.spec.ts` 动作数与决定事实；试跑包 `scripts/seed-trial.mjs`；真机任务页会话与面板入口；阈值由 `review.md` §8 记录 |
+| AC-09 | 结构通过、阈值待真人 | 同上市场页；`market.spec.ts` 报价/版本快照 |
+| AC-10 | 结构通过、阈值待真人 | 同上生产页；`craft.spec.ts` 成本与失败后果 |
+| AC-11 | 结构通过、阈值待真人 | 同上钱包页；`governance.spec.ts` 两类额度、超额挂起；真机面板额度显示与键盘路径 |
+| AC-12 | 通过 | `usability.spec.ts`（四态、键盘、双语、减少动态）；真机面板四态/页签/键盘与主体切换复核 |
+| AC-13 | 通过 | `governance.spec.ts`（聊天不改账、接受并应用才产生新版本）+ `social` 路径 |
+| AC-14 | 通过 | `http.spec.ts`（无身份/他人私有读拒绝）；`economy-app` 主体切换用例；真机切换主体后上一主体数字消失 |
+| AC-15 | 通过 | `acceptance-evolution.spec.ts`（token 与 VC 分离、未报告标记）+ `session-usage.spec.ts`（7 条）+ 真机用量归属桥（真实回合四桶增量） |
+| AC-16 | 通过 | `acceptance-evolution.spec.ts`（发布参数不动余额）+ `governance.spec.ts`（版本化参数） |
+| AC-17 | 通过 | `acceptance-evolution.spec.ts`（复用晋升基线、保留旧默认）+ `evolution.spec.ts` |
+| AC-18 | 通过 | `acceptance-evolution.spec.ts`（无订单候选与谱系、不伪造成交） |
+| AC-19 | 通过 | `acceptance-evolution.spec.ts`（小样本不确定、新环境不套旧结论）+ `evolution.spec.ts`（两个可行候选共存） |
+| AC-20 | 通过 | `acceptance-evolution.spec.ts`（越权拒绝、本地继续）+ `evolution.spec.ts`（写操作转人工、断连不阻塞） |
+| AC-21 | 通过 | `acceptance-evolution.spec.ts`（失败试验保留默认、预算耗尽拒绝、新生态位无默认） |
+
+新增或修改证据时先更新本表，再更新 [`review.md` §5](./review/) 的状态行；阈值结论只来自 `review.md` §8 的真人记录与 `scripts/trial-report-cli.mjs` 的判定，不由本表推断。

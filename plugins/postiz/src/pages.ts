@@ -39,9 +39,50 @@ export interface PostizRuntime {
   readonly store: PublishingStorageLite
 }
 
-/** 发布库的最小读取面（页面不 import Service 类）/ the store's minimum read face (pages import no Service class) */
+/** 媒体行的页面投影 / a media row's page projection */
+export interface MediaRowLite {
+  readonly id: string
+  readonly name: string
+  readonly type: 'image' | 'video'
+  readonly fileSize: number
+  readonly status: 'processing' | 'ready' | 'error'
+  readonly processingError?: string
+}
+
+/** 渠道行的页面投影（不含令牌）/ a channel row's page projection (no token) */
+export interface ChannelRowLite {
+  readonly id: string
+  readonly name: string
+  readonly providerIdentifier: string
+  readonly state: string
+  readonly deletedAt?: string
+}
+
+/** 成员行的页面投影 / a membership row's page projection */
+export interface MemberRowLite {
+  readonly membershipId: string
+  readonly email: string
+  readonly role: string
+  readonly state: string
+}
+
+/** 只读配额投影（页面不 import 计费实现）/ the read-only quota projection (pages import no billing implementation) */
+export interface QuotaLite {
+  readonly plan: string
+  readonly channelLimit: number
+  readonly channelUsed: number
+  readonly aiUsed: number
+  readonly aiLimit: number
+}
+
+/** 页面读取面：每个页面只拿它需要的只读投影，页面不 import Service 类 /
+ * the pages' read face: each page takes only the read projections it needs, and pages import no Service class */
 export interface PublishingStorageLite {
   readonly posts: () => readonly PostRowLite[]
+  readonly media: () => readonly MediaRowLite[]
+  readonly channels: () => readonly ChannelRowLite[]
+  readonly members: () => readonly MemberRowLite[]
+  readonly quota: () => QuotaLite
 }
 
 /** 页面侧行投影 / the page-side row projection */

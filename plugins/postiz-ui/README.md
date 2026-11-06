@@ -120,3 +120,26 @@ request, so it has no KV-cache effect.
   the gateway still owns whether that transition is legal.
 - The panel styles itself from one injected stylesheet rather than CSS Modules,
   because it builds outside the Client bundler where `*.module.css` is compiled.
+
+## Real-browser walkthrough
+
+`tests/rules.spec.ts` locks what the source may contain, but only a real browser can
+tell whether the page actually lays out. The evidence script lives in the bundle that
+delivers these two packages:
+
+```powershell
+$key = ((Get-Content deepseek\.dsh\stable-entry.txt -Raw) -replace '.*apiKey=','').Trim()
+node plugins/postiz-bundle/scripts/verify-panel.mjs "http://127.0.0.1:3080/?apiKey=$key"
+```
+
+It opens the stable node in the system Edge (headless via Playwright Core), clicks the
+"内容排期" sidebar entry, and asserts the title, the count badge against the row
+buttons, the row fields, the layout containment, the keyboard hint, row focus, a
+clean console, the compose dialog's open/Escape and the detail's open/Escape. It is
+read-only: it never submits, reschedules or deletes. The screenshot lands in
+`docs/evidence/postiz-panel.png`.
+
+**What it already caught:** with the fixed-height flex page, the list was shrunk by
+`flex-shrink`, overflowed its box and the channel section was painted on top of the
+last rows. The fix is the `.pz-page > * { flex: 0 0 auto; }` rule, and both the rules
+spec and the walkthrough now assert it.

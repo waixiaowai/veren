@@ -133,14 +133,139 @@ but a failure changes only their own records — a content state is never touche
 
 ## The model tool face
 
-Twenty tools, all prefixed `postiz__`: four reads (`list_posts`,
+Thirty-eight tools, all prefixed `postiz__`: four reads (`list_posts`,
 `list_channels`, `post_detail`, `suggest_slot`), three writes (`submit_post`,
 `reschedule_post`, `delete_post`), four channel-governance
 (`connect_channel`, `finish_channel_connect`, `channel_action`,
 `renew_channels`) and six peripheral (`set_webhook`, `list_webhooks`,
 `delete_webhook`, `set_mail_preference`, `list_mail_outbox`, `resend_mail`) and
-three API-key (`create_api_key`, `list_api_keys`, `revoke_api_key`).
+three API-key (`create_api_key`, `list_api_keys`, `revoke_api_key`) and five
+media (`ingest_media`, `list_media`, `media_status`, `delete_media`,
+`upload_ticket`) analytics (`channel_analytics`) and four feed-automation (`set_autopost_rule`,
+`list_autopost_rules`, `run_autopost_rule`, `delete_autopost_rule`) and six
+workspace (`list_members`, `invite_member`, `set_member_state`, `add_comment`,
+`list_comments`, `resolve_comment`) and two generation (`generate_content`,
+`draft_week`).
 Secrets never appear in any answer.
+
+## Generation
+
+`assistant.md` G1–G4: `POST /postiz/api/assistant/generate` streams events as Server-Sent
+Events and `generate_content` gives the model-callable equivalent.
+
+- **Quota first**: the org's monthly candidate quota is judged before anything else;
+  an exhausted quota answers one `error` event (`AI_QUOTA_EXCEEDED`) and ends.
+- **The stream always closes**: a model failure ends it as an `error` event
+  (`GENERATION_FAILED`) — a hanging connection is never left behind.
+- **A candidate stays a candidate**: `draft_week` lands whole weeks as `draft` intent
+  only, and generated text submitted through the normal path passes the same review
+  (an over-long candidate is refused, never queued).
+- **Two model implementations**: the default template generator answers deterministic
+  candidates so the quota/close/review rules are verifiable on any deployment; a real
+  model plugs in through the `AssistantModel` seam (`createLlmModel` wraps the DSH LLM
+  streaming call — its output is just one more candidate).
+
+## Workspace (members and comments)
+
+- **Members** (`invite_member` / `list_members` / `set_member_state`): a
+  single-person tier refuses a second member with `QUOTA_EXCEEDED` (the list
+  stays unchanged); a duplicate email answers a conflict carrying its current
+  state instead of creating a second membership; a member is **disabled, never
+  deleted**, and a disabled member stops holding a seat. The invitation rides the
+  existing mail outbox, so a mail failure is recorded rather than rolling the
+  membership back.
+- **Comments** (`add_comment` / `list_comments` / `resolve_comment`): a comment
+  may be anchored to a body slice (`start` / `end` / `quote`, validated against the
+  current body). When the body is later rewritten the anchor is reported
+  `invalid` **and the comment stays visible**, with the current slice alongside the
+  quoted one — a discussion is never lost to an edit. Resolving keeps the comment
+  in the list.
+
+**Recorded deviation:** this deployment is single-organization (`main`), so the
+design's organization switch (W3) is not implemented — there is no membership
+principal to switch. It is reported as a deviation rather than faked.
+
+## Feed automation
+
+`automation.md` T1/T2: a rule binds a feed url, the target channels and four
+options; `run_autopost_rule` (or `POST /postiz/api/autopost-run`) reads the feed,
+dedupes by entry id, and submits through **exactly the same review chain** a manual
+submit uses — automation never bypasses the review.
+
+- The feed reader understands RSS, Atom and JSON and normalizes all three into one
+  entry shape.
+- Dedupe is keyed by rule + entry id; the seen mark is written **after** a
+  successful submission, so a refused submit retries on the next run instead of
+  skipping the entry forever.
+- A refused submit records the per-channel rejection lines in `lastError`; an
+  unreachable feed records the reason and waits for the next round.
+- Auto-published content carries `creationMethod: AUTOPOST`, so an audit can tell
+  it from manual work.
+- The feed address passes the same internal-address guard as a webhook.
+
+## Billing and the webhook address guard
+
+- **Monthly content cap** (`billing.md` P2): the cap counts *groups* created in
+  the current month (rows of one group count once); past the tier's cap a submit
+  is refused with `QUOTA_EXCEEDED` naming the cap, and queued content is
+  untouched.
+- **Self-hosted billing** (`billing.md` P4): `billing.mode: auto` (the default on
+  a deployment without payment credentials) reports the highest tier and skips
+  the quota checks; `billing.mode: configured` restores tiered enforcement with
+  `billing.plan`.
+
+```yaml
+billing:
+  mode: auto        # auto | configured | selfhost
+  plan: STANDARD    # only meaningful with mode: configured
+```
+
+- **Webhook address guard** (`automation.md` T5): a loopback, private,
+  link-local, `*.internal`/`*.local` or non-HTTP(S) endpoint is refused **at save
+  time** with a sentence naming the range. An honestly recorded boundary: an
+  address that only resolves into the internal network (DNS rebinding) could only
+  be caught by judging the resolved address at delivery time, which this
+  repository does not do yet.
+
+## Analytics
+
+Metrics are read on demand and never written back: `channel_analytics` (and
+`GET /postiz/api/analytics?channelId=…&days=…`) answers one series per metric with
+one point per day and a period-over-period change. Three rules from analytics.md
+land as written:
+
+- Metrics are read on demand — no cache, no archive, no duplicate fetch.
+- A token inside the 5-minute window is renewed first (`renewed: true`); a
+  refused renewal answers an empty series and leaves the channel
+  `REFRESH_NEEDED`.
+- A channel without the analytics capability, or a failed fetch, answers an
+  empty series (plus a log) — **a missing metric is never reported as a publish
+  failure**, and the empty answer is what the screen renders as its empty state.
+
+The day range clamps into 1..90 (default 7); the trend is computed from the
+series itself, and a zero base answers 0 instead of a fake percentage. Platform
+fields are translated inside the adapter — generic code only knows
+`label / points / percentageChange`.
+
+## Media library
+
+The media face follows media.md's ordering: **the record lands first, the object
+second, processing third**.
+
+- `ingest_media` registers a `processing` record, then stores the object. A
+  storage failure rolls the record to `error` with the reason (never a record
+  without an object); a successful store attaches the path and enqueues the
+  processing pass.
+- Processing (`runMediaProcessing`) turns the asset `ready` with a thumbnail, or
+  marks it `error` with the reason — **the record stays**, so a failed asset is
+  still visible and a draft can still be saved (M3).
+- Only a `ready` asset may be delivered: the submit gate refuses a channel whose
+  media is processing, failed, deleted or unknown, naming the asset
+  (`MEDIA_INVALID`). Drafts skip that gate.
+- Removal is a soft delete: published content and the platform copy are
+  untouched (M4); later deliveries referencing it are refused with the reason.
+- Embedded uploads get a short-lived one-time ticket (`upload_ticket`), kept in
+  memory only — a restart invalidates every ticket, deliberately.
 
 ## Public interface (API keys + rate limit)
 

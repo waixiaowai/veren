@@ -12,7 +12,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EconomyPanel, type EconomyPanelProps } from '../src/client/panel.tsx'
 import { enCopy } from '../src/client/locales.ts'
 import type { EconomyActions } from '../src/client/source.ts'
-import { EMPTY_SNAPSHOT, type PanelSnapshot } from '../src/client/types.ts'
+import { EMPTY_SNAPSHOT, type GodView, type PanelSnapshot } from '../src/client/types.ts'
+
+/** A whole-economy view for the founder screen. 创始人屏幕用的全生态视图。 */
+const GOD_VIEW: GodView = {
+  asOf: 1, supply: 123, recycle: 0,
+  accounts: [{ ownerKind: 'person', ownerId: 'person_a', controllerId: 'ctrl_a', available: 123, held: 0 }],
+  quests: { open: 1 }, settlements: { paid: 0, refunded: 0, disputed: 0, total: 0 },
+  listings: 0, orders: 0, licenses: 0, consumptions: 0,
+  usage: { reportedRows: 1, unreportedRows: 0, byPerson: [{ personId: 'person_a', sessions: 1, outputTokens: 9, reported: true }] },
+  auditRows: 1,
+}
 
 // 宿主原语以 CSS Modules 发布，Node 测试环境不能直接加载 .css；这里换成同形的原生控件，
 // 让用例只断言面板自己的行为。
@@ -58,6 +68,9 @@ function propsOf(snapshot: PanelSnapshot, actions: EconomyActions = actionsOf())
     useEconomy: (selector: (state: PanelSnapshot) => unknown) => selector(snapshot),
     hooks: { economy: { getSnapshot: () => snapshot, subscribe: () => () => undefined } },
     actions,
+    openPage: async () => true,
+    loadIdentities: async () => [],
+    loadGodView: async () => GOD_VIEW,
     t: (key: keyof typeof enCopy) => enCopy[key],
   } as unknown as EconomyPanelProps
 }
@@ -92,6 +105,16 @@ describe('states', () => {
   })
 })
 
+describe('founder view', () => {
+  it('renders every account and the audit count without an acting subject', async () => {
+    render(<EconomyPanel {...propsOf({ ...EMPTY_SNAPSHOT, status: 'ready', tab: 'god', subject: undefined })} />)
+    expect(await screen.findByText(enCopy.godTitle)).toBeTruthy()
+    expect(screen.getAllByText(/person_a/).length).toBeGreaterThan(0)
+    expect(screen.getByText(/123 \+ 0 VC/)).toBeTruthy()
+    expect(screen.getByText(enCopy.godAudit)).toBeTruthy()
+  })
+})
+
 describe('keyboard and subject', () => {
   it('moves the tab with the arrow keys and activates it', () => {
     const setTab = vi.fn(async () => undefined)
@@ -102,7 +125,7 @@ describe('keyboard and subject', () => {
     fireEvent.keyDown(home, { key: 'ArrowRight' })
     expect(setTab).toHaveBeenCalledWith('quests')
     fireEvent.keyDown(home, { key: 'End' })
-    expect(setTab).toHaveBeenCalledWith('policy')
+    expect(setTab).toHaveBeenCalledWith('god')
     fireEvent.keyDown(home, { key: 'Home' })
     expect(setTab).toHaveBeenCalledWith('home')
   })
@@ -114,5 +137,48 @@ describe('keyboard and subject', () => {
     fireEvent.change(screen.getAllByRole('textbox')[1] as HTMLElement, { target: { value: 'ctrl_x' } })
     fireEvent.submit(screen.getAllByRole('textbox')[0]?.closest('form') as HTMLFormElement)
     expect(applySubject).toHaveBeenCalledWith({ personId: 'person_x', controllerId: 'ctrl_x' })
+  })
+
+  it('refuses to submit an incomplete identity and says what is missing', () => {
+    const applySubject = vi.fn(async () => undefined)
+    render(<EconomyPanel {...propsOf(EMPTY_SNAPSHOT, actionsOf({ applySubject }))} />)
+    fireEvent.change(screen.getAllByRole('textbox')[0] as HTMLElement, { target: { value: 'person_x' } })
+    fireEvent.submit(screen.getAllByRole('textbox')[0]?.closest('form') as HTMLFormElement)
+    expect(applySubject).not.toHaveBeenCalled()
+    expect(screen.getByText(enCopy.subjectIncomplete)).toBeTruthy()
+  })
+
+  it('picks the acting subject from the known-identity directory', async () => {
+    const applySubject = vi.fn(async () => undefined)
+    const loadIdentities = async () => [{ personId: 'trial_alice', controllerId: 'trial_ctrl_alice' }]
+    const props = { ...propsOf(EMPTY_SNAPSHOT, actionsOf({ applySubject })), loadIdentities }
+    render(<EconomyPanel {...props} />)
+    const select = await screen.findByRole('combobox')
+    fireEvent.change(select, { target: { value: 'trial_alice' } })
+    await vi.waitFor(() => {
+      expect(applySubject).toHaveBeenCalledWith({ personId: 'trial_alice', controllerId: 'trial_ctrl_alice' })
+    })
+  })
+
+  it('opens a page session carrying the acting subject when the deployment mounts one', async () => {
+    const openPage = vi.fn(async () => true)
+    const props = { ...propsOf({
+      ...EMPTY_SNAPSHOT, status: 'ready', subject: { personId: 'person_a', controllerId: 'ctrl_a' },
+    }), openPage }
+    render(<EconomyPanel {...props} />)
+    fireEvent.click(screen.getByText(enCopy.openAsPerson))
+    await vi.waitFor(() => {
+      expect(openPage).toHaveBeenCalledWith('/apps/economy/quests/?personId=person_a&controllerId=ctrl_a')
+    })
+  })
+
+  it('says so when the deployment has no page-session remote', async () => {
+    const openPage = vi.fn(async () => false)
+    const props = { ...propsOf({
+      ...EMPTY_SNAPSHOT, status: 'ready', subject: { personId: 'person_a', controllerId: 'ctrl_a' },
+    }), openPage }
+    render(<EconomyPanel {...props} />)
+    fireEvent.click(screen.getByText(enCopy.openAsPerson))
+    expect(await screen.findByText(enCopy.openUnavailable)).toBeTruthy()
   })
 })

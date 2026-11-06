@@ -119,7 +119,10 @@ function unwrapEnvelope<Value>(raw: unknown): AppHostResult<Value> {
  */
 function openIntent(appHost: AppHostRemoteApi): (appId: string, sessionId: string) => Promise<string | undefined> {
   return async (appId: string, _sessionId: string) => {
-    const result = unwrapEnvelope<AppEntryView>(await appHost.open(appId))
+    // 声明的两个参数都要占位：客户端网关按声明个数校验，短调用在到达宿主前就被拒。
+    // Both declared parameters must be supplied: the client gateway validates the declared count,
+    // and a short call is rejected before it reaches the host.
+    const result = unwrapEnvelope<AppEntryView>(await appHost.open(appId, undefined))
     if (!result.ok) return `${result.error.code}: ${result.error.message}`
     return undefined
   }

@@ -21,10 +21,10 @@ import {
   cancelQuest, claimQuest, deliverQuest, listQuests, overview, publishQuest, questDetail, settleQuest,
 } from './http-handlers-quests.ts'
 import {
-  buy, decideAllowance, fund, inventory, listMarket, mount, quote, setAllowance, wallet,
+  buy, decideAllowance, fund, identities, inventory, listMarket, mount, quote, setAllowance, wallet,
 } from './http-handlers-market.ts'
 import {
-  advanceCraft, createCraft, discuss, evolution, fundCraft, listCraft, policy, proposeCandidate,
+  advanceCraft, createCraft, discuss, evolution, fundCraft, godView, listCraft, policy, proposeCandidate,
   reviewCraft, setPolicy,
 } from './http-handlers-admin.ts'
 
@@ -49,6 +49,7 @@ export function economyRoutes(service: EconomyService, actors: ActorDirectory): 
     { method: 'POST', pattern: '/orders', handle: async request => buy(service, actors, request) },
     { method: 'GET', pattern: '/inventory', handle: async request => inventory(service, actors, request) },
     { method: 'POST', pattern: '/mounts', handle: async request => mount(service, actors, request) },
+    { method: 'GET', pattern: '/identities', handle: async () => identities(service) },
     { method: 'GET', pattern: '/wallet', handle: async request => wallet(service, actors, request) },
     { method: 'POST', pattern: '/allowances', handle: async request => setAllowance(service, actors, request) },
     { method: 'POST', pattern: '/allowances/decide', handle: async request => decideAllowance(service, actors, request) },
@@ -58,6 +59,7 @@ export function economyRoutes(service: EconomyService, actors: ActorDirectory): 
     { method: 'POST', pattern: '/crafts/:id/fund', handle: async (request, params) => fundCraft(service, actors, request, params['id'] as string) },
     { method: 'POST', pattern: '/crafts/:id/advance', handle: async (request, params) => advanceCraft(service, actors, request, params['id'] as string) },
     { method: 'POST', pattern: '/crafts/:id/review', handle: async (request, params) => reviewCraft(service, actors, request, params['id'] as string) },
+    { method: 'GET', pattern: '/operator', handle: async request => godView(service, request) },
     { method: 'GET', pattern: '/policy', handle: async () => policy(service) },
     { method: 'POST', pattern: '/policy', handle: async request => setPolicy(service, actors, request) },
     { method: 'GET', pattern: '/evolution', handle: async request => evolution(service, request) },

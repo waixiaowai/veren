@@ -20,6 +20,7 @@ import type {
   ChannelSettings,
 } from '../domain/contract.ts'
 import { PlatformFailure } from '../domain/errors.ts'
+import { mockAnalytics } from './mock-analytics.ts'
 
 /** mock 渠道的能力声明：纯文本、280 上限、最多 4 图、不剥链接 / the mock capability: plain text, 280 cap, 4 media max, no link stripping */
 const MOCK_CAPABILITY: ChannelCapability = {
@@ -72,6 +73,7 @@ export function createMockAdapter(options: MockOptions = {}): ChannelAdapter {
     checkStatus: (token, pendingToken) => checkPending(token, pendingToken, clock, behaviors),
     finalize: async (token, pendingToken) => finalizePending(token, pendingToken, clock),
     ...authorizationHooksOf(options, clock),
+    ...analyticsHookOf(options),
   }
 }
 
@@ -108,6 +110,14 @@ function authorizationHooksOf(options: MockOptions, clock: () => number): Pick<C
   }
 }
 
+/** 指标面：缺省可用；`analytics:false` 时该渠道不声明能力（N3 的空态路径）/
+ * the analytics face: available by default; with `analytics:false` the channel
+ * declares no capability (N3's empty-state path) */
+function analyticsHookOf(options: MockOptions): Pick<ChannelAdapter, 'analytics'> {
+  if (options.analytics === false) return {}
+  return { analytics: async (token, days) => mockAnalytics(token, days) }
+}
+
 /** mock 行为开关 / the mock behavior switches */
 export interface MockOptions {
   /** 受理后异步处理的秒数；0=立即发布 / seconds the platform stays in async processing; 0 = instant publish */
@@ -126,6 +136,8 @@ export interface MockOptions {
   readonly tokenLifetimeSeconds?: number
   /** 一次性状态的有效期（秒）/ the one-time state's lifetime in seconds */
   readonly authStateSeconds?: number
+  /** 是否声明指标能力（缺省 true；false=该渠道不支持指标）/ whether the analytics capability is declared (true by default; false = unsupported) */
+  readonly analytics?: boolean
   /** 可注入时钟 / the injectable clock */
   readonly now?: () => number
 }

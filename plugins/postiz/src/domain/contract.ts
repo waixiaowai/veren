@@ -112,6 +112,14 @@ export interface ChannelAdapter {
   completeAuthorization?(code: string, context?: ChannelContext): Promise<ChannelCredential>
   /** 续期令牌；被拒返回 undefined（由此转"需重连"）/ renews the token; a refusal answers undefined (which becomes "reconnect needed") */
   refresh?(refreshToken: string | undefined, context?: ChannelContext): Promise<ChannelCredential | undefined>
+  /**
+   * 渠道指标（可选能力：平台支持才有）。实现内部负责把平台字段翻成统一指标；
+   * 通用层只认识 label/points/percentageChange。
+   * The channel metrics (optional: only when the platform supports them). The
+   * implementation translates the platform fields into the unified metrics; generic
+   * code only knows label/points/percentageChange.
+   */
+  analytics?(token: string, days: number, context?: ChannelContext): Promise<MetricSeries[]>
 }
 
 
@@ -125,6 +133,16 @@ export interface ChannelAdapter {
 export interface ChannelContext {
   /** 自建实例地址（缺省=平台官方实例）/ the custom instance url (absent = the platform's own instance) */
   readonly instanceUrl?: string
+}
+
+/** 一个指标序列（analytics.md §3）/ one metric series (analytics.md §3) */
+export interface MetricSeries {
+  /** 指标名（impressions / followers …）/ the metric's name */
+  readonly label: string
+  /** 按日的点（total 用字符串承载大数）/ the daily points (total carries big numbers as strings) */
+  readonly points: ReadonlyArray<{ readonly date: string, readonly total: string }>
+  /** 相对上一期的变化率（负值=下降）/ the change against the previous period (negative = a drop) */
+  readonly percentageChange: number
 }
 
 /** 授权发起回执 / the authorization start's grant */

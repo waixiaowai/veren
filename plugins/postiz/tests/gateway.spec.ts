@@ -50,6 +50,16 @@ async function rigOf(): Promise<GatewayRig> {
       await storage.putIntegration(row)
       return { integration: row, updated: true }
     },
+    assistantQuota: () => ({ allowed: true, used: 0, limit: 200 }),
+    members: () => [],
+    inviteMember: async () => ({}),
+    setMemberState: async () => ({}),
+    comments: () => [],
+    autopostList: () => [],
+    autopostSet: async () => ({}),
+    autopostRun: async () => ({ created: [], skipped: [] }),
+    autopostDelete: async () => ({ deleted: true }),
+    analytics: async () => ({ series: [] }),
     mediaList: () => [],
     mediaIngest: async () => ({}),
     mediaDelete: async () => ({}),

@@ -99,6 +99,52 @@ describe('十页渲染 / the ten pages render', () => {
   })
 })
 
+describe('会话绑定 / session binding', () => {
+  /** 用可断言的绑定回调构造运行时 / build a runtime with an assertable binding callback */
+  function bindingRuntime(bindings: Array<Record<string, string>>, fail = false) {
+    const fake = createFakeEconomy()
+    return {
+      ...runtimeOf(fake),
+      bindSession: async (input: { sessionId: string; personId: string; controllerId: string }) => {
+        bindings.push(input)
+        if (fail) throw new Error('bind down')
+      },
+    }
+  }
+
+  it('带主体的页面打开时把本会话绑定到该主体', async () => {
+    const bindings: Array<Record<string, string>> = []
+    bindRuntime(bindingRuntime(bindings))
+    const page = defineComponentPage(HomePage as PageFC<never>, HomeMeta as ComponentPageMeta<never>)
+    const agent = fakeAgent()
+    page.live.mount({ personId: 'p-1', controllerId: 'c-1' }, agent.agent)
+    await agent.flush()
+    expect(bindings).toEqual([{ sessionId: 'spec-session', personId: 'p-1', controllerId: 'c-1' }])
+  })
+
+  it('缺主体的页面不绑定任何会话', async () => {
+    const bindings: Array<Record<string, string>> = []
+    bindRuntime(bindingRuntime(bindings))
+    const page = defineComponentPage(HomePage as PageFC<never>, HomeMeta as ComponentPageMeta<never>)
+    const agent = fakeAgent()
+    page.live.mount({}, agent.agent)
+    await agent.flush()
+    expect(bindings).toEqual([])
+    expect(agent.followups).toHaveLength(1)
+  })
+
+  it('绑定失败只丢归属，不阻塞首屏消息', async () => {
+    const bindings: Array<Record<string, string>> = []
+    bindRuntime(bindingRuntime(bindings, true))
+    const page = defineComponentPage(HomePage as PageFC<never>, HomeMeta as ComponentPageMeta<never>)
+    const agent = fakeAgent()
+    page.live.mount({ personId: 'p-1', controllerId: 'c-1' }, agent.agent)
+    await agent.flush()
+    expect(bindings).toHaveLength(1)
+    expect(agent.followups).toHaveLength(1)
+  })
+})
+
 describe('四态文本 / the four-state texts', () => {
   const actor = actorFixture()
   const at = (fake: FakeEconomy): AppRuntime => runtimeOf(fake)

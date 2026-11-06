@@ -27,6 +27,22 @@ headless store without the application or the panel.
   them.
 - Carries zero runtime code: the member plugins travel as plain dependencies.
 
+## Install from the market (published)
+
+This bundle is published to `https://npm.veren.top/` and listed in the market index
+(`@veren/postiz-bundle`, category automation, label official). Install it from the
+DSH "Discover" page by searching for "Content Schedule", or from the CLI:
+
+```bash
+# DSH_HOME must be the target environment's own home; the example is the stable test node
+$env:DSH_HOME='deepseek\.dsh'
+pnpm --dir deepseek/deepseek-harness dsh plugin --profile web add @veren/postiz-bundle
+```
+
+The member packages `@veren/postiz`, `@veren/postiz-ui` and the runtime dependency
+`@veren/effects` are published to the same registry, so this install needs neither a
+tarball nor a `file:` rewrite.
+
 ## Local tarball installation
 
 `node scripts/pack.mjs` packs every member — plus the unpublished

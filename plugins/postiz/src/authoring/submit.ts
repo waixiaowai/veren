@@ -25,6 +25,8 @@ export interface SubmitFaces extends ReviewFaces {
   readonly startWorkflows: (rootPostIds: readonly string[], publishAtUtc: string, intervalInDays?: number) => Promise<boolean[]>
   /** 可注入时钟 / the injectable clock */
   readonly nowUtc: () => string
+  /** 内容组月配额判定（P2；缺省=本部署不计） / the monthly content-group quota (P2; absent = this deployment does not count) */
+  readonly assertContentQuota?: (organizationId: string) => void
 }
 
 /**
@@ -68,6 +70,7 @@ async function guardInput(faces: SubmitFaces, input: SubmitInput): Promise<void>
     : rejections
   if (relevant.length > 0) rejectionThrow(relevant)
   if (input.intent !== 'draft') guardMediaReady(faces, input)
+  faces.assertContentQuota?.(input.organizationId)
   await guardPublished(faces, input)
 }
 

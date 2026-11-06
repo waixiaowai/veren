@@ -67,6 +67,14 @@
 | **HTTP 网关（真机）** | 运行中的节点上 `GET /postiz/api/calendar` 返回 `{"ok":true,"data":{"rows":[],"channels":[],"quota":{"plan":"STANDARD","limit":3,"used":0}}}`——插件自己的 webServer 路由在真实宿主里挂上了。 |
 | **渠道接入（真机）** | `POST /postiz/api/channel-connect {providerIdentifier:'mock', code:'acct-demo'}` 返回 `state: ACTIVE` 的渠道，响应里没有令牌。 |
 | **提交与发布（真机）** | `POST /postiz/api/submit {intent:'now'}` 返回 `{group, rootPostIds:[…], workflowStarted:true}`；6 秒内 `GET /postiz/api/calendar` 显示该行 `PUBLISHED` 且带 `releaseUrl: https://mock.platform/post/…`。 |
+| **市场真机（MKT1–MKT3）** | 发布 `postiz`、`postiz-ui`、`postiz-bundle` 与 `effects` 于 `0.1.0`；`market:build` 写出 18 个插件 / 0 个失败源，`market:deploy` 报 "deployed: https://market.veren.top/index.json (HTTP 200)"；公网索引显示该组合包，分类 `automation`、标签 `official`、版本 `0.1.0`、来源 npm。按包名从 registry 装进稳定节点成功，网关正常，面板走查仍 14/14。 |
+| **面板真机（SY15–SY17/SY22）** | `node plugins/postiz-bundle/scripts/verify-panel.mjs <stable-entry-url>` → `SUMMARY 14/14 passed`：侧栏入口、标题、徽标 `共 12 条`、12 个行按钮与徽标一致、行内字段、布局容纳、键盘提示、行可聚焦、无 console error、新建对话框开/Esc 关、详情开/Esc 关。截图：[postiz-panel.png](evidence/postiz-panel.png)。同一次走查抓到并推动了渠道段压行的布局缺陷修复。 |
+| **生成真机（G1）** | `POST /postiz/api/assistant/generate {topic, channelIdentifiers:['int-a'], variants:3}` 返回 7 行 SSE（3 条 `chunk`、3 条 `candidate`、1 条 `done`）；随后 `GET /postiz/api/assistant/quota` 报 `used: 3, limit: 20000`，同一节点日历仍有 12 行。 |
+| **组织协作真机（W1/W2）** | `POST /postiz/api/member-invite {email:'member@example.test'}` 返回 `INVITED` 成员且 `mailSent: true`；同一调用再来一次返回 `422`「该邮箱已是本组织成员（当前状态：INVITED），无需重复邀请」；`GET /postiz/api/members` 每个邮箱只有一行。 |
+| **订阅源规则真机（T1/T2）** | `POST /postiz/api/autopost {feedUrl:'https://hnrss.org/newest?count=2&description=0', channelIds:[…], useNextSlot:false}` 后，第一次 `POST /postiz/api/autopost-run` 返回 `created: [g-p-…, g-p-…]`（两个内容组），第二次返回 `created: []`、`skipped: [https://news.ycombinator.com/item?id=…, …]`。另一条长摘要订阅源的规则则把复核拒绝记进 `lastError` 且不生成内容——自动化路径不绕过复核。 |
+| **计费/防护真机（P4/T5）** | 本部署没有支付方凭据，`GET /postiz/api/calendar` 的 `quota` 呈现 `{plan: ULTIMATE, limit: 100}`（auto 计费）；`POST /postiz/api/webhook {url:'http://192.168.1.20/hook'}` 返回 `422 VALIDATION_FAILED`「不允许把 Webhook 指向内网/本机地址（192.168.x.x 段）」，且不写入端点。 |
+| **指标真机（N1–N4）** | 运行中的节点上 `GET /postiz/api/analytics?channelId=…&days=7` 返回两条序列（`impressions`、`followers`），各 7 个按日点并带 `percentageChange`；`days=500` 被夹到 `days: 90` 且 90 个点；未知渠道返回 `404 CHANNEL_NOT_FOUND`。 |
+| **媒体真机（SY20）** | `POST /postiz/api/media {name, type:'image', fileSize}` 返回 `status: processing` 与 `path`；转码作业把它变成 `ready` 并补缩略图；带该 `media` 路径的提交被接受；`POST /postiz/api/media-delete` 之后同样的提交返回 `422 MEDIA_INVALID`（"已删除，请重新上传"），而同一引用以 `draft` 提交仍成功（草稿可存、投递不可）。 |
 | **公开接口真机（SY18）** | `POST /postiz/api/api-key {label, limitPerMinute:3}` 签发钥匙（`pos_…`，明文只返回这一次），随后带 `Authorization: Bearer …` 调 `GET /postiz/api/public/v1/me`：三次 200，第四次 `429` 且 `retry-after: 60`；同一窗口内第二把钥匙仍 200；注销后变 401；`GET /postiz/api/api-keys` 只回显提示，库文件里只有 `keyHash`。 |
 | **Webhook 真机（SY19）** | 在运行中的节点上 `POST /postiz/api/webhook {url, events:['published']}` 后，一次真实发布把签名事件投到了本地接收端：`x-postiz-event: published`、投递 id、时间戳与 HMAC `x-postiz-signature` 齐全，载荷含 `postId` / `channelId` / `provider` / `content` / `releaseUrl` / `platformPostId`。 |
 | **邮件发件箱真机（SY21）** | `GET /postiz/api/mail` 列出同几次发布产生的 `published` 邮件，状态 `sent`——邮件面在真实宿主上确实随发布事件走。 |
@@ -109,13 +117,41 @@ page-mirror 警告（forum、task-workbench、notebook、zhihu-ops 与 postiz �
 
 | 项 | 状态 | 原因 |
 | --- | --- | --- |
+| MKT1 包已发布 | `@veren/postiz@0.1.0`、`@veren/postiz-ui@0.1.0`、`@veren/postiz-bundle@0.1.0` 与运行时依赖 `@veren/effects@0.1.0` 已在 `https://npm.veren.top/` 上线 | `npm view … --registry`、发布日志 |
+| MKT2 市场索引列出本组合包 | 生成的索引（以及部署后的 `https://market.veren.top/index.json`，HTTP 200）列出 `@veren/postiz-bundle`，中英标题/简介、`metadata.category: automation`、`labels: [official]`、`versions: [{version: 0.1.0, source: npm …}]` | `pnpm market:build`、`pnpm market:deploy`、公网索引抓取 |
+| MKT3 可从 registry 安装 | 移除本地 tarball 安装后执行 `dsh plugin --profile web add @veren/postiz-bundle`，整条依赖闭包从 registry 解析（无需 `file:` 改写）；重启后网关正常（`calendar` 12 行），真机面板走查仍 14/14 | 安装日志、节点检查、走查 |
+| SY15 面板读真实网关 | 真浏览器（系统 Edge，Playwright Core 无头）里点侧栏「内容排期」打开面板：标题、副标题与键盘提示都在，徽标数与行按钮数一致，每行都有时刻/渠道/正文——数据全部来自 `/postiz/api/calendar` 的实时读取 | `plugins/postiz-bundle/scripts/verify-panel.mjs`（14/14）、`docs/evidence/postiz-panel.png` |
+| SY16 页面布局容纳 | 列表不溢出自己的盒子，渠道段在最后一行之下。**这条检查正是走查抓到真缺陷后补的**：固定高度的 flex 页面里列表被 `flex-shrink` 压扁，渠道段画在最后几行上面。修在 `styles.ts`（`.pz-page > * { flex: 0 0 auto; }`），并由 `tests/rules.spec.ts` 与走查脚本双重锁住 | 走查、`tests/rules.spec.ts` |
+| UX1 上手可读（第 15 轮） | 页头直接写清"这个页面做什么 + 三步上手"（接渠道 → 写内容选时刻 → 到点自动发布），区块有标题与说明（内容组 / 渠道与配额），渠道四个动作带悬停解释，空态给同样的三步指引，快捷键行有"快捷键"标签 | 走查脚本 16/16、截图 `docs/evidence/postiz-panel.png` |
+| SY17 面板交互 | 新建内容对话框打开、Esc 关闭；点行打开详情、Esc 关闭；首行可获得键盘焦点——走查**不点新建也不点改期**，不写任何存储 | 走查 |
+| SY22 面板干净加载 | 客户端模块在真实宿主里注册，全程无 console error / page error（走查期间抓浏览器控制台） | 走查 |
+| G1 生成流 | 有额度时 `POST /postiz/api/assistant/generate` 依次流式返回 chunk、每个候选一条、最后 `done`，本周期用量按候选数增长 | `tests/assistant.spec.ts`、真机 |
+| G2 额度用尽 | 本周期用量已达上限时只返回一条 `error` 事件（`AI_QUOTA_EXCEEDED`）并结束——不产生候选、不再增长用量 | `tests/assistant.spec.ts` |
+| G3 模型中断 | 模型失败时以 `error` 事件（`GENERATION_FAILED`）收尾并记日志；迭代正常结束，不悬挂 | `tests/assistant.spec.ts` |
+| G4 生成内容同复核 | 超长生成候选走正常提交路径同样被复核拒绝（`VALIDATION_FAILED`），不落库、不进队列 | `tests/assistant.spec.ts` |
+| 生成主体防护 | 缺组织的请求在写用量**之前**就被拒绝；空主体的用量行会让存储域在下次启动时拒绝打开（真机上发现、已修、已加回归锁） | `tests/assistant.spec.ts` |
+| W1 席位上限 | 单人档邀请第二名成员以 `QUOTA_EXCEEDED` 拒绝且成员列表不变；停用成员不占席位；团队档可邀请并发出邀请信 | `tests/workspace.spec.ts` |
+| W2 重复邀请 | 同邮箱再次邀请返回冲突并带当前状态（如 `INVITED`），不产生第二条成员关系；邮箱按大小写不敏感比较 | `tests/workspace.spec.ts`、真机 |
+| W4 评论锚点 | 锚定正文片段的评论在正文改写后仍在列表里，锚点标 `invalid` 并给出当前片段便于对照；引用片段与正文对不上的锚点在写入时就拒绝；无锚点评论标 `none`；解决/重开不删除评论 | `tests/workspace.spec.ts` |
+| W3 切换组织 | 未实现 | 本部署是单组织（`main`），没有可切换的成员主体。如实记为偏离，不假装支持。 |
+| T1 订阅源规则按条目生成 | 一次触发对两条条目各生成一个内容组，按规则排期（推荐时隙或当前时刻）并记录两个条目标识；自动发布内容 `creationMethod: AUTOPOST` | `tests/automation.spec.ts`、真机 |
+| T2 再次触发只返回跳过 | 同一订阅源再跑不生成任何内容组，返回被跳过的条目标识；换一条规则仍会发布它自己的条目（去重按规则） | `tests/automation.spec.ts`、真机 |
+| 订阅源/复核失败 | 订阅源取不到记 `lastError` 等下一轮；复核拒绝**不写**去重标记（下一轮重试），并把逐渠道拒绝并进 `lastError` | `tests/automation.spec.ts` |
+| T5 Webhook 地址防护 | 回环、内网、链路本地、`*.internal`/`*.local` 或非 http(s) 地址在**保存时**即拒绝，句子点名具体网段；公网地址照常保存并投递 | `tests/billing-guard.spec.ts`、真机 |
+| P2 内容组月上限 | 按"当月创建的组"计数（同组多行算一组）；超过档位上限时提交以 `QUOTA_EXCEEDED` 拒绝并说明上限，已排队内容不受影响 | `tests/billing-guard.spec.ts` |
+| P4 自建计费 | 没有支付方密钥时（`billing.mode: auto`，缺省）档位呈现为 `ULTIMATE` 且跳过配额判定；`configured` 恢复按档位判定 | `tests/billing-guard.spec.ts`、真机 |
+| N1 渠道指标 | 每个指标一条序列，每天一个点（缺数据的日子补 0，不留空档），并带环比变化率；同一渠道与天数永远得到同一序列 | `tests/analytics.spec.ts` |
+| N2 先续期再读取 | 令牌在 5 分钟窗口内先续期（`renewed: true`）；续期被拒返回空序列并把渠道留在 `REFRESH_NEEDED` | `tests/analytics.spec.ts` |
+| N3 不支持 / 取数失败 | 渠道不声明指标能力返回空序列；平台取数失败返回空并记警告——指标缺失绝不被说成发布失败 | `tests/analytics.spec.ts` |
+| N4 范围处理 | 天数夹取在 1..90（缺省 7）；基数为 0 时变化率给 0，不假装百分比 | `tests/analytics.spec.ts` |
 | SY9 三天重复链（活链） | 部分验证 | 等待算法、每次发生的键与独立登记都已单测；跨天的活链需要真实时钟跑数天。 |
 | SY12 切换主体 | 尚不适用 | 固定单组织（`main`），成员关系未接到主体。 |
 | SY15 页面四态 | 部分 | 页面如实渲染（空正文 + 首屏消息）；浏览器侧四态 UI 现由 `postiz-ui` 交付并单测，见上表。 |
 | SY16/SY17/SY22 键盘、布局、降级动效 | 已实现、待真机走查 | 代码与规则锁在 `plugins/postiz-ui`，浏览器视觉/交互走查仍待做。 |
 | SY18 公开接口限流 | 已在真机验证 | `/postiz/api/public/v1` 下：`limitPerMinute: 3` 的钥匙前三次 200，第四次 `429 RATE_LIMITED` 且带 `retry-after: 60` 与 `details.retryAfterSeconds`；同一窗口内第二把钥匙仍 200（按 key 分桶）；注销后 401；密钥列表只回显 8 位提示，库里只有 SHA-256。单测锁在 `tests/public-api.spec.ts`。 |
 | ~~SY18 公开接口限流~~（旧记录） | | 对外/公开接口层（API Key、按 key 的分桶、`429` + `Retry-After`）未建；`/postiz/api` 网关是面板自己的同源面，尚无 key 身份。 |
-| SY20 媒体处理失败 | 部分 | 媒体规则已按渠道校验（越界即按渠道 `MEDIA_INVALID` 拒绝）且草稿仍可保存；上传/处理流水线本身（缩略图、重试、回滚记录）未建。 |
+| SY20 媒体处理失败 | 已实现（M1–M4）并真机验证 | 媒体库顺序是"先登记 → 再落对象 → 再转码"：落盘失败把记录回滚为 `error` 并带原因（M2）；转码失败保留记录、只影响可用性，草稿照存档（M3）；只有 `ready` 素材能投递——处理中/失败/已删/未知引用一律按渠道拒绝并点名（`MEDIA_INVALID`）。删除是软删：已发布内容与平台副本不受影响（M4）。证据：`tests/media.spec.ts`；真机：入库 → `processing` → `ready`（带缩略图），带该素材提交成功，删除后提交 `422 MEDIA_INVALID … 已删除`，同一引用存草稿成功。 |
+| ~~SY20 媒体处理失败~~（旧记录） | | 媒体规则已按渠道校验（越界即按渠道 `MEDIA_INVALID` 拒绝）且草稿仍可保存；上传/处理流水线本身（缩略图、重试、回滚记录）未建。 |
 | 真实平台适配器（任何需要平台的 C 项） | 已实现、未做真账号验证 | `mastodon` 适配器（Mastodon 兼容实例）实现了完整契约——publish / comment / checkStatus / finalize 加三个授权钩子——并对**真实的本地 HTTP 假实例**跑通了投递（`tests/delivery-mastodon.spec.ts`、`tests/channel-mastodon.spec.ts`）。唯一缺的一步是真实例上的活账号（需要本环境没有的凭据）。 |
 
 ## 如何复跑
