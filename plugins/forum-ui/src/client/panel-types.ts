@@ -39,6 +39,19 @@ export interface ForumPanelData {
     readonly page: number
     readonly limit: number
   }
+  /** The profile on the profile screen only. 仅资料屏使用的资料。 */
+  readonly profile?: {
+    readonly id: string
+    readonly username: string
+    readonly nickname: string
+    readonly score: number
+    readonly level: number
+    readonly topicCount: number
+    readonly commentCount: number
+    readonly createTime: number
+  }
+  /** The favourites on the favourites screen only. 仅收藏屏使用的收藏。 */
+  readonly favoriteItems?: readonly { readonly id: string, readonly kind: 'topic' | 'article', readonly title: string, readonly savedAt: number, readonly available: boolean }[]
   readonly topic?: {
     readonly title: string
     readonly author: string

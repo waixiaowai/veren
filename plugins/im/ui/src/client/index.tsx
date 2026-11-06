@@ -133,6 +133,7 @@ function registerMainPanel(
       },
       onCreateRoom: rooms.createRoom,
       onInviteMembers: rooms.invite,
+      onRemoveMember: rooms.removeMember,
     }),
   }, ImPanel))
 }

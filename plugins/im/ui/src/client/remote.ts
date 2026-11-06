@@ -139,6 +139,9 @@ export interface ImPanelInjected {
   /** Seat more people or agents in a group room; resolves whether they joined. */
   /** 往群聊里追加人或智能体；返回是否入座成功。 */
   readonly onInviteMembers: (roomId: string, memberIds: readonly string[]) => Promise<boolean>
+  /** Unseat one member from a group room; resolves whether they were removed. */
+  /** 把一名成员移出群聊；返回是否移除成功。 */
+  readonly onRemoveMember: (roomId: string, memberId: string) => Promise<boolean>
 }
 
 /** The mounted `ctx.remote.im` surface. */
@@ -358,6 +361,12 @@ export interface ImConvApi {
     readonly roomId: string
     readonly memberIds: readonly string[]
   }) => Promise<ImRemoteResult<{ readonly room: Room }>>
+  /** Remove one member from a group room; the last human refuses. */
+  /** 从一个群聊移除一名成员；最后一名人类会被拒绝。 */
+  readonly removeMember: (request: {
+    readonly roomId: string
+    readonly memberId: string
+  }) => Promise<ImRemoteResult<{ readonly room: Room }>>
   /** Every room's unread count for one participant. */
   /** 一个参与者在每个房间的未读数。 */
   readonly unreadCounts: (request: {
@@ -384,6 +393,7 @@ const ADD_MEMBERS_REQUEST = z.looseObject({
   roomId: z.string().min(1),
   memberIds: z.array(z.string().min(1)).min(1),
 })
+const REMOVE_MEMBER_REQUEST = z.looseObject({ roomId: z.string().min(1), memberId: z.string().min(1) })
 const MARK_READ_REQUEST = z.looseObject({ roomId: z.string(), participantId: z.string(), sequence: z.number() })
 const UNREAD_REQUEST = z.looseObject({ participantId: z.string().min(1) })
 
@@ -442,6 +452,9 @@ export const convRemote = createTypertRemoteInfo({
     ], () => z.looseObject({ room: ROOM_SCHEMA })),
     ...convMethod('addMembers', 'Seat more members in one group room.', 'addMembers', [
       parameter('request', 'imConv:addMembers:request', () => ADD_MEMBERS_REQUEST),
+    ], () => z.looseObject({ room: ROOM_SCHEMA })),
+    ...convMethod('removeMember', 'Remove one member from a group room.', 'removeMember', [
+      parameter('request', 'imConv:removeMember:request', () => REMOVE_MEMBER_REQUEST),
     ], () => z.looseObject({ room: ROOM_SCHEMA })),
     ...convMethod('markRead', 'Advance one read cursor.', 'markRead', [
       parameter('request', 'imConv:markRead:request', () => MARK_READ_REQUEST),

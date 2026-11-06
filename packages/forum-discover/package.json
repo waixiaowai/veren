@@ -28,12 +28,12 @@
     "test": "vitest run --no-fsModuleCache"
   },
   "dependencies": {
-    "@veren/forum-config": "file:C:/Users/imeep/Documents/cursour/tarballs/veren-forum-config-1.0.0.tgz",
-    "@veren/forum-domain": "file:C:/Users/imeep/Documents/cursour/tarballs/veren-forum-domain-1.0.0.tgz"
+    "@veren/forum-config": "workspace:^",
+    "@veren/forum-domain": "workspace:^"
   },
   "devDependencies": {
-    "@veren/forum-config": "file:C:/Users/imeep/Documents/cursour/tarballs/veren-forum-config-1.0.0.tgz",
-    "@veren/forum-domain": "file:C:/Users/imeep/Documents/cursour/tarballs/veren-forum-domain-1.0.0.tgz",
+    "@veren/forum-config": "workspace:^",
+    "@veren/forum-domain": "workspace:^",
     "@types/node": "^26.6.5",
     "typescript": "^5.9.3",
     "vitest": "^5.0.4"

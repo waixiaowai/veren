@@ -3,15 +3,21 @@
  *
  * Every product-visible string the page renders lives here and reaches components
  * through the framework's `t` seat, so a missing translation is a compile error
- * rather than an English word in a Chinese page (ui.md §6).
+ * rather than an English word in a Chinese page (ui.md §6). The dictionaries are
+ * built in two halves: the core screens' sentences here, the later screens'
+ * sentences in `locales-extra.ts`, spread in at the end so a later key can still
+ * override an earlier one deliberately.
  *
  * 论坛页面的双语类型化文案。
  *
  * 页面渲染的每一条产品可见文案都住在这里，并经框架的 `t` 座位到达组件，因此漏译是编译错误，而不是中文页面里冒出一个英文
- * 词（ui.md §6）。
+ * 词（ui.md §6）。字典分两半组装：核心屏的句子在这里，后加屏的句子在 `locales-extra.ts`，在末尾展开并入——后加的键因此
+ * 仍能有意识地覆盖先前的键。
  *
  * @module @veren/forum-ui/client/locales
  */
+
+import { enExtra, zhExtra } from './locales-extra.ts'
 
 /** Dictionary namespace owned by this plugin. 本插件拥有的字典命名空间。 */
 export const NS = 'forum'
@@ -44,7 +50,7 @@ export type ForumKey =
   | 'noFavoritesTitle' | 'noFavoritesBody' | 'favoriteGone' | 'profileMissing'
 
 /** The English dictionary. 英文字典。 */
-export const en: Readonly<Record<ForumKey, string>> = {
+export const en = {
   site: 'Forum',
   siteSubtitle: 'A self-hosted community site',
   home: 'Home',
@@ -132,57 +138,11 @@ export const en: Readonly<Record<ForumKey, string>> = {
   emptyFilteredBody: 'Try another sort or board, or clear the filters to see everything.',
   clearFilter: 'Clear filters',
   joinDiscussion: 'Join the discussion',
-  compose: 'Compose',
-  publish: 'Publish',
-  publishFailed: 'The post was not published.',
-  publishDone: 'Published. Opening your topic…',
-  postKind: 'Kind',
-  kindTopic: 'Discussion',
-  chooseCategory: 'Choose a board…',
-  titleLabel: 'Title',
-  titlePlaceholder: 'Say what this post is in one line',
-  contentLabel: 'Body',
-  contentPlaceholder: 'Write the context, the question and your thoughts here.',
-  tagsLabel: 'Tags',
-  tagsPlaceholder: 'Comma separated, e.g. attachments, config',
-  titleTooShort: 'The title needs at least 3 characters.',
-  contentTooShort: 'The body needs at least 5 characters.',
-  categoryRequired: 'Choose a board for this post.',
-  like: 'Like',
-  liked: 'Liked',
-  favorite: 'Favorite',
-  favorited: 'Favorited',
-  loginToAct: 'Sign in to react.',
-  searchPlaceholder: 'Search topics…',
-  member: 'Member',
-  searchIdleTitle: 'Search this community',
-  searchIdleBody: 'Type a keyword to find what has been discussed here.',
-  noHitsTitle: 'Nothing matched',
-  noHitsBody: 'Try a shorter keyword.',
-  statusLabel: 'Status',
-  statusPublished: 'Published',
-  statusPending: 'Pending review',
-  statusDeleted: 'Deleted',
-  createdAtLabel: 'Created',
-  actionsLabel: 'Actions',
-  actRecommend: 'Feature',
-  actSticky: 'Pin',
-  actSolve: 'Mark solved',
-  actRestore: 'Restore',
-  actAudit: 'Review',
-  profileOf: 'Member',
-  joinedAt: 'joined',
-  scoreLabel: 'Points',
-  levelLabel: 'Level',
-  myFavorites: 'My favorites',
-  noFavoritesTitle: 'Nothing saved yet',
-  noFavoritesBody: 'Press "Favorite" on a topic and it will appear here.',
-  favoriteGone: 'Deleted',
-  profileMissing: 'This member could not be found.',
-}
+  ...enExtra,
+} as Readonly<Record<ForumKey, string>>
 
 /** The Simplified Chinese dictionary. 简体中文字典。 */
-export const zh: Readonly<Record<ForumKey, string>> = {
+export const zh = {
   site: '论坛',
   siteSubtitle: '一个可自托管的社区站点',
   home: '首页',
@@ -270,51 +230,5 @@ export const zh: Readonly<Record<ForumKey, string>> = {
   emptyFilteredBody: '换个排序或板块，或者清除筛选看看全部话题。',
   clearFilter: '清除筛选',
   joinDiscussion: '参与讨论',
-  compose: '发布话题',
-  publish: '发布',
-  publishFailed: '帖子没有发布成功。',
-  publishDone: '已发布，正在打开你的话题…',
-  postKind: '类型',
-  kindTopic: '讨论',
-  chooseCategory: '选择板块…',
-  titleLabel: '标题',
-  titlePlaceholder: '用一句话说清这条帖子',
-  contentLabel: '正文',
-  contentPlaceholder: '把背景、问题和你的想法写在这里。',
-  tagsLabel: '标签',
-  tagsPlaceholder: '用逗号分隔，如：附件, 配置',
-  titleTooShort: '标题至少需要 3 个字。',
-  contentTooShort: '正文至少需要 5 个字。',
-  categoryRequired: '请为这条帖子选择一个板块。',
-  like: '点赞',
-  liked: '已赞',
-  favorite: '收藏',
-  favorited: '已收藏',
-  loginToAct: '登录后即可操作。',
-  searchPlaceholder: '搜索话题…',
-  member: '成员',
-  searchIdleTitle: '搜索这个社区',
-  searchIdleBody: '输入关键词，找一找这里讨论过的话题。',
-  noHitsTitle: '没有找到相关内容',
-  noHitsBody: '换个更短的关键词再试一次。',
-  statusLabel: '状态',
-  statusPublished: '已发布',
-  statusPending: '待审核',
-  statusDeleted: '已删除',
-  createdAtLabel: '发布时间',
-  actionsLabel: '动作',
-  actRecommend: '推荐',
-  actSticky: '置顶',
-  actSolve: '标记解决',
-  actRestore: '恢复',
-  actAudit: '审核',
-  profileOf: '成员',
-  joinedAt: '加入于',
-  scoreLabel: '积分',
-  levelLabel: '等级',
-  myFavorites: '我的收藏',
-  noFavoritesTitle: '还没有收藏',
-  noFavoritesBody: '在话题详情页点「收藏」，它就会出现在这里。',
-  favoriteGone: '已删除',
-  profileMissing: '找不到这位成员。',
-}
+  ...zhExtra,
+} as Readonly<Record<ForumKey, string>>

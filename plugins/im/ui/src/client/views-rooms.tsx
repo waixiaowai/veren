@@ -35,6 +35,9 @@ export interface RoomsViewProps {
   /** Seat more members in the open group room. */
   /** 往打开中的群聊里追加成员。 */
   readonly onInvite: (roomId: string, memberIds: readonly string[]) => Promise<boolean>
+  /** Unseat one member from the open group room. */
+  /** 把一名成员移出打开中的群聊。 */
+  readonly onRemoveMember: (roomId: string, memberId: string) => Promise<boolean>
 }
 
 /** Render the workspace, or the empty state before the first room exists. */
@@ -96,6 +99,7 @@ function RoomRail({ props, room }: { props: RoomsViewProps, room: RoomsViewProps
       people={props.people}
       participants={props.participants}
       onInvite={props.onInvite}
+      onRemoveMember={props.onRemoveMember}
     />
   )
 }

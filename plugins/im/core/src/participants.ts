@@ -57,6 +57,12 @@ export interface ImRosterEntry {
   /** The DSH preset that is this agent's persona, model, and engine. */
   /** 作为该智能体人格、模型与引擎的 DSH preset。 */
   readonly presetId: string
+  /**
+   * The agent person behind this entry, when it is a person-backed participant
+   * (`agent:<personId>`); absent for preset-backed ones.
+   * 本条目背后的 agent person（人参与者 `agent:<personId>` 时存在）；preset 参与者缺席。
+   */
+  readonly personId?: string
   /** Display name overriding the preset id in prompts and the panel. */
   /** 在 prompt 与面板里替代 preset id 的展示名。 */
   readonly name?: string
@@ -74,6 +80,9 @@ export interface ImParticipantView {
   /** Present exactly on preset-backed agents. */
   /** 仅 preset 智能体携带。 */
   readonly presetId?: string
+  /** Present exactly on person-backed agents. */
+  /** 仅人参与者携带。 */
+  readonly personId?: string
   /**
    * Extra names a message may address this participant by (localized names the
    * panel shows, for example). Mention routing accepts them exactly like the
@@ -110,6 +119,14 @@ export interface ImParticipantsOptions {
    * 每次查询都重新读取，名册不会冻结在一份半加载的注册表上。
    */
   readonly discoveredAgents?: () => readonly ImRosterEntry[]
+  /**
+   * Agent persons discovered after construction — the agent-person plugin's
+   * people, each one participant `agent:<personId>` running its primary
+   * profession. Optional: a deployment without agent-person has none.
+   * 构造之后才发现的智能体人——agent-person 插件的人，每人一个参与者
+   * `agent:<personId>`，跑其主职业。可选：没有 agent-person 的部署没有它们。
+   */
+  readonly discoveredPersons?: () => readonly ImRosterEntry[]
 }
 
 /** The participant roster service. */
@@ -120,12 +137,19 @@ export class ImParticipants {
    */
   constructor(private readonly options: ImParticipantsOptions) {}
 
-  /** Every agent view: the default one, configured entries, then discovered presets. */
-  /** 全部智能体视图：默认智能体、配置条目，最后是发现到的 preset。 */
+  /** Every agent view: the default one, configured entries, then discovered persons and presets. */
+  /** 全部智能体视图：默认智能体、配置条目，最后是发现到的人与 preset。 */
   listAgents(): ImParticipantView[] {
     const entries = new Map<string, ImRosterEntry>()
-    for (const entry of [...this.options.roster, ...(this.options.discoveredAgents?.() ?? [])]) {
-      if (!entries.has(entry.presetId)) entries.set(entry.presetId, entry)
+    for (const entry of [
+      ...this.options.roster,
+      ...(this.options.discoveredPersons?.() ?? []),
+      ...(this.options.discoveredAgents?.() ?? []),
+    ]) {
+      // 键 = 参与者 id 尾段（personId 或 presetId）；先到先得，配置条目最优先。
+      // Key = the participant id's tail (personId or presetId); first wins, config first.
+      const key = entry.personId ?? entry.presetId
+      if (!entries.has(key)) entries.set(key, entry)
     }
     return [
       {
@@ -134,13 +158,16 @@ export class ImParticipants {
         displayName: 'Assistant',
         aliases: this.options.defaultAgentAliases ?? [],
       },
-      ...[...entries.values()].map(entry => ({
-        id: agentParticipantId(entry.presetId),
-        kind: 'agent' as const,
-        displayName: entry.name ?? entry.presetId,
-        presetId: entry.presetId,
-        ...(entry.description === undefined ? {} : { description: entry.description }),
-      })),
+      ...[...entries.values()].map(entry => {
+        const id = entry.personId !== undefined ? agentParticipantId(entry.personId) : agentParticipantId(entry.presetId)
+        return {
+          id,
+          kind: 'agent' as const,
+          displayName: entry.name ?? entry.personId ?? entry.presetId,
+          ...(entry.personId === undefined ? { presetId: entry.presetId } : { presetId: entry.presetId, personId: entry.personId }),
+          ...(entry.description === undefined ? {} : { description: entry.description }),
+        }
+      }),
     ]
   }
 

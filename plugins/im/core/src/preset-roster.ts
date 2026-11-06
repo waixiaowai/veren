@@ -20,8 +20,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { ImRosterEntry } from './participants.ts'
 
 /** A live list of discovered presets, plus the reload that refreshes it. */
-export interface PresetDiscovery {
-  /** Current rows; read synchronously by the roster. */
+export interface PresetDiscovery {  /** Current rows; read synchronously by the roster. */
   readonly rows: () => readonly ImRosterEntry[]
   /** Ask the registry again (new presets appear without a restart). */
   readonly reload: () => Promise<void>
@@ -63,4 +62,68 @@ interface PresetRow {
   readonly id: string
   readonly name?: string
   readonly description?: string
+}
+
+/** A live list of discovered agent persons, plus the reload that refreshes it. */
+/** 发现到的 agent person 活列表，外加刷新它的 reload。 */
+export interface PersonDiscovery {
+  /** Current rows; read synchronously by the roster. */
+  /** 当前行；由名册同步读取。 */
+  readonly rows: () => readonly ImRosterEntry[]
+  /** Ask the agent-person service again. 再问一次 agent-person 服务。 */
+  readonly reload: () => Promise<void>
+}
+
+/** The subset of an agent-person row the roster needs. */
+/** 名册需要的 agent person 行子集。 */
+interface PersonRowLike {
+  readonly id: string
+  readonly name: string
+  readonly nickname?: string
+  readonly story?: string
+  readonly primaryProfession: string
+  readonly departedAt?: number
+}
+
+/** The optional face of the agent-person service this discovery reads. */
+/** 本发现读取的 agent-person 服务可选面。 */
+type PersonListFace = { list: () => Promise<readonly PersonRowLike[]> }
+
+/**
+ * Wire agent-person discovery once the service exists. Each person joins the
+ * roster as `agent:<personId>` under its primary profession; a deployment
+ * without agent-person simply has no person rows.
+ * 接线 agent-person 发现：服务存在后，每人以 `agent:<personId>`、按其主职业进名册；
+ * 没有 agent-person 的部署自然没有人行。
+ * @param ctx - host context.
+ * @returns the live person-discovery handle.
+ */
+export function discoverAgentPersons(ctx: Context): PersonDiscovery {
+  let rows: ImRosterEntry[] = []
+  const load = async (persons: PersonListFace): Promise<void> => {
+    try {
+      const listed = await persons.list()
+      rows = (listed ?? [])
+        .filter(row => row.departedAt === undefined)
+        .map(row => ({
+          presetId: row.primaryProfession,
+          personId: row.id,
+          name: row.nickname ?? row.name,
+          ...(row.story === undefined ? {} : { description: row.story.split('\n')[0]?.slice(0, 80) }),
+        }))
+    } catch {
+      rows = []
+    }
+  }
+  ctx.inject(['agent-person'], child => {
+    const persons = child.get('agent-person') as PersonListFace | undefined
+    if (persons !== undefined) void load(persons)
+  })
+  return {
+    rows: () => rows,
+    reload: async () => {
+      const persons = ctx.get('agent-person') as PersonListFace | undefined
+      if (persons !== undefined) await load(persons)
+    },
+  }
 }

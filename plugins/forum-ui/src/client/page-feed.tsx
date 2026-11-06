@@ -41,6 +41,7 @@ export function FeedHeading(props: {
   readonly onCompose?: (() => void) | undefined
   readonly onSearch?: (() => void) | undefined
   readonly onConsole?: (() => void) | undefined
+  readonly onFavorites?: (() => void) | undefined
 }) {
   return (
     <div className="forum-feed-head">
@@ -65,6 +66,7 @@ function FeedActions(props: {
   readonly onCompose?: (() => void) | undefined
   readonly onSearch?: (() => void) | undefined
   readonly onConsole?: (() => void) | undefined
+  readonly onFavorites?: (() => void) | undefined
 }) {
   return (
     <div className="forum-feed-actions">
@@ -77,6 +79,11 @@ function FeedActions(props: {
       {props.onConsole === undefined ? null : (
         <Button variant="secondary" onPress={props.onConsole}>
           {props.t?.('console') ?? '运营台'}
+        </Button>
+      )}
+      {props.onFavorites === undefined ? null : (
+        <Button variant="secondary" onPress={props.onFavorites}>
+          {props.t?.('myFavorites') ?? '我的收藏'}
         </Button>
       )}
       {props.onOpenInbox === undefined ? null : (

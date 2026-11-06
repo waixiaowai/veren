@@ -137,10 +137,26 @@ export function dataOf(state: ScreenData): ForumPanelData {
     return { kind: 'console', title: '', topics: rows, inbox: emptyInbox, loading: state.screen.page === undefined, hasMore: false }
   }
   if (state.screen.kind === 'profile') {
-    return { kind: 'profile', title: '', topics: rows, inbox: emptyInbox, loading: state.screen.profile === undefined, hasMore: false }
+    return {
+      kind: 'profile',
+      title: '',
+      topics: rows,
+      inbox: emptyInbox,
+      loading: state.screen.profile === undefined,
+      hasMore: false,
+      ...state.screen.profile === undefined ? {} : { profile: state.screen.profile },
+    }
   }
   if (state.screen.kind === 'favorites') {
-    return { kind: 'favorites', title: '', topics: rows, inbox: emptyInbox, loading: state.screen.items === undefined, hasMore: false }
+    return {
+      kind: 'favorites',
+      title: '',
+      topics: rows,
+      inbox: emptyInbox,
+      loading: state.screen.items === undefined,
+      hasMore: false,
+      ...state.screen.items === undefined ? {} : { favoriteItems: state.screen.items },
+    }
   }
   return { kind: 'feed', title: '', topics: rows, inbox: emptyInbox, loading: state.rows === undefined, hasMore: state.more }
 }

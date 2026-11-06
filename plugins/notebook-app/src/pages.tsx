@@ -4,7 +4,7 @@
  * 直接导出，不做工厂封装。组件体在页面会话的真实 Agent 上执行恰好一次，产物
  * 成型为 PAGE 块正文；工具由组件体直接 `agent.ctx.tools.register` 登记（全名
  * `notebook__<本地名>`，随 agent fiber 生灭）。
- * 首屏读取是组件体自己的生命周期：归属解析自会话头 `agentPreset`（与工具取
+ * 首屏读取是组件体自己的生命周期：归属解析自绑定的人，未绑定时取会话头 `agentPreset`（与工具取
  * 调用者同源——身份走会话头，不进 URL）；异步读经 `agent.ctx.effect` 发起，
  * 读到的首屏（含失败态）经 `agent.followup` 以新消息进上下文。正文是打开时刻
  * 的静态框，绝不留白。首屏文本的形状与渲染在 `first-screen.ts`；本文件只留

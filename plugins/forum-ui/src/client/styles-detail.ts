@@ -38,6 +38,12 @@ export const DETAIL_CSS = `
 }
 .forum-detail-author { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .forum-detail-author-name { color: var(--forum-foreground); font-size: var(--forum-type-body-size); font-weight: 600; }
+.forum-member-card { display: flex; align-items: center; gap: var(--forum-space-md); padding: var(--forum-space-lg); background: var(--forum-card); border: 1px solid var(--forum-border); border-radius: var(--forum-radius-lg); }
+.forum-member-link { margin: 0; padding: 0; border: 0; background: none; font: inherit; cursor: pointer; transition: color var(--forum-motion-fast); }
+.forum-member-link:hover { color: var(--forum-primary); }
+.forum-member-link:focus-visible { outline: 2px solid var(--forum-ring); outline-offset: 2px; border-radius: var(--forum-radius-sm); }
+button.forum-inbox-title { text-align: left; }
+button.forum-inbox-title[disabled] { color: var(--forum-muted-foreground); cursor: not-allowed; }
 .forum-detail-meta { color: var(--forum-muted-foreground); font-size: var(--forum-type-caption-size); font-variant-numeric: tabular-nums; }
 .forum-detail-stats { display: flex; align-items: center; gap: var(--forum-space-lg); margin-left: auto; }
 .forum-detail-tags { display: flex; flex-wrap: wrap; gap: var(--forum-space-xs); margin-bottom: var(--forum-space-md); }

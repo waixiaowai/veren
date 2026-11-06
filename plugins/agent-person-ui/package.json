@@ -1,0 +1,66 @@
+{
+  "name": "@veren/agent-person-ui",
+  "displayName": "Veren Agent Person UI",
+  "version": "0.1.0",
+  "description": "Use when the web app must let a human manage agent persons and choose who a new session runs as: it mounts the agent-person Remote namespace in the browser, registers a sidebar panel listing persons with their avatar, name, nickname, professions and story, and writes through the same endpoints the Host facade exposes; skip it when persons are managed by other means.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "lib",
+    "README.md",
+    "README.cn.md"
+  ],
+  "engines": {
+    "dsh": ">=0.2.1-rc.2 <0.3.0"
+  },
+  "dsh": {
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-renderer",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-slots"
+      ]
+    }
+  },
+  "scripts": {
+    "bundle": "node scripts/bundle.mjs",
+    "build": "node scripts/bundle.mjs",
+    "prepack": "pnpm run build",
+    "typecheck": "node scripts/typecheck.mjs",
+    "test": "vitest run --no-fsModuleCache"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.5"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "^4.0.5",
+    "@deepseek-ai/dsh-api-remotes": "0.2.1-rc.2",
+    "@deepseek-ai/dsh-client-locale": "0.2.1-rc.2",
+    "@deepseek-ai/dsh-client-ui-layout": "0.2.1-rc.2",
+    "@deepseek-ai/dsh-client-ui-renderer": "0.2.1-rc.2",
+    "@deepseek-ai/dsh-client-ui-sidebar": "0.2.1-rc.2",
+    "@deepseek-ai/dsh-client-ui-slots": "0.2.1-rc.2",
+    "@deepseek-ai/dsh-typert-protocol": "0.2.1-rc.2",
+    "@types/react": "^19.1.8",
+    "@types/react-dom": "^19.1.8",
+    "@veren/platform-modules": "workspace:*",
+    "esbuild": "^0.28.2",
+    "react": "^19.1.8",
+    "react-dom": "^19.1.8",
+    "vitest": "^5.0.4",
+    "zod": "4.4.3"
+  }
+}

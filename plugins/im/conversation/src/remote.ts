@@ -123,6 +123,23 @@ export class ConversationRemoteService extends TypertRemoteService {
   }
 
   /**
+   * Remove one member from a group room, acting as the workspace owner, the
+   * same acting party as posting and adding. The last human member and the
+   * owner themselves are refused by the domain.
+   * 以工作区所有者身份从一个群聊移除一名成员，行动方与写入和邀请一致。最后一名人类成员与
+   * 所有者本人由领域层拒绝。
+   */
+  @Remote('removeMember')
+  async removeMember(request: { readonly roomId: string; readonly memberId: string }) {
+    const room = await this.conversation.removeMember({
+      roomId: request.roomId,
+      actorId: OWNER_PARTICIPANT,
+      targetId: request.memberId,
+    })
+    return { room }
+  }
+
+  /**
    * Unread counts for one participant across every room, as the sidebar renders
    * them. One call per poll instead of one call per room.
    * 一个参与者在全部房间的未读数，供侧栏渲染。每次轮询一次调用，而不是每个房间一次。

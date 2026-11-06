@@ -79,6 +79,20 @@ export async function openPageSession(ctx: Context, handles: AgentHandles, sessi
     meta: { cwd: workspace?.path ?? process.cwd(), agentPreset: 'standard' },
   })
   handles.hold(sessionId, handle)
+  // 页面归属：agent-person 可用就把本页会话绑到该职业的默认人（explicit 闸门语义，
+  // 页面会话此刻还没有任何 turn）。绑不上只留痕，绝不阻断开页。
+  // / Page ownership: when agent-person is present, bind this page session to the
+  // profession's default person (explicit-gate semantics; a page session has no
+  // turn yet). A failed bind only logs and never aborts the open.
+  const persons = ctx.get('agent-person') as { defaultFor?: (professionId: string) => Promise<{ id: string } | null>; bind?: (sessionId: string, personId: string, professionId?: string) => Promise<unknown> } | undefined
+  if (persons?.defaultFor !== undefined && persons.bind !== undefined) {
+    try {
+      const person = await persons.defaultFor('standard')
+      if (person !== null) await persons.bind(sessionId, person.id, 'standard')
+    } catch (error: unknown) {
+      ctx.logger.warn(`app-host: page session ${sessionId} could not bind a person: ${String(error)}`)
+    }
+  }
   // 页面作用域屏蔽（见 JSDoc）：随 agent fiber 生灭 / page-scope masking (see JSDoc): dies with the fiber
   handle.agent.ctx.tools.restrict({ deny: ['app_open', 'app_list', 'app_pages'] })
   if (workspace !== undefined) {

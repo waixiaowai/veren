@@ -40,6 +40,16 @@ export interface ConversationService {
     readonly actorId: string
     readonly memberIds: readonly string[]
   }): Promise<Room>
+  /**
+   * Remove one member from a group room; the last human and the actor
+   * themselves are refused, a non-member target is an idempotent success.
+   * 从一个群聊移除一名成员；最后一名人类与行动者本人被拒绝，非成员目标是幂等成功。
+   */
+  removeMember(input: {
+    readonly roomId: string
+    readonly actorId: string
+    readonly targetId: string
+  }): Promise<Room>
   /** Read one room. */
   /** 读取一个房间。 */
   room(roomId: string): Room | undefined
@@ -103,6 +113,10 @@ export class ConversationFacade implements ConversationService {
 
   addMembers(input: Parameters<RoomService['addMembers']>[0]): Promise<Room> {
     return this.roomHalf.addMembers(input)
+  }
+
+  removeMember(input: Parameters<RoomService['removeMember']>[0]): Promise<Room> {
+    return this.roomHalf.removeMember(input)
   }
 
   room(roomId: string): Room | undefined {

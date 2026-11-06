@@ -66,6 +66,7 @@ export type ImKey =
   | 'searchPlaceholder' | 'filterAll' | 'filterDirect' | 'filterGroup' | 'noMatches'
   | 'roomInfo' | 'roomKindLabel' | 'roomCreatedLabel'
   | 'inviteMembers' | 'invitePick' | 'inviteConfirm'
+  | 'removeMember' | 'removeConfirmText' | 'removeConfirm' | 'removeCancel'
   | 'copy' | 'copied' | 'jumpLatest' | 'mentionTitle'
   | 'tabAgents' | 'headingTeam' | 'headingAccounts' | 'headingPeople'
   | 'filterUnread' | 'agentRoleDefault' | 'agentRole' | 'agentRooms' | 'agentLastActive'
@@ -126,6 +127,10 @@ export const zh: Record<ImKey, string> = {
   inviteMembers: "邀请成员",
   invitePick: "选择要邀请的成员",
   inviteConfirm: "邀请",
+  removeMember: "移出群聊",
+  removeConfirmText: "将 {name} 移出群聊？TA 将不再看到此会话的新消息，历史消息保留。",
+  removeConfirm: "移出",
+  removeCancel: "取消",
   copy: "复制",
   copied: "已复制",
   jumpLatest: "回到最新",
@@ -342,6 +347,10 @@ export const en: Record<ImKey, string> = {
   inviteMembers: "Invite members",
   invitePick: "Pick members to invite",
   inviteConfirm: "Invite",
+  removeMember: "Remove from group",
+  removeConfirmText: "Remove {name} from this group? They will no longer see new messages; history is kept.",
+  removeConfirm: "Remove",
+  removeCancel: "Cancel",
   copy: "Copy",
   copied: "Copied",
   jumpLatest: "Jump to latest",

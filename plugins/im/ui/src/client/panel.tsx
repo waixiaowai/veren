@@ -190,6 +190,7 @@ function RoomsBody(props: ImBodyProps & RoomsBodyProps) {
       onSend={props.rooms.onSendMessage}
       onCreateRoom={props.rooms.onCreateRoom}
       onInvite={props.rooms.onInviteMembers}
+      onRemoveMember={props.rooms.onRemoveMember}
     />
   )
 }

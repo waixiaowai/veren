@@ -128,6 +128,52 @@ export class RoomService {
     })
   }
 
+  /**
+   * Remove one member from a group room. Membership rows stay the truth: the
+   * removal deletes the row, clears the target's read cursor, and refreshes
+   * the projection. Guards, inside the write chain:
+   * - a direct room refuses — its two seats are the room;
+   * - self-removal refuses (leaving a group is a separate ability);
+   * - the last human member refuses — a group nobody human can read or wake
+   *   is a dead room;
+   * - a target that is not a member is an idempotent success (delete
+   *   converges: the resulting state already is the goal state).
+   * 从一个群聊移除一名成员。成员关系行仍是真值：移除删除该行、清掉目标的已读游标，并刷新
+   * 投影。守卫都在写链内：
+   * - 私聊拒绝——两个座位就是房间本身；
+   * - 自我移除拒绝（退出群聊是另一个能力）；
+   * - 最后一名人类拒绝——没人能读、没人能唤醒的群聊是死房间；
+   * - 目标不是成员按幂等成功收敛（删除的收敛语义：结果状态已是目标状态）。
+   */
+  async removeMember(input: {
+    readonly roomId: string
+    readonly actorId: string
+    readonly targetId: string
+  }): Promise<Room> {
+    this.requireMembership(input.roomId, input.actorId)
+    if (input.actorId === input.targetId) {
+      throw new ImError('STATE_CONFLICT', 'removing yourself is not removal; leaving a group is a separate ability')
+    }
+    return this.options.store.onRoomChain(input.roomId, async () => {
+      const room = this.room(input.roomId)
+      if (room === undefined) {
+        throw new ImError('CONVERSATION_NOT_FOUND', 'the conversation does not exist')
+      }
+      if (room.kind !== 'group') {
+        throw new ImError('STATE_CONFLICT', 'a direct conversation cannot lose a member')
+      }
+      const members = this.options.store.membersOf(input.roomId)
+      const humans = members.filter(row => row.participant_id.startsWith('human:'))
+      const target = members.find(row => row.participant_id === input.targetId)
+      if (target !== undefined && humans.length <= 1 && target.participant_id.startsWith('human:')) {
+        throw new ImError('LAST_HUMAN_MEMBER', 'the last human member cannot be removed')
+      }
+      await this.options.store.deleteMember(input.roomId, input.targetId)
+      await this.options.store.deleteRead(input.roomId, input.targetId)
+      return roomOf(await this.refreshProjection(input.roomId))
+    })
+  }
+
   /** Read one room; a non-existent room stays a non-existent room. */
   /** 读取一个房间；不存在的房间就保持不存在。 */
   room(roomId: string): Room | undefined {

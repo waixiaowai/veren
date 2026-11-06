@@ -192,6 +192,30 @@ async function inviteMembers(
   return true
 }
 
+/**
+ * Unseat one member from one group room. Same refresh discipline as the
+ * invite: the room list re-reads on success, and the open room re-reads its
+ * members, so the removed seat disappears at once instead of after the next
+ * poll. A refusal keeps the roster and surfaces the host's error line.
+ * 从一个群聊移除一名成员。与邀请同样的刷新纪律：成功后重读房间列表；打开中的房间还会重读
+ * 成员，被移除的座位立刻消失，而不是等下一轮轮询。失败时保留名册并给出宿主的错误行。
+ */
+async function removeMember(
+  api: ImConvApi,
+  state: RoomsState,
+  roomId: string,
+  memberId: string,
+): Promise<boolean> {
+  const result = await api.removeMember({ roomId, memberId })
+  if (!result.ok) {
+    publish(state, { status: 'error', error: result.error.message })
+    return false
+  }
+  await readRooms(api, state)
+  if (state.snapshot.openRoomId === roomId) await readRoom(api, state, roomId)
+  return true
+}
+
 /** Build the conversations tab's observable and its callbacks. */
 /** 构建会话页的可观察对象与回调。 */
 export function createRoomsSource(api: ImConvApi, viewerId: string): {
@@ -201,6 +225,7 @@ export function createRoomsSource(api: ImConvApi, viewerId: string): {
   readonly send: (body: string) => Promise<boolean>
   readonly createRoom: (input: { readonly title?: string; readonly kind?: 'direct' | 'group'; readonly memberIds?: readonly string[] }) => void
   readonly invite: (roomId: string, memberIds: readonly string[]) => Promise<boolean>
+  readonly removeMember: (roomId: string, memberId: string) => Promise<boolean>
 } {
   const state: RoomsState = {
     snapshot: {
@@ -225,5 +250,6 @@ export function createRoomsSource(api: ImConvApi, viewerId: string): {
     send: body => sendMessage(api, state, viewerId, body),
     createRoom: input => { void createRoom(api, state, viewerId, input) },
     invite: (roomId, memberIds) => inviteMembers(api, state, roomId, memberIds),
+    removeMember: (roomId, memberId) => removeMember(api, state, roomId, memberId),
   }
 }

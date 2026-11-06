@@ -33,7 +33,7 @@ import type { ImCredentialStore, ImLogger } from './runtime-seams.ts'
 import { ImCredentialToken, ImLoggerToken, errorMessage } from './runtime-seams.ts'
 import { ImParticipants, ImParticipantsToken } from './participants.ts'
 import type { ImRosterEntry } from './participants.ts'
-import { discoverPresets } from './preset-roster.ts'
+import { discoverAgentPersons, discoverPresets } from './preset-roster.ts'
 import { ImMemory, ImMemoryToken } from './memory.ts'
 import { ImDirectory, ImDirectoryToken } from './directory.ts'
 import { ImStrangerIntake, ImIntakeToken } from './intake.ts'
@@ -256,12 +256,17 @@ export const apply = async (ctx: Context, config: Config): Promise<void> => {
   // 智能体就是 DSH preset：注册表出现后自动并进名册，无需重启。
   // Agents are DSH presets: once the registry exists they join the roster live.
   const presets = discoverPresets(ctx)
+  // agent-person 的人是人参与者（agent:<personId>）：服务缺席时名册为空，不阻塞。
+  // agent-person's people are person participants (agent:<personId>): an absent
+  // service leaves that arm of the roster empty, never blocking.
+  const persons = discoverAgentPersons(ctx)
   ctx.effect(
     () => ctx.provide(ImParticipantsToken, new ImParticipants({
       roster: config.roster,
       ownerName: config.ownerName,
       defaultAgentAliases: config.defaultAgentAliases,
       discoveredAgents: presets.rows,
+      discoveredPersons: persons.rows,
       people,
     })),
     'im:participants',

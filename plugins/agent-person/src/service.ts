@@ -11,6 +11,7 @@
  */
 
 import { Context, Service } from '@deepseek-ai/cordis';
+import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol';
 import { defineToken } from '@veren/core';
 import { AgentPersonError, AgentPersonToken } from './protocol.js';
 import type { AgentPersonId, AgentPersonInput, AgentPersonPatch, AgentPersonView, AgentSessionBinding } from './protocol.js';
@@ -36,7 +37,7 @@ interface Tables {
  * a Cordis service through {@link AgentPersonServiceToken}.
  * agent-person 服务定义。其能力同时以 Cordis 服务形式经 {@link AgentPersonServiceToken} 可达。
  */
-export class AgentPersonService extends Service {
+export class AgentPersonService extends TypertRemoteService {
   /**
    * 只有 storageDomain 是硬依赖：缺它身份无处可存，必须挂起。agents 与
    * agentPresets 都经 ctx.get 读（可选增强：无注册表时策略绑定退化为默认人）。
@@ -54,7 +55,7 @@ export class AgentPersonService extends Service {
   private hasPersons = false;
 
   constructor(ctx: Context, readonly config: AgentPersonConfig) {
-    super(ctx, AgentPersonServiceToken);
+    super(ctx, 'agent-person-service');
     // 公共门面令牌与内部服务令牌指向同一注册（同字符串键，两次注册是幂等的名称覆盖）。
     // The public facade token and the internal service token name the same registration.
     ctx.reflect.provide(AgentPersonToken, this);
@@ -86,12 +87,14 @@ export class AgentPersonService extends Service {
   }
 
   /** Every person, departed included. 全部人，含离职。 */
+  @Remote('list')
   async list(): Promise<readonly AgentPersonView[]> {
     return [...this.tables.persons.entries()].map(([, row]) => toView(row))
       .sort((a, b) => a.createdAt - b.createdAt || a.name.localeCompare(b.name));
   }
 
   /** One person by id. 按 id 取一人。 */
+  @Remote('read')
   async read(id: AgentPersonId): Promise<AgentPersonView> {
     const row = this.tables.persons.get(id);
     if (row === undefined) throw new AgentPersonError(AgentPersonError.Code.NotFound, `no person ${id}`, { id });
@@ -99,6 +102,7 @@ export class AgentPersonService extends Service {
   }
 
   /** Create one person. 创建一人。 */
+  @Remote('create')
   async create(input: AgentPersonInput): Promise<AgentPersonView> {
     const known = await this.professionIds();
     const row = validateCreate(input, known, Date.now());
@@ -108,6 +112,7 @@ export class AgentPersonService extends Service {
   }
 
   /** Patch one person. 修改一人。 */
+  @Remote('update')
   async update(id: AgentPersonId, patch: AgentPersonPatch): Promise<AgentPersonView> {
     const row = this.tables.persons.get(id);
     if (row === undefined) throw new AgentPersonError(AgentPersonError.Code.NotFound, `no person ${id}`, { id });
@@ -118,11 +123,13 @@ export class AgentPersonService extends Service {
   }
 
   /** Mark one person departed. 标记离职。 */
+  @Remote('depart')
   async depart(id: AgentPersonId): Promise<AgentPersonView> {
     return await this.setDeparted(id, Date.now());
   }
 
   /** Clear the departed mark. 撤销离职。 */
+  @Remote('restore')
   async restore(id: AgentPersonId): Promise<AgentPersonView> {
     return await this.setDeparted(id, undefined);
   }

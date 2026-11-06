@@ -23,7 +23,7 @@
  */
 
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -40,6 +40,24 @@ const tarball = join(destination, `${manifest.name.replace('@', '').replace('/',
 /** The member dependency names this bundle rewrites, in declaration order. */
 const members = Object.keys(manifest.dependencies ?? {})
 
+/**
+ * The member tarballs that actually exist in the destination.
+ *
+ * Not every member is packed here: the application framework has its own bundle and its
+ * own release train, so it is not among the tarballs this script produces. Rewriting a
+ * member to a `file:` path that does not exist makes the install fail with a bare
+ * ENOENT that says nothing about which dependency was wrong — so a member without a
+ * tarball keeps its registry range.
+ * 目的地里真实存在的成员 tarball。
+ *
+ * 并非每个成员都在这里打包：应用框架有自己的组合包与自己的发布节奏，因此它不在这份脚本产出的 tarball 之列。把一个成员改写成
+ * 并不存在的 `file:` 路径，会让安装以一个什么都不说的裸 ENOENT 失败——那条错误不会指出是哪个依赖不对——因此没有 tarball 的成员
+ * 保留它的 registry 范围。
+ */
+function packedMembers() {
+  return members.filter(member => existsSync(join(destination, `${member.replace('@', '').replace('/', '-')}-${version}.tgz`)))
+}
+
 const work = mkdtempSync(join(tmpdir(), 'forum-bundle-pack-'))
 try {
   // npm tarballs keep every entry under a leading `package/` directory, and pnpm
@@ -47,7 +65,8 @@ try {
   mkdirSync(join(work, 'package'), { recursive: true })
   execFileSync('tar', ['-xzf', tarball, '-C', work], { stdio: 'inherit' })
   const packaged = JSON.parse(readFileSync(join(work, 'package', 'package.json'), 'utf8'))
-  for (const member of members) {
+  const rewritten = packedMembers()
+  for (const member of rewritten) {
     const memberTarball = join(destination, `${member.replace('@', '').replace('/', '-')}-${version}.tgz`)
     packaged.dependencies[member] = `file:${memberTarball.replaceAll('\\', '/')}`
   }
@@ -56,7 +75,7 @@ try {
   writeFileSync(join(work, 'package', 'package.json'), `${JSON.stringify(packaged, undefined, 2)}\n`)
   rmSync(tarball)
   execFileSync('tar', ['-czf', tarball, '-C', work, 'package'], { stdio: 'inherit' })
-  process.stdout.write(`repacked ${basename(tarball)} with ${String(members.length)} member tarball(s)\n`)
+  process.stdout.write(`repacked ${basename(tarball)} with ${String(rewritten.length)} member tarball(s)\n`)
 } finally {
   rmSync(work, { recursive: true, force: true })
 }

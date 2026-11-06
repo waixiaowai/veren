@@ -28,7 +28,6 @@ export interface MemberProfile {
   readonly level: number
   readonly topicCount: number
   readonly commentCount: number
-  readonly followersCount: number
   readonly createTime: number
 }
 

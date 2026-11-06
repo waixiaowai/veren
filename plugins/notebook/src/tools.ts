@@ -140,7 +140,13 @@ const NOTE_ID_PARAM = { id: { type: 'string', description: '笔记 id，来自 l
  */
 async function callerOf(ctx: Context, agent: Agent | undefined): Promise<string | undefined> {
   if (agent === undefined) return undefined
-  const persons = ctx.get('agent-person') as { personOf?: (sessionId: string) => Promise<{ id: string } | null> } | undefined
+  // agent-person 是可选增强：person face 挂在 agent 自己的作用域上；缺席时退回职业
+  // 视图，绝不阻塞工具。
+  // agent-person is an optional enhancement: the person face lives on the
+  // agent's own scope; absence falls back to the profession view, never blocking.
+  type PersonFace = { personOf?: (sessionId: string) => Promise<{ id: string } | null> }
+  const getter = (agent.ctx as unknown as { get?: (name: string) => unknown }).get
+  const persons = getter === undefined ? undefined : getter('agent-person') as PersonFace | undefined
   if (persons?.personOf !== undefined) {
     try {
       const person = await persons.personOf(agent.session.header.id)

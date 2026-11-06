@@ -67,10 +67,15 @@ export function requireServices(): {
  * else the session header's pinned profession — the same face the page tools
  * read their caller from (person:/preset: namespaces); identity never enters the url */
 export async function ownerOf(agent: Agent): Promise<string | null> {
-  const persons = agent.ctx.get('agent-person') as { personOf?: (sessionId: string) => Promise<{ id: string } | null> } | undefined
-  if (persons?.personOf !== undefined) {
+  // agent-person 是可选增强：ctx.get 或服务缺席时退回职业视图，绝不阻塞页面。
+  // agent-person is an optional enhancement: a missing ctx.get or service falls
+  // back to the profession view and never blocks the page.
+  type PersonFace = { personOf?: (sessionId: string) => Promise<{ id: string } | null> }
+  const getter = (agent.ctx as unknown as { get?: (name: string) => unknown }).get
+  const readPerson = getter === undefined ? undefined : getter('agent-person') as PersonFace | undefined
+  if (readPerson?.personOf !== undefined) {
     try {
-      const person = await persons.personOf(agent.session.header.id)
+      const person = await readPerson.personOf(agent.session.header.id)
       if (person !== null) return `person:${person.id}`
     } catch { /* fall through to the profession view 退回职业视图 */ }
   }
@@ -104,7 +109,7 @@ export interface NotebookNoteFirstScreen {
  * / render the list first screen as Markdown text (every state stated honestly, never a silent blank) */
 export function renderListFirstScreen(snap: NotebookListFirstScreen): string {
   if (!snap.available) {
-    return '归属未知：本页拿不到当前会话的预设。如实告知用户；可用 list_notes 自行取列表，但不要编造笔记。'
+    return '归属未知：本页拿不到当前会话的人或职业。如实告知用户；可用 list_notes 自行取列表，但不要编造笔记。'
   }
   if (snap.notes.length === 0 && snap.intake.fleet.length === 0) {
     return `归属 ${snap.owner ?? '未知'} 的卡片盒还是空的——有原始想法就用 capture_note 捕获闪念，想清楚了一卡一想法就用 write_note 写永久卡。`
@@ -114,7 +119,7 @@ export function renderListFirstScreen(snap: NotebookListFirstScreen): string {
   const stale = renderStale(snap.stale)
   const riddles = renderRiddles(snap.riddles)
   const intake = renderIntake(snap.intake)
-  return [`笔记列表（预设 ${snap.owner ?? '未知'}）：`, ...rows, '', hubs, '', intake, '', stale, '', riddles, '', '列表此后变化以你调用工具返回的结果为准。'].join('\n')
+  return [`笔记列表（归属 ${snap.owner ?? '未知'}）：`, ...rows, '', hubs, '', intake, '', stale, '', riddles, '', '列表此后变化以你调用工具返回的结果为准。'].join('\n')
 }
 
 /** 枢纽段：盒的入口，如实包括空态。/ The hubs section: the box's entry points, empty state stated honestly. */

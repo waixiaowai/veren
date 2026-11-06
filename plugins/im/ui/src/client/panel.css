@@ -922,6 +922,34 @@
 .im-invite { display: flex; flex-direction: column; gap: 8px; }
 .im-invite-picker { display: flex; flex-direction: column; gap: 8px; }
 
+/* 成员行的移除按钮与确认块：默认隐藏，悬停行时出现 */
+/* The member row's remove button and the confirm block: hidden until the row hovers */
+.im-member-block { display: flex; flex-direction: column; gap: 8px; }
+.im-member { position: relative; }
+.im-member-remove {
+  position: absolute; right: 0; top: 50%; transform: translateY(-50%);
+  border: none; background: transparent; cursor: pointer;
+  color: var(--dsh-text-muted, #888); font-size: 14px; line-height: 1;
+  padding: 2px 6px; border-radius: 4px; opacity: 0; transition: opacity 120ms ease;
+}
+.im-member:hover .im-member-remove { opacity: 1; }
+.im-member-remove:hover { color: var(--dsh-danger, #c0392b); background: var(--dsh-danger-soft, rgba(192, 57, 43, 0.1)); }
+.im-remove-confirm {
+  display: flex; flex-direction: column; gap: 8px;
+  border: 1px solid var(--dsh-border, #ddd); border-radius: 8px; padding: 10px;
+  background: var(--dsh-surface, #fff);
+}
+.im-remove-confirm p { margin: 0; font-size: 12px; line-height: 1.5; }
+.im-remove-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.im-remove-actions button {
+  border: 1px solid var(--dsh-border, #ddd); border-radius: 6px;
+  background: transparent; cursor: pointer; padding: 4px 10px; font-size: 12px;
+}
+.im-remove-actions .im-remove-danger {
+  color: #fff; background: var(--dsh-danger, #c0392b); border-color: var(--dsh-danger, #c0392b);
+}
+.im-remove-actions .im-remove-danger:disabled { opacity: 0.6; cursor: default; }
+
 @media (max-width: 1280px) {
   .im-room-rail { display: none; }
 }

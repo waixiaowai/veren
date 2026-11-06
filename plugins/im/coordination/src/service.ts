@@ -78,9 +78,12 @@ export class CoordinationService {
     const room = this.options.conversation.room(input.roomId)
     if (room === undefined) return { actionable: false, source: 'group-quiet' }
     if (input.authorId.startsWith('agent:')) {
-      // Agent-to-agent noise fails closed in v1: quiet unless mentioned.
-      // v1 中智能体之间的噪音失败关闭：除非被点名，否则安静。
-      return this.isMentioned(input.body, input.candidateId)
+      // Agent-to-agent noise fails closed in v1: quiet unless explicitly
+      // mentioned. Bare-name matching is reserved for humans, so an agent
+      // quoting "@bob said …" cannot route a wake to bob.
+      // v1 中智能体之间的噪音失败关闭：仅严格 @ 点名才路由。裸名匹配只保留给人类，
+      // 这样智能体转述「@鲍勃 说……」不会把唤醒路由到鲍勃。
+      return this.isExplicitMention(input.body, input.candidateId)
         ? { actionable: true, source: 'mentioned' }
         : { actionable: false, source: 'agent-quiet' }
     }
@@ -196,12 +199,42 @@ export class CoordinationService {
   /** Whether a body mentions one agent by its display name or an accepted alias. */
   /** 正文是否按展示名或别名点了某个智能体的名。 */
   private isMentioned(body: string, agentId: string): boolean {
+    const plain = collapse(body)
+    return this.explicitMention(plain, agentId) || this.bareNameMention(plain, agentId)
+  }
+
+  /**
+   * Strict mention: `@<agentId>`, `@<displayName>`, or `@<alias>` — the only
+   * route that fires when the author is another agent.
+   * 严格提及：`@<agentId>`、`@<展示名>` 或 `@<别名>`——作者是另一个智能体时唯一生效的路由。
+   */
+  private isExplicitMention(body: string, agentId: string): boolean {
+    return this.explicitMention(collapse(body), agentId)
+  }
+
+  /** The `@`-prefixed forms of one body against one agent's names. */
+  /** 正文里带 `@` 前缀的名字形式与某智能体名字的比对。 */
+  private explicitMention(plain: string, agentId: string): boolean {
+    if (plain.includes(`@${agentId}`)) return true
     const view = this.options.participants.resolve(agentId)
     if (view === undefined) return false
-    const plain = collapse(body)
     const names = [view.displayName, ...(view.aliases ?? [])]
-    return plain.includes(`@${agentId}`)
-      || names.some(name => plain.includes(`@${collapse(name)}`) || plain.includes(collapse(name)))
+    return names.some(name => plain.includes(`@${collapse(name)}`))
+  }
+
+  /**
+   * Loose bare-name matching. Deliberately human-only: a human typing an
+   * agent's name without `@` still counts as addressing it, but an agent's
+   * quoted text must never wake its subject (mention-echo loops).
+   * 宽松的裸名匹配。刻意只对人类生效：人类不带 @ 写名字仍算点名，但智能体的转述
+   * 文本绝不能唤醒被提及者（防止提及回声循环）。
+   */
+  private bareNameMention(plain: string, agentId: string): boolean {
+    if (plain.includes(`@${agentId}`)) return true
+    const view = this.options.participants.resolve(agentId)
+    if (view === undefined) return false
+    const names = [view.displayName, ...(view.aliases ?? [])]
+    return names.some(name => plain.includes(collapse(name)))
   }
 }
 

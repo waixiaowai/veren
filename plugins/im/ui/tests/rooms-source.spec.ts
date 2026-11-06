@@ -48,6 +48,14 @@ function fakeApi(): ImConvApi & { roomsTable: Room[] } {
     },
     markRead: async () => ({ ok: true as const, value: { cursor: { lastReadSequence: 0 } } }),
     unreadCounts: async () => ({ ok: true as const, value: { counts: [] } }),
+    removeMember: async (request: { roomId: string; memberId: string }) => {
+      const at = roomsTable.findIndex(item => item.id === request.roomId)
+      if (at === -1) return { ok: false as const, error: { code: 'CONVERSATION_NOT_FOUND', message: 'not found' } }
+      const room = roomsTable[at]
+      const seated = { ...room, members: room.members.filter(id => id !== request.memberId) }
+      roomsTable[at] = seated
+      return { ok: true as const, value: { room: seated } }
+    },
   }
   return api as ImConvApi & { roomsTable: Room[] }
 }
@@ -135,6 +143,45 @@ describe('createRoomsSource', () => {
       const joined = await source.invite('conv-1', ['agent:reviewer'])
       expect(joined).toBe(false)
       expect(source.source.getSnapshot().error).toBe('私聊不能再加人')
+    } finally {
+      stop()
+    }
+  })
+
+  it('unseats a removed member and rereads the open room at once', async () => {
+    const api = fakeApi()
+    const source = createRoomsSource(api, 'human:owner')
+    const stop = source.source.subscribe(() => undefined)
+    try {
+      source.createRoom({ kind: 'group' })
+      await vi.waitFor(() => { expect(source.source.getSnapshot().openRoomId).toBe('conv-1') })
+      await source.invite('conv-1', ['human:person-1'])
+      await vi.waitFor(() => { expect(source.source.getSnapshot().rooms[0]?.members).toContain('human:person-1') })
+      const removed = await source.removeMember('conv-1', 'human:person-1')
+      expect(removed).toBe(true)
+      // 不等下一轮五秒轮询：移除成功后打开的房间立刻重读，座位即刻消失。
+      // No waiting for the next five-second poll: the open room re-reads on
+      // success and the seat disappears at once.
+      expect(source.source.getSnapshot().rooms[0]?.members).not.toContain('human:person-1')
+    } finally {
+      stop()
+    }
+  })
+
+  it('keeps the roster and shows the host error on a refused removal', async () => {
+    const api = fakeApi()
+    const source = createRoomsSource({
+      ...api,
+      removeMember: async () => ({ ok: false as const, error: { code: 'LAST_HUMAN_MEMBER', message: '不能移除最后一名人类' } }),
+    }, 'human:owner')
+    const stop = source.source.subscribe(() => undefined)
+    try {
+      source.createRoom({ kind: 'group' })
+      await vi.waitFor(() => { expect(source.source.getSnapshot().openRoomId).toBe('conv-1') })
+      const removed = await source.removeMember('conv-1', 'agent:default')
+      expect(removed).toBe(false)
+      expect(source.source.getSnapshot().error).toBe('不能移除最后一名人类')
+      expect(source.source.getSnapshot().rooms[0]?.members).toContain('agent:default')
     } finally {
       stop()
     }

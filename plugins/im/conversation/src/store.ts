@@ -133,6 +133,12 @@ export class ConvStorage {
     await this.table('room_members').put(memberKey(row.room_id, row.participant_id), row)
   }
 
+  /** Remove one membership row; a repeat delete stays a no-op (`false`). */
+  /** 删除一行成员关系；重复删除是无操作（返回 `false`）。 */
+  async deleteMember(roomId: string, participantId: string): Promise<boolean> {
+    return this.table('room_members').delete(memberKey(roomId, participantId))
+  }
+
   // ---- messages ----
   // ---- 消息 ----
 
@@ -176,6 +182,12 @@ export class ConvStorage {
 
   async putRead(row: ReadRow): Promise<void> {
     await this.table('room_reads').put(readKey(row.room_id, row.participant_id), row)
+  }
+
+  /** Remove one read-cursor row (a removed member takes theirs away). */
+  /** 删除一行已读游标（被移除的成员带走自己的游标）。 */
+  async deleteRead(roomId: string, participantId: string): Promise<boolean> {
+    return this.table('room_reads').delete(readKey(roomId, participantId))
   }
 
   // ---- idempotency index ----

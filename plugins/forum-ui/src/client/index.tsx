@@ -23,7 +23,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { en, NS, zh, type ForumKey } from './locales.ts'
-import { FeedPage, InboxPage, TopicPage } from './pages.tsx'
+import { FeedPage, FavoritesPage, InboxPage, ProfilePage, TopicPage } from './pages.tsx'
 import { ComposePage, SearchPage } from './pages.tsx'
 import { ConsoleTopics } from './page-console.tsx'
 import { installStyles } from './styles.ts'
@@ -78,6 +78,8 @@ function panelScreen(live: ForumPanelLive, t: (key: ForumKey) => string) {
   if (live.data.kind === 'search') return <SearchBranch live={live} t={t} />
   if (live.data.kind === 'compose') return <ComposeBranch live={live} t={t} />
   if (live.data.kind === 'console') return <ConsoleBranch live={live} t={t} />
+  if (live.data.kind === 'profile') return <ProfileBranch live={live} t={t} />
+  if (live.data.kind === 'favorites') return <FavoritesBranch live={live} t={t} />
   return <FeedBranch live={live} t={t} />
 }
 
@@ -102,6 +104,7 @@ function FeedBranch(props: { readonly live: ForumPanelLive, readonly t: (key: Fo
       onCompose={live.onCompose}
       onSearch={live.onSearch}
       onConsole={live.onConsole}
+      onFavorites={live.onFavorites}
       onOpen={live.onOpenTopic}
       onRetry={live.onRetry}
       categories={live.categories}
@@ -146,6 +149,7 @@ function TopicBranch(props: { readonly live: ForumPanelLive, readonly t: (key: F
       onBack={live.onBack}
       onAccept={acceptAnswerAction(globalThis.fetch.bind(globalThis), live.data.topicId ?? '', live.data)}
       onReact={live.onReact}
+      onOpenAuthor={live.onProfile}
       onSubmitReply={live.onSubmitReply}
       onRetry={live.onRetry}
     />
@@ -238,6 +242,43 @@ function ConsoleBranch(props: { readonly live: ForumPanelLive, readonly t: (key:
       onAction={(action, row) => live.onConsoleAction(action, row)}
       onBack={live.onBack}
       onOpen={row => live.onOpenTopic(row.id)}
+    />
+  )
+}
+
+/**
+ * Render one member's profile screen.
+ * 渲染一位成员的资料屏。
+ * @param props - the panel's live data and the translator.
+ * @returns the element tree.
+ */
+function ProfileBranch(props: { readonly live: ForumPanelLive, readonly t: (key: ForumKey) => string }) {
+  const live = props.live
+  return (
+    <ProfilePage
+      t={props.t}
+      profile={live.data.profile}
+      failure={live.data.errorText === undefined ? undefined : 'unexpected'}
+      onBack={live.onBack}
+    />
+  )
+}
+
+/**
+ * Render the favourites screen.
+ * 渲染收藏屏。
+ * @param props - the panel's live data and the translator.
+ * @returns the element tree.
+ */
+function FavoritesBranch(props: { readonly live: ForumPanelLive, readonly t: (key: ForumKey) => string }) {
+  const live = props.live
+  return (
+    <FavoritesPage
+      t={props.t}
+      items={live.data.favoriteItems}
+      failure={live.data.errorText === undefined ? undefined : 'unexpected'}
+      onOpen={item => { if (item.kind === 'topic') live.onOpenTopic(item.id) }}
+      onBack={live.onBack}
     />
   )
 }

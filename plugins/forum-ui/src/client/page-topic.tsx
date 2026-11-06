@@ -40,6 +40,7 @@ export function TopicArticle(props: TopicPageProps & { readonly replyCount: numb
         likeCount={props.likeCount}
         replyCount={props.replyCount}
         t={props.t}
+        onOpenAuthor={props.onOpenAuthor}
       />
       {props.tags.length === 0 ? null : (
         <div className="forum-detail-tags">{props.tags.map(tag => <Tag key={tag}>{tag}</Tag>)}</div>
@@ -120,13 +121,20 @@ function TopicByline(props: {
   readonly likeCount: number
   readonly replyCount: number
   readonly t?: ((key: ForumKey) => string) | undefined
+  readonly onOpenAuthor?: ((author: string) => void) | undefined
 }) {
   const relative = relativeTimeLabel(relativeTimeOf(props.createdAt, Date.now()), key => props.t?.(key) ?? TIME_FALLBACK[key])
   return (
     <div className="forum-detail-byline">
       <Avatar name={props.author} size="lg" />
       <div className="forum-detail-author">
-        <span className="forum-detail-author-name">{props.author}</span>
+        {props.onOpenAuthor === undefined
+          ? <span className="forum-detail-author-name">{props.author}</span>
+          : (
+            <button type="button" className="forum-detail-author-name forum-member-link" onClick={() => props.onOpenAuthor?.(props.author)}>
+              {props.author}
+            </button>
+          )}
         <span className="forum-detail-meta">
           {props.categoryName === '' ? null : <>{props.categoryName}<span aria-hidden="true"> · </span></>}
           <time dateTime={isoTimeOf(props.createdAt)} title={absoluteTimeOf(props.createdAt)}>{relative}</time>

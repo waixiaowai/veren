@@ -60,6 +60,32 @@ export function presetOfAgent(agentId: string): string | undefined {
 }
 
 /**
+ * Resolve one agent participant's `agentPreset` for a new session. A bound
+ * agent person runs its pinned profession; a bare legacy `agent:<presetId>`
+ * participant keeps mapping to that preset. `agent:default` stays
+ * preset-free (the deployment persona).
+ * 解析一个智能体参与者新会话的 `agentPreset`：已绑定的 agent person 跑它钉住的职业；
+ * 历史的裸 `agent:<presetId>` 参与者继续映射到该 preset。`agent:default` 保持无
+ * preset（部署人格）。
+ * @param ctx - host context; agent-person is an optional enhancement. 宿主上下文；agent-person 是可选增强。
+ * @param agentId - the participant id. 参与者 id。
+ * @returns the preset id, or undefined for the persona answer. preset id；部署人格作答时 undefined。
+ */
+export async function presetForParticipant(ctx: Context, agentId: string): Promise<string | undefined> {
+  const getter = (ctx as unknown as { get?: (name: string) => unknown }).get
+  const persons = getter === undefined ? undefined : getter('agent-person') as {
+    personOf?: (sessionId: string) => Promise<{ id: string; primaryProfession: string; professions: readonly string[] } | null>
+  } | undefined
+  if (persons?.personOf !== undefined && agentId.startsWith('agent:') && agentId !== 'agent:default') {
+    try {
+      const person = await persons.personOf(agentId)
+      if (person !== null && person.professions.length > 0) return person.primaryProfession
+    } catch { /* fall through to the bare-id mapping 退回裸 id 映射 */ }
+  }
+  return presetOfAgent(agentId)
+}
+
+/**
  * The per-agent options a new session receives: the deployment default model,
  * so the `{{model}}` prompt variable interpolates on the first turn (live
  * defect, 2026-10-27).
@@ -138,7 +164,7 @@ export class Sessions {
       const live = await this.resume(mapped)
       if (live !== undefined) return mapped
     }
-    const preset = presetOfAgent(agentId)
+    const preset = await presetForParticipant(this.options.ctx, agentId)
     const id = brandString<SessionId>(`session-${randomUUID()}`)
     try {
       await this.options.ctx.agents.create({
