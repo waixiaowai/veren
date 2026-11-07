@@ -101,3 +101,6 @@ apps/**/src/*.d.ts.map
 .design-doc/
 # 测试覆盖率报告是本地产物 / test coverage reports are local artifacts
 coverage/
+
+# 验收截图与探针产物是本地产物 / acceptance screenshots and probe captures are local artifacts
+/artifacts/
