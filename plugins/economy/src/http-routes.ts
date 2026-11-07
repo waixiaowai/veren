@@ -35,6 +35,17 @@ import {
  * @returns the route table.
  */
 export function economyRoutes(service: EconomyService, actors: ActorDirectory): readonly RouteSpec[] {
+  return [...questRoutes(service, actors), ...marketRoutes(service, actors), ...adminRoutes(service, actors)]
+}
+
+/**
+ * The quest routes (the quest module's own operations).
+ * 任务路由（任务模块自己的那些操作）。
+ * @param service - the economy service.
+ * @param actors - the caller seam.
+ * @returns the quest route rows.
+ */
+function questRoutes(service: EconomyService, actors: ActorDirectory): readonly RouteSpec[] {
   return [
     { method: 'GET', pattern: '/overview', handle: async request => overview(service, actors, request) },
     { method: 'GET', pattern: '/quests', handle: async request => listQuests(service, request) },
@@ -44,6 +55,18 @@ export function economyRoutes(service: EconomyService, actors: ActorDirectory): 
     { method: 'POST', pattern: '/quests/:id/deliver', handle: async (request, params) => deliverQuest(service, actors, request, params['id'] as string) },
     { method: 'POST', pattern: '/quests/:id/settle', handle: async (request, params) => settleQuest(service, actors, request, params['id'] as string) },
     { method: 'POST', pattern: '/quests/:id/cancel', handle: async (request, params) => cancelQuest(service, actors, request, params['id'] as string) },
+  ]
+}
+
+/**
+ * The market routes (orders, wallet, inventory and the allowances).
+ * 市场路由（订单、钱包、库存与额度）。
+ * @param service - the economy service.
+ * @param actors - the caller seam.
+ * @returns the market route rows.
+ */
+function marketRoutes(service: EconomyService, actors: ActorDirectory): readonly RouteSpec[] {
+  return [
     { method: 'GET', pattern: '/market', handle: async request => listMarket(service, request) },
     { method: 'GET', pattern: '/market/:id/quote', handle: async (request, params) => quote(service, actors, request, params['id'] as string) },
     { method: 'POST', pattern: '/orders', handle: async request => buy(service, actors, request) },
@@ -54,6 +77,18 @@ export function economyRoutes(service: EconomyService, actors: ActorDirectory): 
     { method: 'POST', pattern: '/allowances', handle: async request => setAllowance(service, actors, request) },
     { method: 'POST', pattern: '/allowances/decide', handle: async request => decideAllowance(service, actors, request) },
     { method: 'POST', pattern: '/fund', handle: async request => fund(service, actors, request) },
+  ]
+}
+
+/**
+ * The production, policy and governance routes.
+ * 生产、政策与治理路由。
+ * @param service - the economy service.
+ * @param actors - the caller seam.
+ * @returns the production and governance route rows.
+ */
+function adminRoutes(service: EconomyService, actors: ActorDirectory): readonly RouteSpec[] {
+  return [
     { method: 'GET', pattern: '/craft', handle: async request => listCraft(service, request) },
     { method: 'POST', pattern: '/crafts', handle: async request => createCraft(service, actors, request) },
     { method: 'POST', pattern: '/crafts/:id/fund', handle: async (request, params) => fundCraft(service, actors, request, params['id'] as string) },
