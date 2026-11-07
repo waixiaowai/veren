@@ -1,0 +1,71 @@
+# Game bundle: compose the playable game's runnable kernel in one profile layer.
+#
+# This bundle owns no runtime code. The `insert` rows resolve by package name
+# from the bundle's dependencies (pnpm links/installs them into the profile next
+# to this bundle), so the kernel, the characters, the runner and the browser
+# panel travel as one installable unit and can be toggled together from the
+# plugin manager.
+#
+# No write token and no machine-local path are declared here: the operator
+# token is a deployment secret and belongs in the profile's own configuration,
+# while `profileDir` defaults to `$DSH_HOME/profiles/web/node_modules`. The
+# shell's own browser session authorizes browser writes, so a stock profile
+# works without any token at all.
+#
+# Row order is dependency order:
+#   1. game-kernel — persistent goals, durable runs, lease scheduling and
+#      append-only events. It hard-injects `verenOrm`; a profile that already
+#      opens the one shared ORM connection (for example the economy or app-host
+#      bundle) provides it, and the kernel then opens its own SQLite file because
+#      a YAML ORM row cannot declare entity objects.
+#   2. game-character — durable characters, wallet, market and studios. It
+#      hard-injects `verenOrm` too and mounts `/game/character/api/*` when the
+#      deployment has a web server.
+#   3. game-runner — the real HostWorker, deterministic file verifier and the
+#      `/game/api/*` trigger surface. It hard-injects `gameKernel` and mounts the
+#      HTTP prefix only when the deployment has a web server.
+#   4. game-ui — the browser panel; it reads the same routes and needs no
+#      loader row of its own beyond this one.
+#
+# 游戏组合包：用一个 profile 层装好可玩游戏的运行内核。
+#
+# 本组合包没有运行时代码。`insert` 行按包名从组合包自己的 dependencies 解析（pnpm 会把它们装在
+# profile 里与组合包相邻），因此内核、角色、运行器与浏览器面板作为一个可安装单元随行，并可在插件管理器里
+# 作为一组开关。
+#
+# 这里既不声明写令牌，也不声明机器本地路径：操作者令牌是部署机密，属于 profile 自己的配置；
+# `profileDir` 默认取 `$DSH_HOME/profiles/web/node_modules`。外壳自己的浏览器会话即可授权浏览器写入，
+# 所以默认 profile 不需要任何令牌也能工作。
+#
+# 行顺序即依赖顺序：
+#   1. game-kernel —— 持久目标、持久运行、租约调度与只追加事件。它硬注入 `verenOrm`；已打开共享 ORM
+#      连接的 profile（例如经济组合包或 app-host 组合包）会提供该服务，随后内核打开自己的 SQLite 文件，
+#      因为 YAML 的 ORM 行无法声明实体对象。
+#   2. game-character —— 持久角色、钱包、市场与工作室。它同样硬注入 `verenOrm`，并在部署带 web 服务器时
+#      挂载 `/game/character/api/*`。
+#   3. game-runner —— 真实 HostWorker、确定性文件验收器与 `/game/api/*` 触发面。它硬注入 `gameKernel`，
+#      只有部署带 web 服务器时才挂载 HTTP 前缀。
+#   4. game-ui —— 浏览器面板；它读同一批路由，除本行外不需要自己的 loader 行。
+- insert:
+    - id: game-kernel
+      name: '@veren/game-kernel'
+      config:
+        databaseFile: game-kernel.sqlite
+        autoSync: true
+        leaseMs: 120000
+        maxAttempts: 3
+    - id: game-character
+      name: '@veren/game-character'
+      config:
+        databaseFile: game-character.sqlite
+        autoSync: true
+        browserSessionAuth: true
+    - id: game-runner
+      name: '@veren/game-runner'
+      config:
+        preset: standard
+        provider: deepseek-official
+        model: deepseek-flash
+        browserSessionAuth: true
+    - id: game-ui
+      name: '@veren/game-ui'

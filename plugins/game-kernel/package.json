@@ -1,0 +1,45 @@
+{
+  "name": "@veren/game-kernel",
+  "displayName": "Veren Game Kernel",
+  "version": "0.1.0",
+  "description": "Use when a DSH deployment needs the playable game's runnable kernel - persistent goals, durable runs, lease-based scheduling and restart recovery over real agent execution - instead of a database that only records self-reported results; it stores its goals, runs and run events through @veren/orm on a data source it opens itself, exposes one Cordis service, and keeps every state transition append-only so a restart can rebuild the queue; skip it when you only need the vocabulary or the entities.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "README.cn.md"
+  ],
+  "engines": {
+    "dsh": ">=0.2.1-rc.2 <0.3.0"
+  },
+  "dsh": {},
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepack": "pnpm run build",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.5"
+  },
+  "dependencies": {
+    "@deepseek-ai/schemastery": "^3.18.4",
+    "@veren/orm": "workspace:^"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "^4.0.5",
+    "@types/node": "^26.6.5",
+    "typescript": "^5.9.3",
+    "vitest": "^5.0.4"
+  },
+  "license": "MIT"
+}

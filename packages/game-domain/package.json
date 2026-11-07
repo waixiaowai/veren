@@ -1,0 +1,36 @@
+{
+  "name": "@veren/game-domain",
+  "displayName": "Veren Game Domain",
+  "version": "0.1.0",
+  "description": "Use when a game rule needs the playable economy's pure, deterministic vocabulary rather than a host connection: character attribute bounds (energy, focus, credit, mood), per-profession proficiency, skill learning gates, equipment slots and durability, recipe input/output checks, and work eligibility and outcome rules from docs/economy/game-economy.md; skip it when you need persistence, HTTP or agent execution, which live in @veren/game-kernel and @veren/game-runner.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "README.cn.md"
+  ],
+  "engines": {
+    "dsh": ">=0.2.1-rc.2 <0.3.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepack": "pnpm run build",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.5",
+    "typescript": "^5.9.3",
+    "vitest": "^5.0.4"
+  },
+  "license": "MIT"
+}

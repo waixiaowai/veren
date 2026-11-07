@@ -1,0 +1,50 @@
+{
+  "name": "@veren/game-character",
+  "displayName": "Veren Game Character",
+  "version": "0.1.0",
+  "description": "Use when a deployment must persist the playable game's characters - one row per agent-person with profession, energy, focus, credit and mood, plus per-profession proficiency, learned skills and owned equipment - and apply pure @veren/game-domain rules such as rest, work outcomes, learning and maintenance; it opens its own SQLite file (or uses a shared data source that already carries its tables) so the kernel's scheduling tables stay independent; skip it when only the rules or the runnable kernel are needed.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "README.cn.md"
+  ],
+  "engines": {
+    "dsh": ">=0.2.1-rc.2 <0.3.0"
+  },
+  "dsh": {},
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepack": "pnpm run build",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.5",
+    "@deepseek-ai/dsh-credentials": ">=0.2.1-rc.2 <0.3.0"
+  },
+  "dependencies": {
+    "@deepseek-ai/schemastery": "^3.18.4",
+    "@veren/game-domain": "workspace:^",
+    "@veren/orm": "workspace:^",
+    "@veren/economy-domain": "workspace:^",
+    "@veren/game-auth": "workspace:^"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "^4.0.5",
+    "@types/node": "^26.6.5",
+    "typescript": "^5.9.3",
+    "vitest": "^5.0.4",
+    "@deepseek-ai/dsh-credentials": "0.2.1-rc.2"
+  },
+  "license": "MIT"
+}

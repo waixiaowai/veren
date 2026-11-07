@@ -1,0 +1,31 @@
+{
+  "name": "@veren/game-bundle",
+  "displayName": "Game Bundle",
+  "version": "0.1.0",
+  "description": "Use when a DSH profile needs the playable game installed and composed in one step: its patch inserts @veren/game-kernel (persistent goals, durable runs, lease scheduling, restart recovery, append-only events), @veren/game-runner (real HostWorker execution through the host's own session path, deterministic file verification and the small /game/api trigger surface) and @veren/game-ui (a Game main panel plus sidebar entry inside the DSH shell for quests, the player market and real run metrics); it is a configuration-only bundle and its members ship as plain dependencies without bundle declarations of their own; skip it when only the kernel tables or the runner service is wanted.",
+  "type": "module",
+  "engines": {
+    "dsh": ">=0.2.1-rc.2 <0.3.0"
+  },
+  "exports": {
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml"
+  },
+  "files": [
+    "cordis.patch.yml",
+    "README.md",
+    "README.cn.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "dependencies": {
+    "@veren/game-kernel": "workspace:^",
+    "@veren/game-runner": "workspace:^",
+    "@veren/game-character": "workspace:^",
+    "@veren/game-ui": "workspace:^"
+  },
+  "license": "MIT"
+}

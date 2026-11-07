@@ -1,0 +1,36 @@
+{
+  "name": "@veren/game-auth",
+  "displayName": "Veren Game Auth",
+  "version": "0.1.0",
+  "description": "Use when a game HTTP surface must accept the DSH shell's own authenticated browser session instead of a pasted operator token: it verifies the signed dsh-auth browser cookie against the host's client-connection/browser-session signing secret and answers an allow/deny decision without touching the host's Connection code; skip it when writes only ever use an operator token or when the deployment stays anonymous on loopback.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "README.cn.md"
+  ],
+  "engines": {
+    "dsh": ">=0.2.1-rc.2 <0.3.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepack": "pnpm run build",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.5",
+    "typescript": "^5.9.3",
+    "vitest": "^5.0.4"
+  },
+  "license": "MIT"
+}
