@@ -52,6 +52,10 @@ an authorization decision — the Host decides what a request may do.
   /economy/api/identities`, ids only — never balances), so an operator can pick the identity to
   inspect instead of typing opaque ids. A missing identity answers `ECON_IDENTITY_REQUIRED` and the
   panel asks for both fields; a real cross-subject read still answers `ECON_FORBIDDEN`.
+- The **All** tab is the founder view: one read-only screen over every account and balance, quest
+  status counts, settlements, market scale, per-person model usage, supply/recycle totals and the
+  audited-read count. It needs no acting subject, has no write controls, and every look appends an
+  audit row (`economy_operator_reads`); the deployment can close it with `operatorView: false`.
 - Every visible string comes from the locale dictionaries; both languages carry the same keys.
 - Motion has one transition and collapses to a direct switch under `prefers-reduced-motion: reduce`.
 

@@ -32,6 +32,54 @@ function CountRows(props: { readonly counts: Readonly<Record<string, number>> })
   )
 }
 
+/** The three headline totals. 三个 headline 总量。 */
+function Totals(props: { readonly view: GodView; readonly t: Translate }): React.JSX.Element {
+  return (
+    <ul className="economy-list">
+      <li className="economy-row"><span>{props.t('godSupply')}</span><span>{String(props.view.supply)}</span></li>
+      <li className="economy-row"><span>{props.t('godRecycle')}</span><span>{String(props.view.recycle)}</span></li>
+      <li className="economy-row"><span>{props.t('godAudit')}</span><span>{String(props.view.auditRows)}</span></li>
+    </ul>
+  )
+}
+
+/** The account list. 账户列表。 */
+function AccountList(props: { readonly accounts: GodView['accounts']; readonly t: Translate }): React.JSX.Element {
+  return (
+    <>
+      <h3>{props.t('godAccounts')}</h3>
+      <ul className="economy-list">
+        {props.accounts.map(account => (
+          <li key={`${account.ownerKind}:${account.ownerId}`} className="economy-row">
+            <span>{account.ownerId}（{account.controllerId}）</span>
+            <span>{account.available} + {account.held} VC</span>
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}
+
+/** The usage list. 用量列表。 */
+function UsageList(props: { readonly usage: GodView['usage']; readonly t: Translate }): React.JSX.Element {
+  return (
+    <>
+      <h3>{props.t('godUsage')}</h3>
+      <p className="page-hint">
+        {props.t('godUsageRows')}：reported {props.usage.reportedRows} / unreported {props.usage.unreportedRows}
+      </p>
+      <ul className="economy-list">
+        {props.usage.byPerson.map(person => (
+          <li key={person.personId} className="economy-row">
+            <span>{person.personId}</span>
+            <span>{person.outputTokens} tok · {person.sessions} 会话 · {person.reported ? 'reported' : 'unreported'}</span>
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}
+
 /** The founder view body. 创始人视图主体。 */
 export function GodScreen(props: GodScreenProps): React.JSX.Element {
   const [view, setView] = useState<GodView | undefined>(undefined)
@@ -49,20 +97,8 @@ export function GodScreen(props: GodScreenProps): React.JSX.Element {
     <div className="economy-screen">
       <h2 className="economy-screen-title">{props.t('godTitle')}</h2>
       <p className="page-hint">{props.t('godIntro')}</p>
-      <ul className="economy-list">
-        <li className="economy-row"><span>{props.t('godSupply')}</span><span>{String(view.supply)}</span></li>
-        <li className="economy-row"><span>{props.t('godRecycle')}</span><span>{String(view.recycle)}</span></li>
-        <li className="economy-row"><span>{props.t('godAudit')}</span><span>{String(view.auditRows)}</span></li>
-      </ul>
-      <h3>{props.t('godAccounts')}</h3>
-      <ul className="economy-list">
-        {view.accounts.map(account => (
-          <li key={`${account.ownerKind}:${account.ownerId}`} className="economy-row">
-            <span>{account.ownerId}（{account.controllerId}）</span>
-            <span>{account.available} + {account.held} VC</span>
-          </li>
-        ))}
-      </ul>
+      <Totals view={view} t={props.t} />
+      <AccountList accounts={view.accounts} t={props.t} />
       <h3>{props.t('godQuests')}</h3>
       <CountRows counts={view.quests} />
       <p className="page-hint">
@@ -73,18 +109,7 @@ export function GodScreen(props: GodScreenProps): React.JSX.Element {
         {props.t('godMarket')}：listings {view.listings} / orders {view.orders}
         {' / '}licenses {view.licenses} / consumptions {view.consumptions}
       </p>
-      <h3>{props.t('godUsage')}</h3>
-      <p className="page-hint">
-        {props.t('godUsageRows')}：reported {view.usage.reportedRows} / unreported {view.usage.unreportedRows}
-      </p>
-      <ul className="economy-list">
-        {view.usage.byPerson.map(person => (
-          <li key={person.personId} className="economy-row">
-            <span>{person.personId}</span>
-            <span>{person.outputTokens} tok · {person.sessions} 会话 · {person.reported ? 'reported' : 'unreported'}</span>
-          </li>
-        ))}
-      </ul>
+      <UsageList usage={view.usage} t={props.t} />
     </div>
   )
 }

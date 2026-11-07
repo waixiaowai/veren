@@ -97,7 +97,7 @@ describe('actions', () => {
 
   it('maps an unexpected failure to the internal code', async () => {
     const client = new EconomyClient(fakeFetch(async () => { throw new Error('offline') }), () => SUBJECT)
-    const source = new EconomySource(client)
+    const source = new EconomySource(client, SUBJECT)
     await source.actions.refresh()
     expect(source.observable.getSnapshot().errorCode).toBe('ECON_INTERNAL')
   })
@@ -115,6 +115,16 @@ describe('actions', () => {
     } catch (error: unknown) {
       code = error instanceof EconomyApiError ? error.code : 'wrong'
     }
-    expect(code).toBe('ECON_FORBIDDEN')
+    expect(code).toBe('ECON_IDENTITY_REQUIRED')
+  })
+
+  it('waits for a subject instead of loading a tab or raising a refusal', async () => {
+    let calls = 0
+    const client = new EconomyClient(fakeFetch(async () => { calls += 1; return { ok: true, data: [] } }), () => undefined)
+    const source = new EconomySource(client)
+    await source.actions.setTab('wallet')
+    expect(calls).toBe(0)
+    expect(source.observable.getSnapshot().status).toBe('ready')
+    expect(source.observable.getSnapshot().errorCode).toBe('')
   })
 })

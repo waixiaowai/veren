@@ -73,7 +73,7 @@ export class EconomyClient {
    */
   async request<T>(method: 'GET' | 'POST', path: string, body?: unknown, query: Readonly<Record<string, string>> = {}): Promise<T> {
     const subject = this.subjectOf()
-    if (subject === undefined) throw new EconomyApiError('ECON_FORBIDDEN', 'no acting subject selected')
+    if (subject === undefined) throw new EconomyApiError('ECON_IDENTITY_REQUIRED', 'no acting subject selected')
     const search = new URLSearchParams(query).toString()
     const response = await this.fetchImpl(`${API_PREFIX}${path}${search === '' ? '' : `?${search}`}`, {
       method,

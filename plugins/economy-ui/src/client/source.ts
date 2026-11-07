@@ -60,9 +60,11 @@ export class EconomySource {
   /**
    * @param client - the API client.
    * @param initialSubject - the subject the deployment starts as, when known.
+   * @param initialTab - the tab to open first; the founder view is the useful
+   *   default when no identity is stored yet.
    */
-  constructor(private readonly client: EconomyClient, initialSubject?: Subject) {
-    this.snapshot = { ...EMPTY_SNAPSHOT, subject: initialSubject }
+  constructor(private readonly client: EconomyClient, initialSubject?: Subject, initialTab: Tab = 'home') {
+    this.snapshot = { ...EMPTY_SNAPSHOT, subject: initialSubject, tab: initialTab }
   }
 
   /** The observable the panel binds. 面板绑定的可观察对象。 */
@@ -102,6 +104,13 @@ export class EconomySource {
    * Load the current tab, dropping a stale response.
    */
   private async load(): Promise<void> {
+    // 没有执行主体时不发请求：这一页只等身份，不该显示成越权错误。
+    // Without an acting subject no request is sent: the screen waits for an identity instead of
+    // showing a cross-subject refusal it never made.
+    if (this.snapshot.subject === undefined) {
+      this.publish({ status: 'ready', errorCode: '' })
+      return
+    }
     const sequence = ++this.sequence
     this.publish({ status: 'loading', errorCode: '' })
     try {

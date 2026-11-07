@@ -267,6 +267,7 @@ function StateArea(props: {
       <div role="alert" className="page-error">
         {snapshot.errorCode === 'ECON_FORBIDDEN' ? t('forbidden') : t('unavailable')}（{snapshot.errorCode}）
         <Button variant="outline" onClick={() => { void actions.refresh() }}>{t('retry')}</Button>
+        <Button variant="primary" onClick={() => { void actions.setTab('god') }}>{t('openGodView')}</Button>
       </div>
     )
   }

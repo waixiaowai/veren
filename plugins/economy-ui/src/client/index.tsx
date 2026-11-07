@@ -131,7 +131,7 @@ function EconomyPanelIcon(): React.JSX.Element {
 export function apply(ctx: Context): void {
   const holder: { current: Subject | undefined } = { current: storedSubject() }
   const client = new EconomyClient((input, init) => fetch(input, init), () => holder.current)
-  const source = new EconomySource(client, holder.current)
+  const source = new EconomySource(client, holder.current, holder.current === undefined ? 'god' : 'home')
   const baseActions = source.actions
   const actions = {
     ...baseActions,
