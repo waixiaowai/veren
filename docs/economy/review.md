@@ -39,7 +39,7 @@ Evolution、Ledger、Settlement 满足主链不可缺与失守即失格；Evolut
 
 ## 5. Implementation Status
 
-2026-11-06 实施校验：六个包共 236 条用例通过——`packages/economy-domain` 40 条、`packages/economy-store` 8 条、`plugins/economy` 97 条（含 14 条验收账本探针、6 条 HTTP 面探针、3 条连接选择探针、2 条短周期与 1 条长周期、1 条 60 轮稳态仿真、1 条参数校准矩阵、5 条核心任务结构探针、7 条会话用量归属探针、3 条试跑包探针、4 条试跑汇总探针）、`plugins/economy-app` 64 条（页面 20、工具 38、注册与回滚 6）、`plugins/economy-ui` 21 条、`plugins/economy-bundle` 6 条；全部包 `typecheck` 与 `build` 通过；`check:plugins`、`check:entries`、`check:src-artifacts`、`check-page-api`、`check-model-surface`（0 new drift）通过；`check-function-length` 仅报既有文件，新增代码无命中；设计站 `check` 与 `build` 通过（30 篇内容页、31 个 HTML）。
+2026-11-06 实施校验：六个包共 240 条用例通过——`packages/economy-domain` 40 条、`packages/economy-store` 8 条、`plugins/economy` 99 条（含 14 条验收账本探针、6 条 HTTP 面探针、3 条连接选择探针、2 条短周期与 1 条长周期、1 条 60 轮稳态仿真、1 条参数校准矩阵、5 条核心任务结构探针、7 条会话用量归属探针、3 条试跑包探针、4 条试跑汇总探针）、`plugins/economy-app` 64 条（页面 20、工具 38、注册与回滚 6）、`plugins/economy-ui` 23 条、`plugins/economy-bundle` 6 条；全部包 `typecheck` 与 `build` 通过；`check:plugins`、`check:entries`、`check:src-artifacts`、`check-page-api`、`check-model-surface`（0 new drift）通过；`check-function-length` 仅报既有文件，新增代码无命中；设计站 `check` 与 `build` 通过（30 篇内容页、31 个 HTML）。
 
 | 范围 | 状态 | 证据 |
 | --- | --- | --- |
@@ -53,6 +53,8 @@ Evolution、Ledger、Settlement 满足主链不可缺与失守即失格；Evolut
 | 浏览器面板：四态、键盘页签、双语、减少动态 | 已完成 | `plugins/economy-ui`，19 条用例 |
 | 组合包（行顺序、ORM 行、框架行归属） | 已完成 | `plugins/economy-bundle`，6 条用例 |
 | 身份目录与错误分流 | 已完成（真机复核） | 新增 `GET /economy/api/identities`（只含 id 与控制主体 id）与面板「已知主体」下拉；缺身份返回 `ECON_IDENTITY_REQUIRED` 并引导补全，跨主体读取仍 `ECON_FORBIDDEN`；真机：下拉列出全部已开户身份、只填一个字段无 alert、选中 `trial_alice` 显示 200 VC / 200000 token |
+| 创始人上帝视角 | 已完成（真机复核） | `GET /economy/api/operator` 一次返回全部账户与余额、任务计数、结算、市场规模、按人用量、发行/回收与审计次数；只读、无写控件、每次读取写 `economy_operator_reads`，`operatorView` 配置可关；真机面板「全生态」显示发行 2000、回收 10、9 账户余额（`trial_alice 240 + 60`）、用量与审计 1 |
+| 页签无死角 | 已完成（14 张截图证据） | 无主体时 `EconomyClient` 抛 `ECON_IDENTITY_REQUIRED`、`EconomySource.load` 不发请求、面板默认落「全生态」，其余页签显示「先选择你以谁的身份操作」；错误提示带「打开全生态视图」退路；两种状态逐页签真机复测，截图在 `artifacts/economy-tabs/`，零 `ECON_FORBIDDEN`、零 alert |
 | 真人试跑准备 | 已完成（播种 + 汇总 + 键盘真机复核） | 播种 CLI 与真机演练见 §5；汇总脚本 `trial-report-cli.mjs` 实测三态退出码（pass=0 / fail=2 / partial=3），阈值口径由 `tests/trial-report.spec.ts` 守住；真机键盘复核：Tab 经主体输入框到「应用」按钮、Enter 提交后额度可见，切换主体上一主体数字消失且无报错 |
 | 60 轮稳态仿真 | 已完成（记录趋势与边界） | `tests/simulation-steady.spec.ts`：20/40/60 轮快照均守恒、无负数、结算唯一、外部与 token 100%；记录基尼随轮数上升（0.19→0.35→0.47），作为长期参数校准发现，不冒充稳态常数 |
 | 参数校准矩阵 | 已完成（三种子 × 四格子） | `tests/simulation-calibration.spec.ts`：起始预算是长期集中度的主导旋钮（500→0.73、1,000→0.50、2,000→0.25），市场费是弱旋钮（200→1,000 bps 仅 0.504→0.496），并记录种子噪声；建议长期部署提高起始预算而非费率 |
