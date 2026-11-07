@@ -127,7 +127,7 @@ function MemberLine({ room, props }: { room: Room, props: RoomsMainProps }): Rea
   )
 }
 
-/** The message list with the pinning rule and the jump-to-latest pill. */
+/** The message list with the pinning rule and the jump-to-latest affordance. */
 function Timeline(props: RoomsMainProps): React.JSX.Element {
   const { state, t } = props
   // 工作行也算新内容：它出现时读者若贴底，应当跟着滚到底。用「消息数:工作行数」作签名，
@@ -138,26 +138,54 @@ function Timeline(props: RoomsMainProps): React.JSX.Element {
   const working = visibleActivities(props.activities, state.messages, state.openRoomId)
   const stick = useStickToBottom(`${state.messages.length}:${working.length}`)
   return (
-    <div className="im-timeline-wrap">
-      <ol className="im-timeline" role="list" ref={stick.ref}>
-        {state.messages.map((message, index) => (
-          <MessageRow
-            key={message.id}
-            message={message}
-            startOfDay={index === 0 || !sameDay(message.createdAt, state.messages[index - 1]!.createdAt)}
-            t={t}
-            people={props.people}
-            participants={props.participants}
-          />
-        ))}
-        <WorkingRows working={working} t={t} people={props.people} participants={props.participants} />
-        {state.messages.length === 0 && state.status === 'loading' && <SkeletonLines />}
-        {state.messages.length === 0 && state.status !== 'loading' && <p className="im-muted">{t('timelineEmpty')}</p>}
-      </ol>
+    <>
+      <div className="im-timeline-wrap">
+        <MessageList props={props} working={working} listRef={stick.ref} />
+      </div>
       {!stick.pinned && (
-        <button type="button" className="im-jump" onClick={stick.jump}>{t('jumpLatest')}</button>
+        <div className="im-jump-bar">
+          <button type="button" className="im-jump" onClick={stick.jump}>
+            <JumpIcon />
+            {t('jumpLatest')}
+          </button>
+        </div>
       )}
-    </div>
+    </>
+  )
+}
+
+/** The scrolling list itself: messages, working rows, and the first-read skeleton. */
+function MessageList(props: {
+  readonly props: RoomsMainProps
+  readonly working: readonly RoomActivity[]
+  readonly listRef: React.RefObject<HTMLOListElement | null>
+}): React.JSX.Element {
+  const { state, t } = props.props
+  return (
+    <ol className="im-timeline" role="list" ref={props.listRef}>
+      {state.messages.map((message, index) => (
+        <MessageRow
+          key={message.id}
+          message={message}
+          startOfDay={index === 0 || !sameDay(message.createdAt, state.messages[index - 1]!.createdAt)}
+          t={t}
+          people={props.props.people}
+          participants={props.props.participants}
+        />
+      ))}
+      <WorkingRows working={props.working} t={t} people={props.props.people} participants={props.props.participants} />
+      {state.messages.length === 0 && state.status === 'loading' && <SkeletonLines />}
+      {state.messages.length === 0 && state.status !== 'loading' && <p className="im-muted">{t('timelineEmpty')}</p>}
+    </ol>
+  )
+}
+
+/** The downward arrow on the jump-to-latest button. / 「回到最新」按钮上的向下箭头。 */
+function JumpIcon(): React.JSX.Element {
+  return (
+    <svg className="im-jump-icon" viewBox="0 0 12 12" width="10" height="10" fill="none" aria-hidden="true">
+      <path d="M6 2v8M2.5 7L6 10.5 9.5 7" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   )
 }
 

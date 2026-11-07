@@ -454,7 +454,7 @@
   width: var(--im-rail-width);
   flex: none;
   min-width: 0;
-  padding: 20px 24px 24px;
+  padding: 8px 24px 24px;
   border-left: 1px solid var(--dsw-alias-border-l3);
   overflow-y: auto;
   /* The rail owns the only scrollbar in this column; reserving its gutter keeps
@@ -468,6 +468,11 @@
 
 .im-search { position: relative; }
 .im-search .im-input { padding-left: 12px; }
+
+/* The people tab's search sits in a document column: a full-column-wide input
+   reads as a mistake, so it caps at a comfortable field width. */
+/* 人员页签的搜索框在文档列里：铺满整列会像写错了，因此收在一个舒服的输入宽度。 */
+.im-section > .im-search { max-width: 440px; }
 
 .im-filters { display: flex; align-items: center; gap: 4px; }
 
@@ -494,6 +499,7 @@
 
 .im-room-list {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 4px;
   margin: 0;
@@ -740,10 +746,17 @@
   align-items: center;
   gap: 4px;
   min-width: 0;
+  font-weight: 600;
+}
+
+/* The title text is its own box so a long workspace name ellipsizes instead of
+   being clipped mid-glyph next to the default badge. */
+/* 标题文字单独成盒：长工作区名因此是省略号，而不是在默认徽标旁边被硬切。 */
+.im-workspace-option-label {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-weight: 600;
 }
 
 .im-workspace-option-path {
@@ -972,11 +985,21 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
   gap: 16px;
+  /* The browser's list defaults (40px inline start, 1em block margins) would
+     indent the grid 40px past the hero and the page head, so the grid owns its
+     own zero box like every other list in this sheet. */
+  /* 浏览器给列表的默认值（行首 40px、上下 1em 外边距）会把网格相对大标题与页头缩进 40px；
+     像本表其它列表一样，这里把盒子显式归零。 */
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .im-card {
   display: flex;
-  align-items: flex-start;
+  /* Stretch the body so its actions can sit on the card's bottom edge. */
+  /* 让正文撑满卡片高度，动作因此能贴住卡片底边。 */
+  align-items: stretch;
   gap: 16px;
   padding: 16px;
   border: 1px solid var(--im-border-soft);
@@ -989,7 +1012,17 @@
 
 .im-card-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
 .im-name-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.im-card-actions { display: flex; align-items: center; gap: 4px; align-self: flex-start; }
+.im-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  align-self: stretch;
+  gap: 4px;
+  /* Push the actions to the card's bottom edge so cards with different body
+     lengths still line their buttons up across a row. */
+  /* 把动作推到底边：正文长短不一的卡片因此仍能在同一行上对齐按钮。 */
+  margin-top: auto;
+}
 .im-card-actions .im-button { height: 28px; font-size: 12px; }
 
 .im-badge {
@@ -1233,7 +1266,20 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.im-info-row dd.im-info-path { font-family: ui-monospace, monospace; }
+/* A path is the one value worth wrapping: its tail names the directory, so a
+   single-line ellipsis would hide the only part a reader came for. Two lines
+   cap it and the title carries the rest. */
+/* 路径是唯一值得换行的值：尾巴才是目录名，单行省略会藏起读者唯一想看的部分。最多两行，
+   其余交给 title。 */
+.im-info-row dd.im-info-path {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: right;
+  font-family: ui-monospace, monospace;
+}
 
 .im-info-sub { margin: 0; color: var(--im-secondary); font-size: 12px; line-height: 17px; font-weight: 600; }
 
@@ -1363,26 +1409,48 @@ h3.im-heading { font-size: 14px; line-height: 20px; }
   transition: opacity 150ms ease, color 150ms ease;
 }
 
+/* Own-message meta reverses: the hover-only copy action keeps its reserved space
+ * on the left, so the author and time sit flush with the bubble's right edge
+ * instead of floating a button-width inside it. Layout never shifts on hover.
+ * 自己的消息元信息反向排列：悬停才出现的复制按钮把预留空间放在左侧，作者与时间因此贴住气泡
+ * 右缘，而不是向内浮出一个按钮的宽度；悬停仍不改变布局。 */
+.im-line-own .im-line-meta { flex-direction: row-reverse; }
+.im-line-own .im-line-action { margin-left: 0; margin-right: 8px; }
+
 .im-line:hover .im-line-action,
 .im-line:focus-within .im-line-action { opacity: 1; }
 
+.im-jump-bar {
+  display: flex;
+  flex: none;
+  justify-content: center;
+  padding: 8px 0 0;
+}
+
+/* The jump affordance owns a reserved strip under the timeline instead of
+ * floating over it: a pill on top of the last message hides the very text the
+ * reader is trying to leave behind, and this layout keeps content uncovered.
+ * 「回到最新」占住时间线下方一条预留带，而不是浮在它上面：压住最后一条消息会遮掉读者正要
+ * 离开的那段文字，本布局因此保持内容不被覆盖。 */
 .im-jump {
-  position: absolute;
-  right: 16px;
-  bottom: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   padding: 4px 12px;
   border: 1px solid var(--im-border);
   border-radius: 999px;
   background: var(--im-surface);
-  color: var(--im-text);
+  color: var(--im-secondary);
   font-family: inherit;
   font-size: 12px;
   line-height: 17px;
-  box-shadow: var(--dsw-shadow-lv2, var(--dsw-shadow-lv1));
+  box-shadow: var(--dsw-shadow-lv1);
   cursor: pointer;
 }
 
 .im-jump:hover { border-color: var(--im-accent); color: var(--im-accent); }
+
+.im-jump-icon { flex: none; }
 
 .im-error-row { display: flex; align-items: center; gap: 8px; }
 
@@ -1559,4 +1627,9 @@ h3.im-heading { font-size: 14px; line-height: 20px; }
 .im-pick:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .im-pick-active { background: var(--im-accent-soft); color: var(--im-sky-ink); }
+/* The picker row's label takes the remaining width and ellipsizes, so a long
+   display name never pushes the check mark out of the row. */
+/* 选择行里的名字占满剩余宽度并省略，长显示名因此不会把勾挤出这一行。 */
+.im-pick-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 .im-pick-mark { margin-left: auto; color: var(--im-accent); font-size: 12px; }

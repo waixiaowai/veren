@@ -190,7 +190,7 @@ function WorkspaceOptions(props: {
           >
             <span className="im-workspace-option-text">
               <span className="im-workspace-option-title">
-                {workspace.title}
+                <span className="im-workspace-option-label">{workspace.title}</span>
                 {workspace.isDefault && <span className="im-badge im-workspace-tag">{props.defaultLabel}</span>}
               </span>
               <span className="im-workspace-option-path" title={workspace.path}>{workspace.path}</span>

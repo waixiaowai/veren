@@ -73,7 +73,7 @@ function MemberRow(props: {
       onClick={() => props.onToggle(option.id)}
     >
       <Avatar name={option.label} kind={option.kind} size="sm" glyph />
-      <span>{option.label}</span>
+      <span className="im-pick-label">{option.label}</span>
       {props.active && <span className="im-pick-mark" aria-hidden="true">✓</span>}
     </button>
   )
