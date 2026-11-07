@@ -212,7 +212,129 @@ workspace 包；`@veren/effects` 本来就是通用基础设施（`@veren/task-c
 | 发布 `postiz-ui@0.1.1` + `postiz-bundle@0.1.1`，索引重建并部署（versions: 0.1.1 / 0.1.0） | 完成 | `npm view`、`market:build`、`market:deploy`、公网索引 |
 | 从 registry 装 0.1.1 后真机复验 16/16 | 完成 | 安装日志 + 走查 |
 
-## 19. 下一轮工作 / Next Round
+## 19. 第 16 轮进展 / Round 16（补齐页面）
+
+| 内容 | 状态 | 证据 |
+| --- | --- | --- |
+| 宿主页面补齐（pages.md）：指标、媒体、设置、预览、账单、智能体 6 个新页面 + 原日历/详情 = 8 个 /apps/postiz/* 页面 | 完成 | src/page-*.tsx、	ests/composition.spec.ts |
+| 页面读取面：媒体/渠道/成员/配额四组只读投影，页面不 import Service 类 | 完成 | src/pages.ts、src/index.ts |
+| 面板四页：日历/指标/媒体/设置，标签栏 + URL 视图状态（tab/channel/range/page/search/state） | 完成 | src/client/{panel-tabs,page-*,view-state,use-view-state,api-extra}.tsx |
+| 设计稿 §4 的 PG1/PG2/PG3 真机证据（刷新恢复、后退恢复、断网失败态） | 完成 | erify-pages.mjs 11/11、docs/evidence/postiz-pages.png |
+| 发布 0.2.0 三包，索引重建部署（versions: 0.2.0 / 0.1.1 / 0.1.0），从 registry 装回验证 | 完成 | 
+pm view、market:*、真机走查 11/11 + 16/16 |
+| PG4 角色只读矩阵 / AdminPage | 记为偏离 | 单组织无角色主体、无平台运营面 |
+
+## 20. 第 17 轮进展 / Round 17（UI 美化）
+
+| 内容 | 状态 | 证据 |
+| --- | --- | --- |
+| 设计资料搜集：本地 `design/ui.md`、`components/basic.md`、`components/business.md`、`components/pages.md` + 外部 2025–2026 仪表盘实践 | 完成 | `research/postiz/ui-research.md` |
+| 审计并修复 14 个**本主题不存在**的 CSS 变量（静默失效导致面板发平） | 完成 | 同上「审计结论」 |
+| 建立 `--pz-*` 令牌层（绑定真实 `--dsw-alias-*`）+ 排版/间距/圆角/层级/动效规范 | 完成 | `src/client/styles.ts` |
+| 视觉重做：分段胶囊标签栏、卡片列表与抬升阴影、分段式状态徽标、表头粘性、对话框层级 | 完成 | `docs/evidence/postiz-calendar.png` |
+| 指标页 KPI 卡 + 纯 CSS 迷你柱状图（不引入图表库） | 完成 | `docs/evidence/postiz-analytics.png` / `-dark.png` |
+| 发布 `postiz-ui@0.2.2` + `postiz-bundle@0.2.2`，索引重建部署（versions 首位 0.2.2），registry 装回验证 | 完成 | `npm view`、`market:*`、走查 16/16 + 11/11 |
+
+## 21. 第 18 轮进展 / Round 18（周视图与媒体卡片）
+
+| 内容 | 状态 | 证据 |
+| --- | --- | --- |
+| 日历「列表 / 周视图」切换：7 列按 UTC 日分组、卡片刻度到分钟、左色条表状态、点卡开详情 | 完成 | src/client/{week,week-board}.tsx、docs/evidence/postiz-week.png |
+| 周导航（上一周/下一周/本周）+ 今天列高亮 + mode/week 进 URL | 完成 | src/client/view-state.ts、	ests/view-state.spec.ts |
+| 媒体页表格 → 卡片网格（类型/大小/日期/状态/删除） | 完成 | docs/evidence/postiz-media.png |
+| 周函数单测（周一为始、跨年周、按日分组、丢弃别周） | 完成 | 	ests/week.spec.ts（6 条，UI 测试 70 条） |
+| 发布 postiz-ui@0.3.0 + postiz-bundle@0.3.0，索引部署，registry 装回验证 | 完成 | 
+pm view、market:*、走查 16/16 + 11/11 |
+
+## 22. 第 19 轮进展 / Round 19（拖拽改期）
+
+| 内容 | 状态 | 证据 |
+| --- | --- | --- |
+| 周视图卡片拖拽改期：换天保留原时刻、拖拽 id 走 dataTransfer（快速拖放不丢事件） | 完成 | src/client/{week-drag,week-drag-state}.ts、week-board.tsx |
+| 失败回弹：拦截改期接口时句子就地显示、卡片留在原列 | 完成 | erify-week-drag.mjs |
+| 已发布内容拖拽改为打开改期对话框（重发必须显式勾选），不让拖拽悄悄重投 | 完成 | 同上 |
+| 900px 窄屏仍可拖拽改期（PG5） | 完成 | 同上 |
+| 纯函数单测：momentInDayOf 保留时分秒、非法输入原样返回 | 完成 | 	ests/week.spec.ts（UI 测试 72 条） |
+| 发布 postiz-ui@0.4.0 + postiz-bundle@0.4.0，索引部署，registry 装回后拖拽 e2e 仍 8/8 | 完成 | 
+pm view、market:*、真机 |
+
+## 23. 第 20 轮进展 / Round 20（键盘等价 + 拖放稳定性）
+
+| 内容 | 状态 | 证据 |
+| --- | --- | --- |
+| 周卡「移动到此日」：键盘 Tab/Enter 即可改期，与拖拽同一个处理函数与语义 | 完成 | `week-move.ts`、`week-board.tsx`、`tests/week.spec.ts`（UI 测试 74 条） |
+| 网格级拖放改用原生监听器且只绑一次（合成 onDrop 在落点是兄弟卡片内的 badge 时并不可靠） | 完成 | `week-drop.ts`、拖拽 e2e 8/8 |
+| 修复 Escape 被键盘作用域吞掉导致对话框关不掉 | 完成 | 面板走查 16/16 |
+| 修复已发布内容从菜单改期时对话框不弹（选中行与开对话框分两次 setState） | 完成 | `openRescheduleFor`、键盘 e2e 9/9 |
+| 真机 e2e 改用「10 周之后」的隔离周，避免历史测试数据干扰（多次假失败的真因） | 完成 | `verify-week-drag.mjs`、`verify-week-keyboard.mjs` |
+| 拖放稳定性三修：拖拽期间卡片 `pointer-events:none`（落点永远命中列）、网格原生监听器只绑一次、e2e 每次跑用独立周与独立分钟 | 完成 | `week-drop.ts`、`week-board.tsx`、`styles.ts` |
+| 真机崩溃根因：多实例并发启动导致 `.credentials.yaml` 写锁超时 → 启动失败（清陈旧 `.lock`、只留单实例后稳定） | 确认 | `deepseek\.dsh\logs\startup-*.log` |
+| 发布 `postiz-ui@0.5.4` + `postiz-bundle@0.5.4`，索引部署，registry 装回后四套走查 **45/45**（面板 16 + 页面 11 + 拖拽 9 + 键盘 9） | 完成 | `npm view`、`market:*`、真机 |
+
+## 24. 第 21 轮进展 / Round 21（删除内容 + e2e 自清）
+
+| 内容 | 状态 | 证据 |
+| --- | --- | --- |
+| `POST /postiz/api/post-delete`：软删整组 + 撤销作业，返回删除行数 | 完成 | `http/routes.ts`、`index.ts`（`countGroupOf`）、`gateway.spec.ts` 两条 |
+| 详情卡「删除这条内容」：二次确认条、成功后关详情并提示"历史仍保留"、失败句子就地显示 | 完成 | `panel-detail.tsx`、`detail-delete.ts`、`docs/evidence/postiz-detail-delete.png` |
+| 结构化拒绝：重复删除 → 404 `POST_NOT_FOUND`；缺 `rootPostId` → 422 `VALIDATION_FAILED`（此前是 500） | 完成 | `runtime.ts`、`routes.ts`（`requiredString` 改抛领域错误） |
+| e2e 自清：拖拽/键盘两套走查结束时删除自己造的数据，并断言它离开日历 | 完成 | `verify-week-drag.mjs` 10/10、`verify-week-keyboard.mjs` 10/10 |
+| 发布 `postiz@0.6.0` + `postiz-ui@0.6.0` + `postiz-bundle@0.6.0`，索引部署，registry 装回后五套走查 **55/55** | 完成 | `npm view`、`market:*`、真机 |
+| 用新接口清理历史测试数据：59 行 → 8 行（保留两条演示内容与真实检查行），截图重拍 | 完成 | `postiz-detail-delete.png`、`postiz-panel.png` |
+
+## 25. 第 22 轮进展 / Round 22（UI 评审 P0 修复）
+
+评审证据集：`docs/evidence/ui-review/`（9 张：列表/详情/周视图/新建/指标/媒体/设置/深色/窄屏）。
+
+| 内容 | 状态 | 证据 |
+| --- | --- | --- |
+| 周视图详情改浮层：七列保留全宽（列 min 148px），详情覆盖显示并可关闭 | 完成 | `panel.tsx`、`styles.ts`、`verify-week-drag.mjs` 12/12 |
+| 详情「发布链接」改成值：渲染「打开原帖 ↗」并带完整 URL tooltip；空值不渲染整行 | 完成 | `panel-detail.tsx`、`02-calendar-detail.png` |
+| 媒体列表服务端过滤软删素材（`listMediaOf`），占位 alt「??」不再展示 | 完成 | `media/library.ts`、`media.spec.ts`（+1）、`06-media.png` |
+| 发布 `postiz@0.7.0` + `postiz-ui@0.7.0` + `postiz-bundle@0.7.0`，索引部署，registry 装回后五套走查 **57/57** | 完成 | `npm view`、`market:*`、真机 |
+
+## 26. 第 23 轮进展 / Round 23（本地时间 + 新建弹窗）
+
+| 内容 | 状态 | 证据 |
+| --- | --- | --- |
+| 本地时间词汇 `time-local.ts`：相对说法、UTC 次行、时区名、`datetime-local` 往返、快捷时刻 | 完成 | `tests/time-local.spec.ts`（7 条，UI 测试 78 条） |
+| 列表/详情/周卡改本地时间；详情次行标 `UTC hh:mm · Asia/Shanghai` | 完成 | `panel-list.tsx`、`panel-detail.tsx`、`week-board.tsx` |
+| 周视图按**本地日**分组，拖拽保留本地时分（`momentInDayOf` 重写）；周标签用本地日期 | 完成 | `week.ts`、`tests/week.spec.ts` |
+| 新建/改期弹窗：本地 `datetime-local` + 快捷项（一小时后/明天 9:00/下周一 9:00）+ UTC 备注行；正文 178px | 完成 | `dialog-moment.tsx`、`verify-compose.mjs` 10/10 |
+| 发布 `postiz@0.8.1` + `postiz-ui@0.8.1` + `postiz-bundle@0.8.1`，索引部署，registry 装回后六套走查 **67/67** | 完成 | `npm view`、`market:*`、真机 |
+
+## 27. 第 24 轮进展 / Round 24（密集度与动作分层）
+
+| 内容 | 状态 | 证据 |
+| --- | --- | --- |
+| 三步上手可折叠：默认展开、收起状态进本地存储、刷新后仍记得 | 完成 | `panel-guide.tsx`、`verify-ui-polish.mjs` |
+| 列表行正文优先（14px/600），时间/渠道/状态降为次行 | 完成 | `panel-list.tsx`、`ui-review/01-calendar-list.png` |
+| 详情动作分区：改期主操作行；删除在分隔线下、危险色、二次确认 | 完成 | `panel-detail.tsx`、`ui-review/02-calendar-detail.png` |
+| 指标页真折线 SVG + 环比方向符号 + "对比上 N 天"，删除复读表格 | 完成 | `page-analytics.tsx`、`ui-review/05-analytics.png` |
+| 发布 `postiz@0.9.0` + `postiz-ui@0.9.0` + `postiz-bundle@0.9.0`，索引部署，registry 装回后七套走查 **81/81** | 完成 | `npm view`、`market:*`、真机 |
+
+## 28. 第 25 轮进展 / Round 25（设置卡片化 + 深色分层）
+
+| 内容 | 状态 | 证据 |
+| --- | --- | --- |
+| 设置页四分区卡片化：标题 + 一句用途 + 内容，滚动时不再糊成一片 | 完成 | `settings-card.tsx`、`page-settings.tsx`、`ui-review/07-settings.png` |
+| 密钥行完整 hint + 一键复制（含"已复制"反馈，剪贴板内容与 hint 一致） | 完成 | `verify-settings.mjs`、`postiz-settings.png` |
+| Webhook 占位符改成短 URL 示例，不再被输入框截断 | 完成 | `locales.ts` |
+| 深色主题分层：卡片升一层 + 细线加强 + 三级文本提亮，亮度差可测（Δ23） | 完成 | `styles.ts`、`postiz-settings-dark.png`、`ui-review/08-calendar-dark.png` |
+| 发布 `postiz@0.10.0` + `postiz-ui@0.10.0` + `postiz-bundle@0.10.0`，索引部署，registry 装回后八套走查 **89/89** | 完成 | `npm view`、`market:*`、真机 |
+
+## 29. 评审剩余项 / Remaining Review Items
+
+按评审结论，剩余待做（下一轮起）：
+
+1. **P0-时区**：列表/详情/弹窗改用本地时间 + 相对时间（今天/明天/周五），UTC 降为次行；
+2. **P0-新建弹窗**：正文 textarea 至少 8 行；发布时间换 `datetime-local` + 快捷选项（现在/1 小时后/明天 9 点），不再要求手打 ISO；
+3. **P1**：首屏三步卡默认折叠、列表行重排（正文优先）、详情危险动作分区、指标真折线、设置卡片化、深色分层、媒体卡按钮与单位、空态插画/skeleton。
+
+## 27. 下一轮工作 / Next Round
+
+- 测试数据累积：稳定节点上现有 58 条日历行，多为历次 e2e 留下的 `draft`/`QUEUE`（都在 10 周以外、mock 渠道）；有发布接口后应补 `DELETE /posts` 并在 e2e 末尾自清。
+- 下一轮候选：详情面板平台预览（按渠道模拟字体/行宽 + 发布链接）、空态插画、月视图、媒体缩略图占位块。
 
 1. **真实 Mastodon 活账号验证**：需要实例凭据（本次环境没有）；目前只用本地假实例覆盖了 OAuth 与发布/续期错误分类。
 2. **发布提交与 tag**：`chore(release): 0.1.0` 提交与 `v0.1.0` tag 未打（工作区还有其他在飞的改动，留待统一提交）。

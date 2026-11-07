@@ -31,6 +31,7 @@ async function rig() {
     plan: 'STANDARD' as const,
     submit: async () => ({ group: 'g', rootPostIds: [], state: 'DRAFT', workflowStarted: false, publishAtUtc: FIXED_NOW }),
     schedule: async (request: { publishAt: string }) => ({ publishAtUtc: request.publishAt, state: 'QUEUE', workflowId: 'w', workflowStarted: false }),
+    deletePost: async () => ({ deleted: 1 }),
     assistantQuota: () => ({ allowed: true, used: 0, limit: 200 }),
     members: () => [],
     inviteMember: async () => ({}),

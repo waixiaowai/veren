@@ -9,7 +9,7 @@
  */
 import type { ComponentPageMeta, PageFC } from '@veren/prompt-page'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { followupText, requireRuntime, toolOf, URL_PREFIX } from './pages.ts'
+import { followupText, pageLink, requireRuntime, toolOf, URL_PREFIX } from './pages.ts'
 
 /** 每页条数（与媒体工具的列表口径一致）/ rows per page (the media tools' listing口径) */
 const PAGE_SIZE = 20
@@ -31,7 +31,7 @@ async function mediaFirstScreen(agent: Agent): Promise<() => Promise<void>> {
   followupText(agent, ['[postiz] 媒体页已打开 / the media page is open',
     `素材 ${assets.length} 个（处理中 ${processing.length}，处理失败 ${failed.length}）`,
     ...(lines.length === 0 ? ['（媒体库还是空的：用 ingest_media 入库第一个素材，或 upload_ticket 取上传票券）'] : lines),
-    `本页链接 ${URL_PREFIX}/media`].join('\n'))
+    pageLink('media')].join('\n'))
   return async () => undefined
 }
 

@@ -16,7 +16,8 @@
  */
 
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
-import { Dialog, MomentField } from './dialog.tsx'
+import { Dialog } from './dialog.tsx'
+import { MomentPicker } from './dialog-moment.tsx'
 import { INTENTS, intentOf, useComposeForm } from './dialog-compose-form.ts'
 import type { PostizTranslate } from './panel-types.ts'
 import type { ChannelView, ComposeRequest, WriteOutcome } from './types.ts'
@@ -95,13 +96,13 @@ export function ComposeDialog(props: ComposeDialogProps) {
     <Dialog title={t('composeTitle')} onClose={onClose} t={t}>
       <label className="pz-field">
         <span className="pz-field-label">{t('composeContent')}</span>
-        <textarea className="pz-field-textarea" value={form.content} placeholder={t('composeContentPlaceholder')}
+        <textarea className="pz-field-textarea" rows={8} value={form.content}
+          placeholder={t('composeContentPlaceholder')}
           onChange={event => { form.setContent(event.target.value) }} />
       </label>
       <ChannelPicker channels={channels} selectedIds={form.selectedIds} onToggle={form.toggleChannel} t={t} />
       <IntentField intent={form.intent} onChange={value => { form.setIntent(intentOf(value)) }} t={t} />
-      <MomentField label={t('composeMoment')} value={form.moment} onChange={form.setMoment}
-        hint={t('rescheduleMomentHint')} example={t('rescheduleMomentExample')} />
+      <MomentPicker label={t('composeMoment')} value={form.moment} onChange={form.setMoment} nowMs={nowMs} t={t} />
       {form.failure === undefined ? null : <p className="pz-error" role="alert">{form.failure}</p>}
       <div className="pz-actions">
         <Button variant="primary" disabled={form.busy} onClick={form.submit}>

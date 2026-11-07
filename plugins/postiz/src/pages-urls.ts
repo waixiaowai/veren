@@ -14,3 +14,23 @@ export const EDITOR_URL = '/apps/postiz/editor'
 export function DETAIL_PAGE_URL(postId: string): string {
   return `/apps/postiz/post/${postId}`
 }
+
+/** 指标页 / the analytics page */
+export const ANALYTICS_URL = '/apps/postiz/analytics'
+
+/** 媒体页 / the media page */
+export const MEDIA_URL = '/apps/postiz/media'
+
+/** 设置页 / the settings page */
+export const SETTINGS_URL = '/apps/postiz/settings'
+
+/** 账单页 / the billing page */
+export const BILLING_URL = '/apps/postiz/billing'
+
+/** 智能体页 / the agent page */
+export const AGENT_URL = '/apps/postiz/agent'
+
+/** 预览页的规范 URL / the preview page's canonical URL */
+export function PREVIEW_PAGE_URL(postId: string): string {
+  return '/apps/postiz/preview/' + postId
+}

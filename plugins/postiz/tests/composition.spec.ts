@@ -37,6 +37,18 @@ describe('postiz composition on a real host', () => {
     expect(pages?.has('post')).toBe(true)
     expect(pages?.get('calendar')?.url).toBe('/apps/postiz/calendar')
     expect(pages?.get('post')?.url).toBe('/apps/postiz/post/:postId')
+    /** 设计稿 pages.md 的页面清单：指标、媒体、设置、预览、账单、智能体都在册 */
+    for (const [name, url] of [
+      ['analytics', '/apps/postiz/analytics'],
+      ['media', '/apps/postiz/media'],
+      ['settings', '/apps/postiz/settings'],
+      ['preview', '/apps/postiz/preview/:postId'],
+      ['billing', '/apps/postiz/billing'],
+      ['agent', '/apps/postiz/agent'],
+    ] as const) {
+      expect(pages?.has(name), name).toBe(true)
+      expect(pages?.get(name)?.url, name).toBe(url)
+    }
     expect(host.ctx.storageDomain.get(POSTIZ_DOMAIN_NAME)).toBeDefined()
     await fiber.dispose()
   })

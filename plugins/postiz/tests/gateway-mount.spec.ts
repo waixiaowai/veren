@@ -47,6 +47,7 @@ function facesStub(): GatewayFaces {
     plan: 'STANDARD',
     submit: async () => ({ group: 'g', rootPostIds: [], state: 'DRAFT', workflowStarted: false, publishAtUtc: '2026-01-01T00:00:00.000Z' }),
     schedule: async (request) => ({ publishAtUtc: request.publishAt, state: 'QUEUE', workflowId: 'post_x', workflowStarted: false }),
+    deletePost: async () => ({ deleted: 1 }),
     assistantQuota: () => ({ allowed: true, used: 0, limit: 200 }),
     members: () => [],
     inviteMember: async () => ({}),

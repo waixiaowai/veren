@@ -16,7 +16,8 @@
  */
 
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
-import { Dialog, MomentField } from './dialog.tsx'
+import { Dialog } from './dialog.tsx'
+import { MomentPicker } from './dialog-moment.tsx'
 import { useRescheduleForm } from './dialog-reschedule-form.ts'
 import type { PostizTranslate } from './panel-types.ts'
 import { previewOf } from './derive.ts'
@@ -69,8 +70,8 @@ export function RescheduleDialog(props: RescheduleDialogProps) {
   })
   return (
     <Dialog title={t('rescheduleTitle', { content: previewOf(row.content) })} onClose={onClose} t={t}>
-      <MomentField label={t('rescheduleMoment')} value={form.moment} onChange={form.setMoment}
-        hint={t('rescheduleMomentHint')} example={t('rescheduleMomentExample')} />
+      <MomentPicker label={t('rescheduleMoment')} value={form.moment} onChange={form.setMoment}
+        nowMs={Date.now()} t={t} />
       <RepublishField published={row.state === 'PUBLISHED'} checked={form.republish}
         onChange={form.setRepublish} t={t} />
       {form.failure === undefined ? null : <p className="pz-error" role="alert">{form.failure}</p>}

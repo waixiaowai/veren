@@ -11,7 +11,7 @@
  */
 import type { ComponentPageMeta, PageFC } from '@veren/prompt-page'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { followupText, requireRuntime, toolOf, URL_PREFIX } from './pages.ts'
+import { followupText, pageLink, requireRuntime, toolOf, URL_PREFIX } from './pages.ts'
 
 /** 允许的天数范围（服务端仍会夹取）/ the allowed day ranges (the service still clamps) */
 const RANGES = [7, 30, 90] as const
@@ -32,7 +32,7 @@ async function analyticsFirstScreen(agent: Agent): Promise<() => Promise<void>> 
     `可用渠道：${names}`,
     `天数范围：${RANGES.join(' / ')}（URL 参数 range；非法值回落到 7）`,
     '读序列用 channel_analytics（channelId + days）；不支持的渠道返回空序列而不是报发布失败。',
-    `本页链接 ${URL_PREFIX}/analytics`].join('\n'))
+    pageLink('analytics')].join('\n'))
   return async () => undefined
 }
 

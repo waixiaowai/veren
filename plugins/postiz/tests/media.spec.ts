@@ -12,7 +12,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { PublishingStorage } from '../src/store/store.ts'
 import { fakeDomainStore } from './helpers/fake-storage.ts'
 import {
-  createDefaultProcessor, createFingerprintBlobStore, ingestMedia, removeMedia,
+  createDefaultProcessor, createFingerprintBlobStore, ingestMedia, listMediaOf, removeMedia,
   runMediaProcessing, type MediaBlobStore, type MediaFaces,
 } from '../src/media/library.ts'
 import { judgeMediaRefs, assertMediaReady } from '../src/media/readiness.ts'
@@ -163,3 +163,13 @@ async function submitFor(storage: PublishingStorage, refs: ReadonlyArray<{ path:
     startWorkflows: async (ids) => ids.map(() => true),
   }, input)
 }
+
+describe('the media list', () => {
+  it('drops a soft-deleted asset from the list', async () => {
+    const { storage, faces } = await rigOf()
+    const asset = await ingestMedia(faces, imageInput())
+    expect(listMediaOf(storage, 'main').map((row) => row.id)).toEqual([asset.id])
+    await removeMedia({ store: storage, nowUtc: () => FIXED_NOW }, 'main', asset.id)
+    expect(listMediaOf(storage, 'main')).toHaveLength(0)
+  })
+})

@@ -122,6 +122,25 @@ page-mirror 警告（forum、task-workbench、notebook、zhihu-ops 与 postiz �
 | MKT3 可从 registry 安装 | 移除本地 tarball 安装后执行 `dsh plugin --profile web add @veren/postiz-bundle`，整条依赖闭包从 registry 解析（无需 `file:` 改写）；重启后网关正常（`calendar` 12 行），真机面板走查仍 14/14 | 安装日志、节点检查、走查 |
 | SY15 面板读真实网关 | 真浏览器（系统 Edge，Playwright Core 无头）里点侧栏「内容排期」打开面板：标题、副标题与键盘提示都在，徽标数与行按钮数一致，每行都有时刻/渠道/正文——数据全部来自 `/postiz/api/calendar` 的实时读取 | `plugins/postiz-bundle/scripts/verify-panel.mjs`（14/14）、`docs/evidence/postiz-panel.png` |
 | SY16 页面布局容纳 | 列表不溢出自己的盒子，渠道段在最后一行之下。**这条检查正是走查抓到真缺陷后补的**：固定高度的 flex 页面里列表被 `flex-shrink` 压扁，渠道段画在最后几行上面。修在 `styles.ts`（`.pz-page > * { flex: 0 0 auto; }`），并由 `tests/rules.spec.ts` 与走查脚本双重锁住 | 走查、`tests/rules.spec.ts` |
+| UI-设计令牌（第 17 轮） | 面板颜色与度量全部收敛到一层 `--pz-*` 语义变量，绑定宿主真实 `--dsw-alias-*`；修掉了此前 14 个**本主题不存在**的变量（`label-tertiary`/`bg-l1`/`dsw-font-*` 等静默失效） | `research/postiz/ui-research.md`、`docs/evidence/postiz-analytics.png` / `-dark.png` |
+| UI-排版与层级 | 24/32 标题、16/24 区块、14/20 正文、12/18 辅助；4px 网格；卡片 12 圆角 + 一层抬升阴影、输入 8、胶囊 999；状态=色点+文字+底（不只靠颜色）；焦点环 2px/偏移 2px；reduced-motion 全降级 | 走查截图（亮/暗）、`tests/rules.spec.ts` |
+| UI-周视图（第 18 轮） | 日历新增「列表 / 周视图」切换：7 列 = 7 天（UTC 周一为一周之始），列内按发布时刻排卡，卡片带左色条（状态）与时刻，点击打开同一条详情；支持上一周/下一周/本周，今天列高亮；`mode` 与 `week` 写进 URL | `docs/evidence/postiz-week.png`、`tests/week.spec.ts`（6 条） |
+| UI-拖拽改期（第 19 轮，PG5） | 周视图卡片可拖到另一列改期：保留原时分秒、网关真实改期、卡片落到目标列；拦截改期接口时失败句子就地显示且卡片留在原列（回弹）；900px 窄屏仍可拖；已发布内容拖拽改为打开改期对话框（重发必须显式勾选），绝不让一次拖拽悄悄重投 | `verify-week-drag.mjs` 8/8、`docs/evidence/postiz-week-drag.png` |
+| UI-设置卡片与深色分层（第 25 轮） | ① 设置页四个分区各自一张卡（标题 + 一句用途 + 内容），密钥行显示完整 hint 并有「复制 / 已复制」按钮（实测剪贴板内容与 hint 一致），Webhook 占位符改成 `https://example.com/hook`（不再整句被截断）；② 深色主题：卡片升一层（`layer-2`）、细线加强、三级文本提亮，实测卡片 `rgb(44,44,46)` 与页面 `rgb(21,21,23)` 亮度差 Δ23 | `verify-settings.mjs` 8/8、`docs/evidence/postiz-settings.png`、`postiz-settings-dark.png`、`ui-review/07-settings.png`、`08-calendar-dark.png` |
+| UI-密度与动作分层（第 24 轮） | ① 三步上手可折叠（默认展开给新人，收起状态记在本地存储、刷新后仍记得），熟手不再每天滚过教学；② 列表行改为**正文优先**（14px/600，时间与状态降到次行）；③ 详情动作分区：改期独占主操作行，删除在分隔线下方、危险色（`rgb(236,19,19)`）、仍需二次确认；④ 指标页换成**真折线 SVG**（7 点）+ 环比方向符号（↑/↓/→，不只靠颜色）+ "对比上 N 天"，删掉与 KPI 复读的表格 | `verify-ui-polish.mjs` 14/14、`docs/evidence/postiz-polish.png`、`ui-review/{01,02,05}*.png` |
+| UI-本地时间与新建弹窗（第 23 轮） | ① 列表/详情/周卡一律用**本地时间**：相对说法（今天 18:42 / 明天 09:00 / 周五 09:00），UTC 作次行（详情还标时区名）；周视图按**本地日**分组、拖拽保留本地时分；② 新建弹窗正文 178px、发布时间换成本地 `datetime-local` 选择器 + 快捷项（一小时后/明天 9:00/下周一 9:00），备注行同时说明本地时区与网关收到的 UTC，不再要求手打 ISO | `verify-compose.mjs` 10/10、`tests/time-local.spec.ts`（7 条）、`tests/week.spec.ts`、`docs/evidence/ui-review/{01,02,04}*.png` |
+| UI-评审修复（第 22 轮） | ① 周视图详情改**浮层**，七列不再被挤窄（实测列宽 ≥ 148px；此前并排时约 95px、文字逐字换行）；② 详情「发布链接」渲染为可点的「打开原帖 ↗」（空值整行不渲染，不再出现只有标签没有值的行）；③ 媒体列表在服务端过滤软删素材（`listMediaOf` + 单测），已删素材不再出现，占位 alt「??」也不再展示 | `verify-week-drag.mjs` 12/12、`docs/evidence/ui-review/03-week-view.png`、`02-calendar-detail.png`、`06-media.png` |
+| UI-删除内容（第 21 轮） | 详情卡新增「删除这条内容」：点一次先展开确认条（说明"已发到平台的帖子不会撤回、历史仍保留"），确认后调 `POST /postiz/api/post-delete` 软删整组并撤销作业，列表里消失、详情关闭、顶部留一句"已删除，历史记录仍保留"；重复删除同组得到 404 `POST_NOT_FOUND`，缺 `rootPostId` 得到 422 `VALIDATION_FAILED`（不是 500） | `verify-delete.mjs` 8/8、`docs/evidence/postiz-detail-delete.png` |
+| UI-窄屏与稳定性（第 20 轮） | 900px 下棋盘仍是七列、可横向滚动、面板不溢出；该宽度下的改期用卡片菜单验收（Playwright 合成拖拽在改视口后偶发不投递 drop，桌面宽度拖拽已单独断言）；真机崩溃根因记录：多实例并发启动时 `.credentials.yaml` 写锁超时 → 启动失败，清理陈旧 `.lock` 并只留单实例后稳定 | `verify-week-drag.mjs` 9/9 |
+| UI-键盘等价入口（第 20 轮） | 周视图每张卡带「移动到此日」按钮：Tab 聚焦 → Enter 展开 7 天 → Enter 选中，走与拖拽同一个处理函数（保留时分秒；已发布走改期对话框）；当前天按钮禁用；键盘操作绝不重投已发布内容 | `verify-week-keyboard.mjs` 9/9、`docs/evidence/postiz-week-keyboard.png` |
+| UI-媒体卡片 | 媒体页从表格改为卡片网格：名称、类型（图片/视频）、大小、日期、状态徽标、删除；保留入库表单 | `docs/evidence/postiz-media.png` |
+| UI-指标页 KPI | 每个指标一张 KPI 卡（最新值、环比、纯 CSS 迷你柱状图），下方表格下钻；不引入图表库 | `docs/evidence/postiz-analytics.png` |
+| PG-页面清单 | 设计稿 pages.md 的页面在宿主侧全部在册：日历、详情、指标、媒体、设置、预览、账单、智能体（8 个 `/apps/postiz/*` 页面，各自挂载对应工具组与首屏真身） | `tests/composition.spec.ts` |
+| PG-面板四页 | 面板内四个页面（日历/指标/媒体/设置）各有说明、四态与真实数据；指标页给序列与环比、空序列如实呈现；媒体页给名册/处理状态/入库/软删；设置页给渠道与配额、成员、接口密钥、Webhook 四个独立分区 | 真机走查 11/11、`docs/evidence/postiz-pages.png` |
+| PG1 URL 状态恢复 | 标签、渠道、天数、页码、状态筛选全部写进查询参数；非法值回落并在 URL 修正；刷新后恢复同一视图；筛选变化重置页码，搜索只改词不重置 | `tests/view-state.spec.ts`（7 条）、走查「a reload restores the same tab」 |
+| PG2 前进后退 | 切换标签与筛选用 push、搜索用 replace；后退回到上一个标签（走查实测） | 走查「back restores the previous tab」 |
+| PG3 断网打开指标页 | 拦截 `/postiz/api/analytics` 后指标页显示失败态（可读的一句话）而不是悬挂，渠道与范围选择保留 | 走查「a broken metrics read shows a failure」 |
+| PG4 只读与角色 | 本部署单组织、无平台运营角色：账单页与设置页的分区对所有人只读或可写由网关裁决，未实现"成员只读"矩阵 | 记为偏离（无角色主体） |
 | UX1 上手可读（第 15 轮） | 页头直接写清"这个页面做什么 + 三步上手"（接渠道 → 写内容选时刻 → 到点自动发布），区块有标题与说明（内容组 / 渠道与配额），渠道四个动作带悬停解释，空态给同样的三步指引，快捷键行有"快捷键"标签 | 走查脚本 16/16、截图 `docs/evidence/postiz-panel.png` |
 | SY17 面板交互 | 新建内容对话框打开、Esc 关闭；点行打开详情、Esc 关闭；首行可获得键盘焦点——走查**不点新建也不点改期**，不写任何存储 | 走查 |
 | SY22 面板干净加载 | 客户端模块在真实宿主里注册，全程无 console error / page error（走查期间抓浏览器控制台） | 走查 |

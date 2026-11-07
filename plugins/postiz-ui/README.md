@@ -143,3 +143,39 @@ read-only: it never submits, reschedules or deletes. The screenshot lands in
 `flex-shrink`, overflowed its box and the channel section was painted on top of the
 last rows. The fix is the `.pz-page > * { flex: 0 0 auto; }` rule, and both the rules
 spec and the walkthrough now assert it.
+
+## The four pages
+
+The panel's tab bar holds four pages over one gateway:
+
+| Tab | Content | Writes |
+| --- | --- | --- |
+| Calendar | content groups in publish order, the four states, the detail, reschedule/republish/delete | yes |
+| Metrics | pick a channel and 7/30/90 days, read the daily series and its change; an empty series renders as an empty state | no |
+| Media | the roster, processing/failed states, ingest (metadata) and soft delete | yes |
+| Settings | channels and quota, members (invite/disable), API keys (mint/revoke), webhooks (save/delete) | yes |
+
+The view state lives in the URL (`?tab=analytics&channel=…&range=30`): tabs and filters
+push (so back works), the search replaces; an illegal value falls back and is corrected
+in the URL, and a reload or a back restores the same view. The real-browser walkthrough
+`plugins/postiz-bundle/scripts/verify-pages.mjs` asserts all of it and writes
+`docs/evidence/postiz-pages.png`.
+
+## Design tokens and visual rules
+
+- Every colour and metric lives in the `--pz-*` layer at the top of `styles.ts`, bound to the
+  host's real `--dsw-alias-*` tokens (`bg-base`, `bg-layer-1`, `bg-layer-2`, `bg-overlay`,
+  `border-l1`, `border-l2`, `brand-primary`, `label-primary`, `label-secondary`,
+  `state-success|warn|error|idle`). **Do not reference other `--dsw-*` names**: the ones this
+  theme does not define (such as `--dsw-alias-label-tertiary` or `--dsw-font-xxs-12-font-size`)
+  die silently and the panel renders flat — round 17 removed 14 such references.
+- Type: 24/32 title, 16/24 section, 14/20 body, 12/18 hint; `tabular-nums` for figures; weights
+  600/500/400.
+- Spacing on a 4px grid (card padding 16, between cards 12, between sections 24, page 24); card
+  radius 12, input 8, pill 999.
+- A status is always "dot + text + 12% tint", never colour alone; `:focus-visible` is one 2px
+  accent ring with a 2px offset; under `prefers-reduced-motion` every transition becomes a jump.
+- The metrics page uses KPI cards with a CSS-only mini bar chart, no chart library.
+
+References and decisions: `research/postiz/ui-research.md`; screenshots
+`docs/evidence/postiz-analytics.png` (light) and `postiz-analytics-dark.png` (dark).

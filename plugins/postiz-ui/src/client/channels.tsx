@@ -75,7 +75,7 @@ function ChannelCard({ channel, busy, onAction, t }: ChannelCardProps) {
     <li className="pz-channel-card">
       <span className="pz-channel-head">
         <span className="pz-channel-name">{channel.name}</span>
-        <span className="pz-badge"><StateDot state={channelDot(channel.state)} />{t(channelStateKey(channel.state))}</span>
+        <span className="pz-badge" data-state={channel.state}><StateDot state={channelDot(channel.state)} />{t(channelStateKey(channel.state))}</span>
       </span>
       <p className="pz-note">{t('channelProvider', { provider: channel.provider })}</p>
       <PostingTimes times={channel.postingTimes} t={t} />

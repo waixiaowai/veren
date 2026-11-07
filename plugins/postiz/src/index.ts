@@ -39,9 +39,10 @@ import { assembleFaces, DEFAULT_ORG, type PostizFaces } from './runtime.ts'
 import { mountGateway } from './http/mount.ts'
 import type { GatewayFaces } from './http/routes.ts'
 import type { PlanTier } from './billing/quota.ts'
-import { effectivePlan } from './billing/quota.ts'
+import { effectivePlan, quotaSnapshot } from './billing/quota.ts'
 import { suggestSlotOf } from './scheduling/when.ts'
 import { bindPostizRuntime } from './pages.ts'
+import type { ChannelRowLite, MediaRowLite, MemberRowLite, PublishingStorageLite, QuotaLite } from './pages.ts'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import { createPostizReadTools, type ReadToolBindings } from './tools.ts'
 import { createPostizWriteTools, type WriteToolBindings } from './tools-write.ts'
@@ -67,7 +68,7 @@ import { DomainError } from './domain/errors.ts'
 import type { AutopostRuleRow } from './store/rows.ts'
 import { createHttpFeedSource } from './automation/feed.ts'
 import { channelAnalytics, type AnalyticsFaces } from './analytics/service.ts'
-import { createDefaultProcessor, createFingerprintBlobStore, ingestMedia, newMediaId, publicMediaOf, removeMedia, runMediaProcessing } from './media/library.ts'
+import { createDefaultProcessor, createFingerprintBlobStore, ingestMedia, listMediaOf, newMediaId, publicMediaOf, removeMedia, runMediaProcessing } from './media/library.ts'
 import { createTicketService } from './media/tickets.ts'
 import { RateLimiter } from './api/ratelimit.ts'
 import type { PublicFaces } from './api/public.ts'
@@ -366,6 +367,11 @@ function gatewayFacesOf(faces: PostizFaces, hold: QueueHolder, plan: PlanTier): 
     plan,
     submit: (input) => faces.submitBound(input),
     schedule: (request) => faces.scheduleBound(request),
+    deletePost: async (rootPostId) => {
+      const deleted = countGroupOf(faces.storage, DEFAULT_ORG, rootPostId)
+      await faces.deleteBound(DEFAULT_ORG, rootPostId)
+      return { deleted }
+    },
     applyAction: (channelId, action) => faces.channelFaces.applyAction(DEFAULT_ORG, channelId, action),
     connectChannel: async (providerIdentifier, code, instanceUrl) => {
       const grant = await faces.channelFaces.beginAuthorization(DEFAULT_ORG, providerIdentifier, instanceUrl)
@@ -384,6 +390,18 @@ function gatewayFacesOf(faces: PostizFaces, hold: QueueHolder, plan: PlanTier): 
       return { days: answer.days, renewed: answer.renewed, series: answer.series.map((entry) => ({ ...entry })) }
     },
   }
+}
+
+/** 一个内容组的存活行数（删除前取数，供网关回答 deleted）/ the live rows of one content group (counted before deleting, for the gateway's answer)
+ * @param storage - the publishing storage
+ * @param organizationId - the owning organization
+ * @param rootPostId - the root row id
+ * @returns how many live rows the group has
+ */
+function countGroupOf(storage: PublishingStorage, organizationId: string, rootPostId: string): number {
+  const root = storage.posts().find((row) => row.id === rootPostId && row.organizationId === organizationId && row.deletedAt === undefined)
+  if (root === undefined) return 0
+  return storage.posts().filter((row) => row.groupId === root.groupId && row.deletedAt === undefined).length
 }
 
 /** 网关的自动发布面 / the gateway's auto-publish face */
@@ -536,9 +554,7 @@ const feedSource = createHttpFeedSource()
 /** 网关的媒体面 / the gateway's media face */
 function gatewayMediaOf(faces: PostizFaces, hold: QueueHolder) {
   return {
-    mediaList: () => faces.storage.media()
-      .filter((row) => row.organizationId === DEFAULT_ORG)
-      .map((row) => ({ ...publicMediaOf(row) })),
+    mediaList: () => listMediaOf(faces.storage, DEFAULT_ORG).map((row) => ({ ...publicMediaOf(row) })),
     mediaIngest: async (input: { readonly name: string, readonly type: 'image' | 'video', readonly fileSize?: number, readonly alt?: string, readonly source?: string }) => ({
       ...publicMediaOf(await ingestMediaOf(faces, hold, input)),
     }),
@@ -814,38 +830,56 @@ function runnerFacesOf(ctx: Context, faces: PostizFaces, hold: QueueHolder, side
 function pageStoreOf(faces: PostizFaces, plan: PlanTier): PublishingStorageLite {
   return {
     posts: () => faces.storage.posts(),
-    media: () => faces.storage.media().map((row) => ({
-      id: row.id,
-      name: row.name,
-      type: row.type,
-      fileSize: row.fileSize,
-      status: row.status,
-      ...(row.processingError === undefined ? {} : { processingError: row.processingError }),
-    })),
-    channels: () => faces.storage.integrations().map((row) => ({
-      id: row.id,
-      name: row.customName ?? row.name,
-      providerIdentifier: row.providerIdentifier,
-      state: row.state,
-      ...(row.deletedAt === undefined ? {} : { deletedAt: row.deletedAt }),
-    })),
-    members: () => faces.storage.memberships().map((row) => ({
-      membershipId: row.membershipId,
-      email: row.email,
-      role: row.role,
-      state: row.state,
-    })),
-    quota: () => {
-      const snapshot = quotaSnapshot({ store: faces.storage, planOf: () => plan }, DEFAULT_ORG)
-      const assistantQuota = quotaOf(assistantFacesOf(faces, plan), DEFAULT_ORG)
-      return {
-        plan: snapshot.plan,
-        channelLimit: snapshot.limit,
-        channelUsed: snapshot.used,
-        aiUsed: assistantQuota.used,
-        aiLimit: assistantQuota.limit,
-      }
-    },
+    media: () => pageMediaOf(faces),
+    channels: () => pageChannelsOf(faces),
+    members: () => pageMembersOf(faces),
+    quota: () => pageQuotaOf(faces, plan),
+  }
+}
+
+/** 媒体行的页面投影 / the media rows' page projection */
+function pageMediaOf(faces: PostizFaces): readonly MediaRowLite[] {
+  return faces.storage.media().map((row) => ({
+    id: row.id,
+    name: row.name,
+    type: row.type,
+    fileSize: row.fileSize,
+    status: row.status,
+    ...(row.processingError === undefined ? {} : { processingError: row.processingError }),
+  }))
+}
+
+/** 渠道行的页面投影（不含令牌）/ the channel rows' page projection (no token) */
+function pageChannelsOf(faces: PostizFaces): readonly ChannelRowLite[] {
+  return faces.storage.integrations().map((row) => ({
+    id: row.id,
+    name: row.customName ?? row.name,
+    providerIdentifier: row.providerIdentifier,
+    state: row.state,
+    ...(row.deletedAt === undefined ? {} : { deletedAt: row.deletedAt }),
+  }))
+}
+
+/** 成员行的页面投影 / the membership rows' page projection */
+function pageMembersOf(faces: PostizFaces): readonly MemberRowLite[] {
+  return faces.storage.memberships().map((row) => ({
+    membershipId: row.membershipId,
+    email: row.email,
+    role: row.role,
+    state: row.state,
+  }))
+}
+
+/** 只读配额与用量投影 / the read-only quota and usage projection */
+function pageQuotaOf(faces: PostizFaces, plan: PlanTier): QuotaLite {
+  const snapshot = quotaSnapshot({ store: faces.storage, planOf: () => plan }, DEFAULT_ORG)
+  const assistantQuota = quotaOf(assistantFacesOf(faces, plan), DEFAULT_ORG)
+  return {
+    plan: snapshot.plan,
+    channelLimit: snapshot.limit,
+    channelUsed: snapshot.used,
+    aiUsed: assistantQuota.used,
+    aiLimit: assistantQuota.limit,
   }
 }
 

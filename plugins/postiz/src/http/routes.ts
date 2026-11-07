@@ -15,6 +15,7 @@ import type { ScheduleRequest, SubmitInput } from '../domain/inputs.ts'
 import type { ChannelView, CalendarView } from './calendar-view.ts'
 import { calendarViewOf } from './calendar-view.ts'
 import { fail, ok, type GatewayResponse } from './envelope.ts'
+import { DomainError } from '../domain/errors.ts'
 import { publicChannelOf } from '../channel/view.ts'
 import type { ChannelPublicView } from '../channel/view.ts'
 
@@ -25,6 +26,8 @@ export interface GatewayFaces {
   readonly plan: PlanTier
   readonly submit: (input: SubmitInput) => Promise<{ group: string, rootPostIds: readonly string[], state: string, workflowStarted: boolean, publishAtUtc: string }>
   readonly schedule: (request: ScheduleRequest) => Promise<{ publishAtUtc: string, state: string, workflowId: string, workflowStarted: boolean }>
+  /** 软删一个内容组并撤销作业（历史保留）/ soft-deletes one content group and cancels its jobs (history stays) */
+  readonly deletePost: (rootPostId: string) => Promise<{ readonly deleted: number }>
   readonly applyAction: (channelId: string, action: ChannelAction) => Promise<IntegrationRow>
   /** 本组织的 Webhook 端点（对外投影，密钥只给前 4 位）/ the org's webhook endpoints (outward projection; the secret shows 4 chars) */
   readonly webhooks: () => ReadonlyArray<Record<string, unknown>>
@@ -124,6 +127,7 @@ const ROUTES: readonly Route[] = [
   { method: 'GET', path: '/autopost', handle: async (faces) => ok({ rules: faces.autopostList() }) },
   { method: 'POST', path: '/submit', handle: async (faces, request) => ok(await faces.submit(submitInputOf(faces, request.body))) },
   { method: 'POST', path: '/reschedule', handle: async (faces, request) => ok(await faces.schedule(scheduleInputOf(faces, request.body))) },
+  { method: 'POST', path: '/post-delete', handle: async (faces, request) => ok(await faces.deletePost(requiredString(objectOf(request.body)['rootPostId']))) },
   { method: 'POST', path: '/channel-action', handle: async (faces, request) => ok(await channelActionOf(faces, request.body)) },
   { method: 'POST', path: '/channel-connect', handle: async (faces, request) => ok(await channelConnectOf(faces, request.body)) },
   { method: 'POST', path: '/api-key', handle: async (faces, request) => ok(await faces.mintApiKey(apiKeyInputOf(request.body))) },
@@ -313,7 +317,7 @@ function objectOf(body: unknown): Record<string, unknown> {
 
 /** 必填字符串 / a required string */
 function requiredString(value: unknown): string {
-  if (typeof value !== 'string' || value.length === 0) throw new Error('VALIDATION_FAILED: 缺少必填字符串字段')
+  if (typeof value !== 'string' || value.length === 0) throw new DomainError('VALIDATION_FAILED', { message: '缺少必填字符串字段' })
   return value
 }
 

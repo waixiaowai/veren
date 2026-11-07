@@ -1,7 +1,7 @@
 {
   "name": "@veren/postiz-ui",
   "displayName": "Content Schedule UI",
-  "version": "0.1.1",
+  "version": "0.10.0",
   "icon": "./icon.svg",
   "description": "Use when the installed @veren/postiz host package should be operated from the browser instead of by asking a model - it adds the \"Content schedule\" sidebar entry and page to the DeepSeek Harness Web GUI, listing the content groups of /postiz/api/calendar in schedule order and driving reschedule, submit, and channel actions through the same gateway the postiz__* tools use; skip it for a headless, ACP, or SDK profile, where there is no browser to render it and the host service plus its tools already cover every operation.",
   "type": "module",

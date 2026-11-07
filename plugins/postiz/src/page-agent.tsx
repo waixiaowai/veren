@@ -9,7 +9,7 @@
  */
 import type { ComponentPageMeta, PageFC } from '@veren/prompt-page'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { followupText, requireRuntime, toolOf, URL_PREFIX } from './pages.ts'
+import { followupText, pageLink, requireRuntime, toolOf, URL_PREFIX } from './pages.ts'
 
 /** 本页工具（矩阵的行）：生成 + 落草稿 / this page's matrix rows: generation + landing drafts */
 function registerPageTools(agent: Agent): void {
@@ -25,7 +25,7 @@ async function agentFirstScreen(agent: Agent): Promise<() => Promise<void>> {
     `本周期生成候选：${quota.aiUsed}/${quota.aiLimit}（额度用尽时生成直接返回错误事件，不产候选）`,
     '生成用 generate_content（topic + 渠道 + 语气 + 语言 + 候选数），整周草稿用 draft_week（只落 draft 意图，不排期）。',
     '候选接受后要用 submit_post 显式落库（intent=draft 或 schedule）；生成内容与手写内容走同一复核。',
-    `本页链接 ${URL_PREFIX}/agent`].join('\n'))
+    pageLink('agent')].join('\n'))
   return async () => undefined
 }
 

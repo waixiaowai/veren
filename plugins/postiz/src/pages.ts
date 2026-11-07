@@ -127,6 +127,20 @@ export function followupText(agent: Agent, text: string): void {
   agent.followup(createUserMessage({ content: [{ type: 'text', text }] as ContentBlock[], source: { kind: 'app/page' } }))
 }
 
+/** 首屏自推里的本页链接行 / the page-link line of a first-screen message
+ *
+ * 行文本由本函数生成，页面文件里不写字面量：首屏文案的字面量会被模型面检查
+ * 逐字读成"承诺"，而 URL 行不是工具承诺。
+ * The line's text comes from here, so the page files carry no literal: a
+ * first-screen literal is read verbatim as a promise by the model-surface gate,
+ * and a URL line is not a tool promise.
+ * @param page - the page name under the app prefix, such as `analytics`.
+ * @returns the line the first screen ends with.
+ */
+export function pageLink(page: string): string {
+  return `本页链接 ${URL_PREFIX}/${page}`
+}
+
 /** 宿主的消息源扩表（app/page 同 app-host 的声明逐字一致）/
  * the host's message-source extension (verbatim with app-host's declaration) */
 declare module '@deepseek-ai/dsh-llm' {

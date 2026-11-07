@@ -192,3 +192,14 @@ export function publicMediaOf(row: MediaRow): Record<string, string | number> {
     ...(row.deletedAt === undefined ? {} : { deletedAt: row.deletedAt }),
   }
 }
+
+/**
+ * 一个组织的存活素材（软删的不出现）。
+ * The live assets of one organization (soft-deleted rows never appear).
+ * @param store - the publishing storage
+ * @param organizationId - the owning organization
+ * @returns the live rows
+ */
+export function listMediaOf(store: PublishingStorage, organizationId: string): readonly MediaRow[] {
+  return store.media().filter((row) => row.organizationId === organizationId && row.deletedAt === undefined)
+}

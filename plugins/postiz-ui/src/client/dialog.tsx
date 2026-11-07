@@ -51,33 +51,3 @@ export function Dialog({ title, onClose, t, children }: DialogProps) {
     </div>
   )
 }
-
-/** Props of {@link MomentField}. {@link MomentField} 的 props。 */
-export interface MomentFieldProps {
-  /** The field's label. 字段标签。 */
-  readonly label: string
-  /** The moment in `YYYY-MM-DDTHH:mm:ssZ`. 该时刻。 */
-  readonly value: string
-  /** Take the edited text. 接收编辑后的文本。 */
-  readonly onChange: (value: string) => void
-  /** The one-line reminder of the accepted format. 接受格式的一行提示。 */
-  readonly hint: string
-  /** The literal example shown as the placeholder. 作为占位符显示的字面示例。 */
-  readonly example: string
-}
-
-/**
- * Render one UTC moment field.
- * @param props - the label, the value, the change callback, and the hint.
- * @returns the labelled input.
- */
-export function MomentField({ label, value, onChange, hint, example }: MomentFieldProps) {
-  return (
-    <label className="pz-field">
-      <span className="pz-field-label">{label}</span>
-      <input className="pz-field-input" type="text" value={value} placeholder={example}
-        onChange={event => { onChange(event.target.value) }} />
-      <span className="pz-note">{hint}</span>
-    </label>
-  )
-}

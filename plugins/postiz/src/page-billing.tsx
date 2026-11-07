@@ -12,7 +12,7 @@
  */
 import type { ComponentPageMeta, PageFC } from '@veren/prompt-page'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { followupText, requireRuntime, URL_PREFIX } from './pages.ts'
+import { followupText, pageLink, requireRuntime, URL_PREFIX } from './pages.ts'
 
 /** 首屏生命周期：配额与用量随消息送达 / the first screen: the quotas and usage ride the message */
 async function billingFirstScreen(agent: Agent): Promise<() => Promise<void>> {
@@ -20,7 +20,7 @@ async function billingFirstScreen(agent: Agent): Promise<() => Promise<void>> {
   followupText(agent, ['[postiz] 账单页已打开（只读）/ the billing page is open (read-only)',
     `档位 ${quota.plan}：渠道 ${quota.channelUsed}/${quota.channelLimit}，本周期生成候选 ${quota.aiUsed}/${quota.aiLimit}`,
     '本部署没有支付方密钥 → 自建语义（P4）：档位呈现最高档、配额放行；要按档位判定就把 billing.mode 配成 configured。',
-    `本页链接 ${URL_PREFIX}/billing`].join('\n'))
+    pageLink('billing')].join('\n'))
   return async () => undefined
 }
 

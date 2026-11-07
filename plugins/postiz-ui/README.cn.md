@@ -114,3 +114,35 @@ node plugins/postiz-bundle/scripts/verify-panel.mjs "http://127.0.0.1:3080/?apiK
 **它已经抓到的问题**：固定高度的 flex 页面里，列表被 `flex-shrink` 压扁、溢出自己的盒子，渠道段
 画在最后几行上面。修复就是 `.pz-page > * { flex: 0 0 auto; }` 这条规则，规则测试与走查脚本现在都
 断言它。
+
+## 四个页面
+
+面板顶部是标签栏，四个页面共用同一份网关数据：
+
+| 标签 | 内容 | 写操作 |
+| --- | --- | --- |
+| 日历 | 内容组按发布时刻排序、四态、详情、改期/重发/删除 | 有 |
+| 指标 | 选渠道与 7/30/90 天，读按日序列与环比；空序列如实呈现为空态 | 无 |
+| 媒体 | 素材名册、处理中/失败状态、入库（元数据）与软删 | 有 |
+| 设置 | 渠道与配额、成员（邀请/停用）、接口密钥（新建/吊销）、Webhook（保存/删除） | 有 |
+
+视图状态写进 URL（`?tab=analytics&channel=…&range=30`）：切换标签与筛选用 push（可后退），
+搜索用 replace；非法值回落到默认并在 URL 里修正，刷新与后退恢复同一视图。真机走查脚本
+`plugins/postiz-bundle/scripts/verify-pages.mjs` 断言这些行为，截图在
+`docs/evidence/postiz-pages.png`。
+
+## 设计令牌与视觉规范
+
+- 颜色与度量全部收敛在 `styles.ts` 顶部的 `--pz-*` 层，绑定宿主真实存在的
+  `--dsw-alias-*` 令牌（`bg-base` / `bg-layer-1` / `bg-layer-2` / `bg-overlay` / `border-l1` /
+  `border-l2` / `brand-primary` / `label-primary` / `label-secondary` / `state-success|warn|error|idle`）。
+  **不要直接引用其它 `--dsw-*` 名字**：本主题没有定义的那些（如 `--dsw-alias-label-tertiary`、
+  `--dsw-font-xxs-12-font-size`）会静默失效，面板就会发平——第 17 轮修掉了 14 个这样的引用。
+- 排版：标题 24/32、区块 16/24、正文 14/20、辅助 12/18；数字 `tabular-nums`；字重 600/500/400。
+- 间距按 4px 网格（卡片内 16、卡片间 12、区块间 24、页面 24）；卡片圆角 12、输入 8、胶囊 999。
+- 状态永远"色点 + 文字 + 12% 同色底"，不只靠颜色；`:focus-visible` 统一 2px 主色环、偏移 2px；
+  `prefers-reduced-motion` 下所有过渡与动画降为跳变。
+- 指标页用 KPI 卡 + 纯 CSS 迷你柱状图，不引入图表库。
+
+设计参考与决策记录：`research/postiz/ui-research.md`；截图：`docs/evidence/postiz-analytics.png`
+（亮）与 `postiz-analytics-dark.png`（暗）。

@@ -47,6 +47,8 @@ export interface PanelView extends RowFocus {
   readonly closeDetail: () => void
   /** Open the reschedule dialog for the open row. 为已打开行打开改期对话框。 */
   readonly openReschedule: () => void
+  /** 选中某行并同时打开它的改期对话框（两次 setState 必须同批，否则对话框读到旧的选中）/ selects one row and opens its reschedule dialog in one commit (two separate setStates would let the dialog read the stale selection) */
+  readonly openRescheduleFor: (index: number, rowId: string) => void
   /** Open the new-content dialog. 打开新建内容对话框。 */
   readonly openCompose: () => void
   /** Close whichever overlay is up. 关闭当前浮层。 */
@@ -129,7 +131,11 @@ export function usePanelView(rows: readonly CalendarRow[]): PanelView {
     applyIntent(intent, actions)
   }
   return {
-    ...focus, selectedId, dialog, handleKey,
+    ...focus, selectedId, dialog, handleKey, openRescheduleFor: (index, rowId) => {
+      setSelectedId(rowId)
+      focus.activate(index, rowId)
+      setDialog('reschedule')
+    },
     closeDetail: () => { setSelectedId(undefined) },
     openReschedule: actions.reschedule,
     openCompose: actions.compose,

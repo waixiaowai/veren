@@ -13,6 +13,7 @@ import type { IntegrationRow, PostRow } from './store/rows.ts'
 import type { PublishingStorage } from './store/store.ts'
 import type { SubmitFaces } from './authoring/submit.ts'
 import { assertContentQuota } from './billing/quota.ts'
+import { DomainError } from './domain/errors.ts'
 import type { BillingMode } from './billing/quota.ts'
 import type { SchedulerFaces } from './scheduling/scheduler.ts'
 import type { ChannelAction } from './channel/governance.ts'
@@ -161,7 +162,7 @@ export async function scheduleBind(faces: PostizFaces, request: ScheduleRequest)
 export async function deleteGroupOf(args: AssembleArgs, organizationId: string, rootPostId: string): Promise<void> {
   const deletedAt = new Date().toISOString()
   const root = args.storage.posts().find((row) => row.id === rootPostId && row.organizationId === organizationId && row.deletedAt === undefined)
-  if (root === undefined) throw new Error(`POST_NOT_FOUND: ${rootPostId}`)
+  if (root === undefined) throw new DomainError('POST_NOT_FOUND', { message: `内容 ${rootPostId} 不存在或不属于当前组织` })
   const group = args.storage.posts().filter((row) => row.groupId === root.groupId && row.deletedAt === undefined)
   for (const row of group) {
     await args.storage.putPost({ ...row, state: row.state, deletedAt })

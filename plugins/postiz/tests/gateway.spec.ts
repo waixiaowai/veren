@@ -45,6 +45,7 @@ async function rigOf(): Promise<GatewayRig> {
       publishAtUtc: input.publishAt,
     }),
     schedule: async (request) => ({ publishAtUtc: request.publishAt, state: 'QUEUE', workflowId: `post_${request.rootPostId}`, workflowStarted: true }),
+    deletePost: async () => ({ deleted: 1 }),
     connectChannel: async (_providerIdentifier, code) => {
       const row = { ...storage.integrations()[0]!, internalId: code }
       await storage.putIntegration(row)
@@ -98,6 +99,23 @@ describe('envelope', () => {
     const response = await handleGateway(faces, { method: 'GET', path: '/calendar' })
     expect(response.status).toBe(200)
     expect(response.body).toMatchObject({ ok: true })
+  })
+
+  it('deletes one content group through the gateway face', async () => {
+    const { faces } = await rigOf()
+    const seen: string[] = []
+    const spy: GatewayFaces = { ...faces, deletePost: async (rootPostId) => { seen.push(rootPostId); return { deleted: 2 } } }
+    const response = await handleGateway(spy, { method: 'POST', path: '/post-delete', body: { rootPostId: 'p-root' } })
+    expect(response.status).toBe(200)
+    expect(response.body).toMatchObject({ ok: true, data: { deleted: 2 } })
+    expect(seen).toEqual(['p-root'])
+  })
+
+  it('refuses a delete without a root id', async () => {
+    const { faces } = await rigOf()
+    const response = await handleGateway(faces, { method: 'POST', path: '/post-delete', body: {} })
+    expect(response.status).toBe(422)
+    expect(response.body).toMatchObject({ ok: false })
   })
 
   it('maps an unknown route to 404 with a stable code', async () => {

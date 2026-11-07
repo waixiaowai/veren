@@ -32,6 +32,8 @@ export interface PanelBodyProps {
   readonly selected: CalendarRow | undefined
   /** The bound translator. 绑定的翻译函数。 */
   readonly t: PostizTranslate
+  /** 删除已打开行所属的内容组；返回失败句子或 undefined / deletes the open row's group; answers a failure sentence or undefined */
+  readonly onDeleteRow: (row: CalendarRow) => Promise<string | undefined>
 }
 
 /**
@@ -39,21 +41,44 @@ export interface PanelBodyProps {
  * @param props - the rows, the channels, the view state, and the open row.
  * @returns the two-column body.
  */
-export function PanelBody({ rows, channels, view, selected, t }: PanelBodyProps) {
+export function PanelBody({ rows, channels, view, selected, t, onDeleteRow }: PanelBodyProps) {
   return (
     <div className="pz-body">
       <div className="pz-list-wrap">
         <h3 className="pz-section-title">{t('listTitle')}</h3>
         <p className="pz-section-hint">{t('listHint')}</p>
         <ContentList rows={rows} channels={channels} selectedId={view.selectedId} activeIndex={view.activeIndex}
-          onActivate={view.activate} setRowRef={view.setRowRef} t={t} />
+          onActivate={view.activate} setRowRef={view.setRowRef} t={t} nowMs={Date.now()} />
       </div>
       {selected === undefined ? null : (
         <div className="pz-detail-pane">
           <RowDetail row={selected} channelName={channelNameOf(channels, selected.channelId)}
-            onClose={view.closeDetail} onReschedule={view.openReschedule} t={t} />
+            onClose={view.closeDetail} onReschedule={view.openReschedule}
+            onDelete={() => onDeleteRow(selected)} t={t} />
         </div>
       )}
+    </div>
+  )
+}
+
+/** Props of {@link DetailPane}. {@link DetailPane} 的 props。 */
+export interface DetailPaneProps {
+  readonly selected: CalendarRow | undefined
+  readonly channels: readonly ChannelView[]
+  readonly view: PanelView
+  readonly t: PostizTranslate
+  /** 删除已打开行所属的内容组 / deletes the open row's group */
+  readonly onDeleteRow: (row: CalendarRow) => Promise<string | undefined>
+}
+
+/** 详情列（列表与周视图共用同一张详情卡）/ the detail column (the list and the week view share one detail card) */
+export function DetailPane({ selected, channels, view, t, onDeleteRow }: DetailPaneProps) {
+  if (selected === undefined) return null
+  return (
+    <div className="pz-detail-pane">
+      <RowDetail row={selected} channelName={channelNameOf(channels, selected.channelId)}
+        onClose={view.closeDetail} onReschedule={view.openReschedule}
+        onDelete={() => onDeleteRow(selected)} t={t} />
     </div>
   )
 }

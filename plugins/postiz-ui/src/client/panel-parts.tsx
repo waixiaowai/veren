@@ -14,6 +14,7 @@
  */
 
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Guide } from './panel-guide.tsx'
 import type { ChannelWriteState } from './channel-actions.ts'
 import { ChannelSection } from './channels.tsx'
 import type { PostizTranslate } from './panel-types.ts'
@@ -45,33 +46,14 @@ export function PanelHeader({ t }: { readonly t: PostizTranslate }) {
   )
 }
 
-/**
- * Render the three-step guide: what to do first, second and third.
- * @param props - the translator.
- * @returns the numbered guide strip.
- */
-function Guide({ t }: { readonly t: PostizTranslate }) {
-  const steps = [
-    { title: t('guideStep1Title'), body: t('guideStep1Body') },
-    { title: t('guideStep2Title'), body: t('guideStep2Body') },
-    { title: t('guideStep3Title'), body: t('guideStep3Body') },
-  ]
-  return (
-    <ol className="pz-guide">
-      {steps.map((step) => (
-        <li key={step.title} className="pz-guide-step">
-          <span className="pz-guide-title">{step.title}</span>
-          <span className="pz-guide-body">{step.body}</span>
-        </li>
-      ))}
-    </ol>
-  )
-}
-
 /** Props of {@link PanelToolbar}. {@link PanelToolbar} 的 props。 */
 export interface PanelToolbarProps {
   /** How many content groups the read carried. 读取携带的内容组数量。 */
   readonly count: number
+  /** The calendar's shape (list or week). 日历的形态（列表或周）。 */
+  readonly mode: 'list' | 'week'
+  /** Switch the calendar's shape. 切换日历形态。 */
+  readonly onMode: (mode: 'list' | 'week') => void
   /** The last successful write's message, if any. 上次成功写入的消息。 */
   readonly notice: string | undefined
   /** Open the new-content dialog. 打开新建内容对话框。 */
@@ -85,10 +67,16 @@ export interface PanelToolbarProps {
  * @param props - the count, the notice, and the creation callback.
  * @returns the toolbar row.
  */
-export function PanelToolbar({ count, notice, onNew, t }: PanelToolbarProps) {
+export function PanelToolbar({ count, mode, onMode, notice, onNew, t }: PanelToolbarProps) {
   return (
     <div className="pz-actions">
       <span className="pz-badge">{t('countLabel', { count })}</span>
+      <span className="pz-mode" role="group" aria-label={t('modeWeek')}>
+        <button type="button" className={mode === 'list' ? 'pz-mode-btn pz-mode-active' : 'pz-mode-btn'}
+          aria-pressed={mode === 'list'} onClick={() => { onMode('list') }}>{t('modeList')}</button>
+        <button type="button" className={mode === 'week' ? 'pz-mode-btn pz-mode-active' : 'pz-mode-btn'}
+          aria-pressed={mode === 'week'} onClick={() => { onMode('week') }}>{t('modeWeek')}</button>
+      </span>
       {notice === undefined ? null : <span className="pz-done" role="status">{notice}</span>}
       <span className="pz-spacer" />
       <Button variant="primary" onClick={onNew}>{t('newContent')}</Button>

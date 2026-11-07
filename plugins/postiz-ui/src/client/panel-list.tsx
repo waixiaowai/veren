@@ -20,7 +20,7 @@ import { StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import { channelNameOf, previewOf } from './derive.ts'
 import { postDot, postStateKey } from './marks.ts'
 import type { PostizTranslate } from './panel-types.ts'
-import { formatMoment } from './time.ts'
+import { formatRelativeMoment, formatUtcClock, uiLocaleOf } from './time-local.ts'
 import type { CalendarRow, ChannelView, PostState } from './types.ts'
 
 /** Props of {@link ContentList}. {@link ContentList} 的 props。 */
@@ -39,6 +39,8 @@ export interface ContentListProps {
   readonly setRowRef: (index: number, element: HTMLButtonElement | null) => void
   /** The bound translator. 绑定的翻译函数。 */
   readonly t: PostizTranslate
+  /** The current instant, so "today" is decided once per read. 当前瞬时，让"今天"按这次读取判定。 */
+  readonly nowMs: number
 }
 
 /** Props of one row button. 单个行按钮的 props。 */
@@ -51,6 +53,8 @@ interface RowButtonProps {
   readonly onActivate: ContentListProps['onActivate']
   readonly setRowRef: ContentListProps['setRowRef']
   readonly t: PostizTranslate
+  /** 当前瞬时（决定"今天/明天"）/ the current instant (decides "today/tomorrow") */
+  readonly nowMs: number
 }
 
 /**
@@ -60,7 +64,7 @@ interface RowButtonProps {
  */
 function StateBadge({ state, inFlight, t }: { readonly state: PostState, readonly inFlight: boolean, readonly t: PostizTranslate }) {
   return (
-    <span className={inFlight ? 'pz-badge pz-badge-inflight' : 'pz-badge'}>
+    <span className={inFlight ? 'pz-badge pz-badge-inflight' : 'pz-badge'} data-state={state}>
       <StateDot state={postDot(state)} />
       {t(postStateKey(state))}
       {inFlight ? ` · ${t('inFlight')}` : null}
@@ -74,17 +78,20 @@ function StateBadge({ state, inFlight, t }: { readonly state: PostState, readonl
  * @returns the row button.
  */
 function RowButton(props: RowButtonProps) {
-  const { row, index, channelName, selected, active, onActivate, setRowRef, t } = props
+  const { row, index, channelName, selected, active, onActivate, setRowRef, t, nowMs } = props
   return (
     <button type="button" className="pz-row" data-row-index={index} tabIndex={active ? 0 : -1}
       aria-current={selected} ref={element => { setRowRef(index, element) }}
       onClick={() => { onActivate(index, row.id) }} aria-label={t('openRow', { content: previewOf(row.content) })}>
+      <span className="pz-row-body">{previewOf(row.content)}</span>
       <span className="pz-row-head">
-        <span className="pz-moment">{formatMoment(row.publishAtUtc)}</span>
+        <span className="pz-moment" title={formatUtcClock(row.publishAtUtc)}>
+          <span className="pz-moment-main">{formatRelativeMoment(row.publishAtUtc, nowMs, uiLocaleOf())}</span>
+          <span className="pz-moment-sub">{formatUtcClock(row.publishAtUtc)}</span>
+        </span>
+        <span className="pz-channel">{t('rowChannel', { name: channelName })}</span>
         <StateBadge state={row.state} inFlight={row.inFlight} t={t} />
       </span>
-      <span className="pz-channel">{t('rowChannel', { name: channelName })}</span>
-      <span className="pz-row-body">{previewOf(row.content)}</span>
       {row.error === undefined ? null : <span className="pz-row-error">{t('rowError', { message: row.error })}</span>}
     </button>
   )
@@ -96,12 +103,12 @@ function RowButton(props: RowButtonProps) {
  * @returns the list of row buttons.
  */
 export function ContentList(props: ContentListProps) {
-  const { rows, channels, selectedId, activeIndex, onActivate, setRowRef, t } = props
+  const { rows, channels, selectedId, activeIndex, onActivate, setRowRef, t, nowMs } = props
   return (
     <ul className="pz-list" aria-label={t('listLabel')}>
       {rows.map((row, index) => (
         <li key={row.id}>
-          <RowButton row={row} index={index} channelName={channelNameOf(channels, row.channelId)}
+          <RowButton row={row} index={index} nowMs={nowMs} channelName={channelNameOf(channels, row.channelId)}
             selected={row.id === selectedId} active={index === activeIndex}
             onActivate={onActivate} setRowRef={setRowRef} t={t} />
         </li>
