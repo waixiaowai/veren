@@ -123,7 +123,7 @@ describe('every tab renders given props', () => {
     { tab: 'tabAuthor', expectText: enCopy.myPlugins },
     { tab: 'tabMetrics', expectText: METRICS[0]?.goalTitle ?? '' },
     { tab: 'tabStudio', expectText: enCopy.studioCreate },
-    { tab: 'tabPlan', expectText: enCopy.planSteps },
+    { tab: 'tabPlan', expectText: enCopy.planTools },
   ]
   for (const entry of CASES) {
     it(`renders the ${entry.tab} tab`, async () => {
@@ -132,20 +132,27 @@ describe('every tab renders given props', () => {
       expect(await screen.findByText(entry.expectText)).toBeTruthy()
     })
   }
-  it('renders the plugin-economy plan shape when the route returns tools, skills, checks and a fingerprint', async () => {
+  it('renders the plugin-economy plan shape from licensed tools, skills and licenses', async () => {
     routes.set('GET /game/character/api/characters/person_a/plan', () => ok({
-      profession: 'artisan', budget: 100000, energyCost: 0, steps: ['sketch', 'carve', 'document'],
-      tools: [{ name: 'demo_assemble', plugin: '@veren/game-demo-tool' }],
-      skills: [{ id: 'demo-assembly', name: 'Demo assembly', plugin: '@veren/game-demo-tool', level: 2 }],
-      checks: ['content-non-empty'], fingerprint: 'fp-abc123',
+      personId: 'person_a', tools: ['grep', 'read', 'demo_assemble'],
+      skills: [{
+        id: 'demo-assembly', name: 'Demo assembly', plugin: '@veren/game-demo-tool',
+        levelSteps: { '1': ['read', 'write'], '2': ['read', 'write', 'cite'] }, budgetBp: 500, checks: ['content-non-empty'],
+      }],
+      licenses: [{
+        licenseId: 'license-1', personId: 'person_a', offerName: '@veren/game-demo-tool', version: '0.1.0',
+        orderId: 'order-1', scope: { tools: [{ name: 'demo_assemble' }], skills: [], tokenCost: 0 }, createTime: 1,
+      }],
+      steps: ['sketch', 'carve'], checks: ['content-non-empty'], budget: 100000, fingerprint: 'fp-abc123',
     }))
     await renderPanel()
     fireEvent.click(screen.getByRole('tab', { name: enCopy.tabPlan }))
     expect(await screen.findByText(enCopy.planTools)).toBeTruthy()
-    expect(screen.getByText(/demo_assemble/)).toBeTruthy()
-    expect(screen.getByText(/Demo assembly @ @veren\/game-demo-tool L2/)).toBeTruthy()
-    expect(screen.getByText('fp-abc123')).toBeTruthy()
-    expect(screen.queryByText(enCopy.planAssets)).toBeNull()
+    expect(screen.getAllByText(/demo_assemble/).length).toBeGreaterThan(0)
+    expect(screen.getByText(/Demo assembly — @veren\/game-demo-tool · L1\/L2 · budget 500bp · content-non-empty/)).toBeTruthy()
+    expect(screen.getByText('@veren/game-demo-tool@0.1.0 (demo_assemble)')).toBeTruthy()
+    expect(screen.getByText(/fp-abc123/)).toBeTruthy()
+    expect(screen.queryByText('durability')).toBeNull()
   })
 })
 

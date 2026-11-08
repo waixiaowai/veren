@@ -1,9 +1,11 @@
 /**
  * Settlement tables: the terminal settlement ledger (one row per kind and business),
- * the one-time starter-package grant keyed by person, and the crafting cooldown that
- * makes a recipe's duration real.
+ * the player-cancellation facts, and the one-time starter-package grant keyed by person.
+ * The crafting-cooldown table was retired with the equipment economy in Phase C2 and stays
+ * in existing databases as read-only history.
  *
- * 结算表：终局结算账本（每种业务一行）、按人作键的一次性起步包授予，以及让配方时长真正生效的制作冷却。
+ * 结算表：终局结算账本（每种业务一行）、玩家取消事实，以及按人作键的一次性起步包授予。制作冷却表已随 Phase C2
+ * 的装备经济退役，作为只读历史留在既有数据库中。
  *
  * @module @veren/game-character/entities/settlement
  */

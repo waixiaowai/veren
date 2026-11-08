@@ -52,7 +52,7 @@ export function runPlanOf(plan: ExecutionPlanV2, licenses: readonly RunnerLicens
     tokenBudget: trial === undefined ? plan.tokenBudget : Math.min(plan.tokenBudget, trial.trialTokens),
     steps: plan.steps,
     assets: licenses.map(license => ({ id: license.packageName, label: `${license.packageName}@${license.version}`, slot: 'plugin' })),
-    skills: plan.skills.map(skill => ({ skillId: skill.skillId, level: skill.level, installRef: skill.plugin })),
+    skills: (plan.skills ?? []).map(skill => ({ skillId: skill.skillId, level: skill.level, installRef: skill.plugin })),
     refused: [],
   }
 }
@@ -69,7 +69,7 @@ export async function licensePlanOf(
   assertTrialWorkspace(snapshot, goal.workspace)
   const input: PlanInputV2 = {
     profession: snapshot.profession, preset: snapshot.preset, licenses: snapshot.licenses,
-    skills: snapshot.skills, acceptance: goal.acceptance, focus: snapshot.focus,
+    skills: snapshot.skills ?? [], acceptance: goal.acceptance, focus: snapshot.focus,
   }
   try {
     const plan = planFor(input)

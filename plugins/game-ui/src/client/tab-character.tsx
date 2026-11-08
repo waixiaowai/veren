@@ -56,10 +56,14 @@ function Fact(props: { readonly label: string; readonly value: string }): React.
   return <div className="game-fact"><span className="game-field-label">{props.label}</span><span>{props.value}</span></div>
 }
 
-/** The attributes, proficiency, inventory-free skills and wallet. 属性、熟练度、无库存的技能与钱包。 */
-function CharacterSummary(props: { readonly t: PanelCopy; readonly character: CharacterState; readonly walletVc: number }): React.JSX.Element {
+/** The attributes, proficiency, license-granted skills and wallet. Skills come from plugin licenses, never from the character row. 属性、熟练度、授权技能与钱包。技能来自插件授权，绝不来自角色行。 */
+function CharacterSummary(props: {
+  readonly t: PanelCopy
+  readonly character: CharacterState
+  readonly walletVc: number
+  readonly skills: readonly string[]
+}): React.JSX.Element {
   const character = props.character
-  const skills = character.skills.map(skill => `${skill.skillId} L${String(skill.level)}`)
   const proficiency = Object.entries(character.proficiency).map(([id, value]) => `${id} ${String(value)}`)
   return (
     <Section title={props.t('attributes')}>
@@ -72,7 +76,7 @@ function CharacterSummary(props: { readonly t: PanelCopy; readonly character: Ch
       </div>
       <Fact label={props.t('profession')} value={character.profession} />
       <Fact label={props.t('proficiency')} value={proficiency.join(' · ') || '—'} />
-      <Fact label={props.t('skills')} value={skills.join(' · ') || props.t('noSkills')} />
+      <Fact label={props.t('skills')} value={props.skills.join(' · ') || props.t('noSkills')} />
     </Section>
   )
 }
@@ -149,13 +153,21 @@ function ProjectsView(props: {
   )
 }
 
+/** The skill labels the character's licenses grant, with their source offer and declared levels. 角色授权授予的技能标签，带来源商品与声明等级。 */
+function skillLabelsOf(data: PanelData): readonly string[] {
+  return (data.plan?.skills ?? []).map(skill => {
+    const levels = Object.keys(skill.levelSteps)
+    return `${skill.name} @ ${skill.plugin}${levels.length === 0 ? '' : ` (L${levels.sort().join('/L')})`}`
+  })
+}
+
 /** The character tab body. 角色页签主体。 */
 export function CharacterTab(props: CharacterTabProps): React.JSX.Element {
   const character = props.data.session.character
   if (character === null) return <CreateCharacterForm {...props} />
   return (
     <div>
-      <CharacterSummary t={props.t} character={character} walletVc={props.data.walletVc} />
+      <CharacterSummary t={props.t} character={character} walletVc={props.data.walletVc} skills={skillLabelsOf(props.data)} />
       <RestForm {...props} personId={character.personId} />
       <WorksView t={props.t} works={props.data.works} />
       <ProjectsView t={props.t} projects={props.data.projects} personId={character.personId} api={props.api} run={props.run} />

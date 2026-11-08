@@ -1,11 +1,11 @@
 /**
- * The game's pure vocabulary: characters, attributes, work, skills, equipment
- * and recipes. No host, no storage, no model — every rule here is a
- * deterministic function of its inputs, so the same call always produces the
- * same result and a test can pin it.
+ * The game's pure vocabulary: characters, attributes, work and learned skills.
+ * No host, no storage, no model — every rule here is a deterministic function of
+ * its inputs, so the same call always produces the same result and a test can pin
+ * it.
  *
- * 游戏的纯词汇：角色、属性、工作、技能、装备与配方。不碰宿主、存储或模型——这里的每条规则都是输入的
- * 确定性函数，同一次调用总产生同一个结果，测试可以钉住它。
+ * 游戏的纯词汇：角色、属性、工作与已学技能。不碰宿主、存储或模型——这里的每条规则都是输入的确定性函数，
+ * 同一次调用总产生同一个结果，测试可以钉住它。
  *
  * @module @veren/game-domain/types
  */
@@ -18,9 +18,6 @@ export type PersonId = Branded<'PersonId'>
 
 /** One profession id from the roster. 名册里的职业 id。 */
 export type ProfessionId = Branded<'ProfessionId'>
-
-/** One equipment slot named by the design. 设计定义的一个装备位。 */
-export type EquipmentSlot = 'tool' | 'method' | 'facility' | 'connection'
 
 /** The five public character attributes. 五个公开角色属性。 */
 export interface Attributes {
@@ -41,17 +38,6 @@ export interface LearnedSkill {
   readonly level: number
 }
 
-/** One owned piece of equipment. 一件已拥有装备。 */
-export interface Equipment {
-  readonly id: string
-  readonly slot: EquipmentSlot
-  readonly label: string
-  /** The actually installed DSH plugin/config it stands for. 它代表的真实安装插件/配置。 */
-  readonly installRef: string
-  /** 0..100; at 0 the item cannot be used until maintained. 0..100；为 0 时必须维护才能使用。 */
-  readonly durability: number
-}
-
 /** One character's complete public state. 一个角色的完整公开状态。 */
 export interface CharacterState {
   readonly personId: PersonId
@@ -61,10 +47,8 @@ export interface CharacterState {
   readonly attributes: Attributes
   /** Proficiency per profession id, each 0..100. 每个职业的熟练度，各自 0..100。 */
   readonly proficiency: Readonly<Record<string, number>>
+  /** The learned skill levels; a skill's method and effects come from its licensed plugin version. 已学技能等级；技能的方法与效果来自其已授权的插件版本。 */
   readonly skills: readonly LearnedSkill[]
-  readonly equipment: readonly Equipment[]
-  /** Materials and VC-free stock by key; nothing here is currency. 按 key 的材料库存；这里没有货币。 */
-  readonly inventory: Readonly<Record<string, number>>
 }
 
 /** One work offer a character may take. 角色可接的一份工作。 */
@@ -77,31 +61,4 @@ export interface WorkOffer {
   /** Minimum credit required by high-value work; 0 for starter work. 高价值工作要求的最低信用；入门工作为 0。 */
   readonly minCredit: number
   readonly rewardVc: number
-}
-
-/** One craft recipe with explicit inputs and outputs. 输入输出明确的制作配方。 */
-export interface Recipe {
-  readonly id: string
-  readonly profession: ProfessionId
-  readonly inputs: RecipeInputs
-  readonly output: RecipeOutput
-  /** Skill ids that must be learned first. 必须先学会的技能 id。 */
-  readonly requiredSkills: readonly string[]
-}
-
-/** What one recipe consumes. 一个配方消耗什么。 */
-export interface RecipeInputs {
-  readonly materials: Readonly<Record<string, number>>
-  readonly vc: number
-  readonly energy: number
-  /** Wall-clock milliseconds the craft occupies. 制作占用的毫秒时间。 */
-  readonly timeMs: number
-}
-
-/** What one recipe produces. 一个配方产出什么。 */
-export interface RecipeOutput {
-  readonly key: string
-  readonly amount: number
-  /** When true, the output is a tool/skill asset rather than a material. 为真时产出工具/技能资产。 */
-  readonly asset: boolean
 }

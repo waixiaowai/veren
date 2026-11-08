@@ -35,8 +35,11 @@ afterEach(() => {
 })
 
 /** One character stub exposing only the frozen surface cases need. 只暴露用例需要的冻结面的角色桩。 */
-function characterStub(surface: CharacterEconomy): GameCharacterService {
-  return { ...surface, reads: { state: async () => ({ profession: 'engineer', attributes: { focus: 500 }, skills: [] }) } } as unknown as GameCharacterService
+function characterStub(
+  surface: CharacterEconomy,
+  state: Readonly<Record<string, unknown>> = { profession: 'engineer', attributes: { focus: 500 }, skills: [] },
+): GameCharacterService {
+  return { ...surface, reads: { state: async () => state } } as unknown as GameCharacterService
 }
 
 /** A host facts stub that reports nothing installed. 报告未安装任何东西的宿主事实桩。 */
@@ -124,6 +127,31 @@ describe('phase A economy wiring', () => {
     })
     expect(plan.plan.assets?.map(asset => asset.id)).toEqual(['@test/probe'])
     expect(plan.plan.assets?.every(asset => asset.slot === 'plugin')).toBe(true)
+  })
+
+  it('tolerates a character state without a skills field and still plans a licensed run', async () => {
+    const surface: CharacterEconomy = {
+      plugins: {
+        licensesOf: async () => [{
+          offerName: '@test/probe', version: '1.0.0',
+          scope: { tools: [{ name: 'license_probe' }] },
+        }],
+      },
+    }
+    const snapshot = await licenseSnapshotOf(
+      { character: characterStub(surface, { profession: 'engineer', attributes: { focus: 500 } }), surface, trialSeatOf: () => undefined },
+      'person-a',
+    )
+    expect(snapshot).toMatchObject({ personId: 'person-a', profession: 'engineer', focus: 500, skills: [] })
+    expect(snapshot?.licenses[0]).toMatchObject({ packageName: '@test/probe', version: '1.0.0', skills: [] })
+    const plan = await plannerOf([], { licenses: async () => snapshot }).plan({
+      goal: {
+        id: 'goal-1', title: 'g', description: 'd', acceptance: [], budgetVc: 0, budgetTokens: 0,
+        stopConditions: { maxRuns: 0, maxConsecutiveFailures: 3 }, status: 'active', revision: 1,
+        createdBy: 'person-a', workspace: '', metadata: {}, createTime: 0, updateTime: 0,
+      }, run: {} as never, workspace: '',
+    })
+    expect(plan.plan.assets?.map(asset => asset.id)).toEqual(['@test/probe'])
   })
 
   it('does not install seams when the character surface is incomplete, and says what is missing', () => {

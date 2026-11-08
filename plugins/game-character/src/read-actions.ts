@@ -11,6 +11,7 @@
  */
 
 import { CharacterSchema, QuestSchema, QuestStateSchema } from './entities.ts'
+import { compareSemver } from './plugin-rules.ts'
 import { refuse } from './errors.ts'
 import { baseTools } from './catalog.ts'
 import { stateWithin, type CharacterView } from './state-actions.ts'
@@ -36,6 +37,8 @@ export interface PlanSkill {
   readonly id: string
   readonly name: string
   readonly plugin: string
+  /** The licensed version this declaration came from. 该声明来自的已授权版本。 */
+  readonly version: string
   readonly levelSteps: Readonly<Record<string, readonly string[]>>
   readonly budgetBp?: number
   readonly checks?: readonly string[]
@@ -121,23 +124,32 @@ export class CharacterReads {
   /**
    * The plan of one character, driven by its plugin licenses instead of equipped items:
    * the host's base tools plus every tool a license declares, and the skills each license
-   * declares. A malformed declared skill is skipped rather than trusted.
+   * declares. Tools and skills are deduplicated because a buyer may hold several versions
+   * of one plugin: a tool appears once by name, and a skill appears once by id using the
+   * declaration from the highest licensed version (SemVer, the same rule the domain's
+   * upgrade options use). `licenses` keeps every grant, because it is purchase history the
+   * UI still shows. A malformed declared skill is skipped rather than trusted.
    * 角色的计划，由插件授权而非已装备物品驱动：宿主基础工具加每份授权声明的工具，以及每份授权声明的技能。
-   * 声明形状不对的技能会被跳过，而不是被信任。
+   * 工具与技能会去重，因为买家可能持有同一插件的多个版本：工具按名称只出现一次，技能按 id 只出现一次并采用
+   * 最高授权版本（SemVer，与 domain 升级选项同一规则）的声明。`licenses` 保留全部授权，因为那是 UI 仍要展示的
+   * 购买历史。声明形状不对的技能会被跳过，而不是被信任。
    * @param personId - the character whose plan to read.
-   * @returns the tools, skills and licenses that make up the plan.
+   * @returns the tools, deduplicated skills and all licenses that make up the plan.
    */
   async plan(personId: string): Promise<CharacterPlanView> {
     const licenses = await this.licensesOf(personId)
     const tools = new Set<string>(baseTools())
-    const skills: PlanSkill[] = []
+    const skillsById = new Map<string, PlanSkill>()
     for (const license of licenses) {
       for (const tool of license.scope.tools) tools.add(tool.name)
       for (const declared of license.scope.skills) {
-        const skill = plannedSkillOf(declared, license.offerName)
-        if (skill !== undefined) skills.push(skill)
+        const skill = plannedSkillOf(declared, license.offerName, license.version)
+        if (skill === undefined) continue
+        const existing = skillsById.get(skill.id)
+        if (existing === undefined || compareSemver(skill.version, existing.version) > 0) skillsById.set(skill.id, skill)
       }
     }
+    const skills = [...skillsById.values()].sort((left, right) => left.id.localeCompare(right.id))
     return { personId, tools: [...tools].sort(), skills, licenses }
   }
 
@@ -149,7 +161,7 @@ export class CharacterReads {
 }
 
 /**Project one declared license skill onto a plan skill, or skip a malformed one. 把一份声明技能投影为计划技能；形状不对则跳过。 */
-function plannedSkillOf(declared: unknown, plugin: string): PlanSkill | undefined {
+function plannedSkillOf(declared: unknown, plugin: string, version: string): PlanSkill | undefined {
   if (typeof declared !== 'object' || declared === null) return undefined
   const record = declared as Readonly<Record<string, unknown>>
   if (typeof record['id'] !== 'string' || typeof record['name'] !== 'string') return undefined
@@ -161,7 +173,7 @@ function plannedSkillOf(declared: unknown, plugin: string): PlanSkill | undefine
     }
   }
   return {
-    id: record['id'], name: record['name'], plugin, levelSteps,
+    id: record['id'], name: record['name'], plugin, version, levelSteps,
     ...typeof record['budgetBp'] === 'number' ? { budgetBp: record['budgetBp'] } : {},
     ...Array.isArray(record['checks']) ? { checks: record['checks'].map(check => String(check)) } : {},
   }

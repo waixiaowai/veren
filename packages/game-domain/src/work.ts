@@ -58,9 +58,3 @@ export function resolveWork(state: CharacterState, offer: WorkOffer, success: bo
   const mood = adjustMood(credited, success ? 3 : -2)
   return { state: mood, rewardVc: success ? offer.rewardVc : 0, proficiencyGain: proficiency, success }
 }
-
-/** Whether a character can afford one recipe's energy and materials. 角色是否付得起一个配方的精力与材料。 */
-export function canPay(state: CharacterState, cost: { readonly energy: number; readonly materials: Readonly<Record<string, number>> }): boolean {
-  if (state.attributes.energy < cost.energy) return false
-  return Object.entries(cost.materials).every(([key, amount]) => (state.inventory[key] ?? 0) >= amount)
-}

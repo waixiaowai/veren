@@ -116,14 +116,11 @@ export const zh: typeof en = {
 
   noPlan: '该角色还没有执行计划。',
   planBudget: 'token 预算',
-  planEnergy: '精力消耗',
   planSteps: '计划步骤',
   planTools: '本计划使用的工具',
   planSkills: '影响本计划的技能',
+  planLicenses: '本计划背后的授权',
   planFingerprint: '计划指纹',
-  planAssets: '作用域内资产',
-  planRefused: '被拒绝的资产',
-  planRisks: '消除的风险',
   planChecks: '检查项',
 
   emptyMetrics: '还没有运行指标。',

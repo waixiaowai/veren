@@ -116,14 +116,11 @@ export const en = {
 
   noPlan: 'No plan for this character yet.',
   planBudget: 'Token budget',
-  planEnergy: 'Energy cost',
   planSteps: 'Plan steps',
   planTools: 'Tools in this plan',
   planSkills: 'Skills that shaped this plan',
+  planLicenses: 'Licenses behind this plan',
   planFingerprint: 'Plan fingerprint',
-  planAssets: 'Assets in scope',
-  planRefused: 'Refused assets',
-  planRisks: 'Risks removed',
   planChecks: 'Checks',
 
   emptyMetrics: 'No runs measured yet.',

@@ -10,9 +10,10 @@
  * @module @veren/game-domain/tests/plugin-economy
  */
 
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import * as domain from '../src/index.ts'
 import {
   BASE_TOOLS_BY_PRESET, HOST_BASE_TOOLS, TRIAL_DENIED_TOOLS, baseTools, baseSteps, isBaseTool, planFor,
   trialLimits, upgradeOptions, validateOffer,
@@ -234,13 +235,26 @@ describe('plans', () => {
 })
 
 describe('the new surface keeps the old vocabulary out', () => {
-  /** The three new modules' source text. 三个新模块的源码文本。 */
-  const SOURCES = ['plugin-economy.ts', 'plugin-plan.ts', 'plugin-upgrade.ts'].map(name =>
-    readFileSync(fileURLToPath(new URL(`../src/${name}`, import.meta.url)), 'utf8'))
+  /** Every source module of the package. 包内全部源码模块。 */
+  const SOURCES = readdirSync(fileURLToPath(new URL('../src', import.meta.url)))
+    .filter(name => name.endsWith('.ts'))
+    .map(name => readFileSync(fileURLToPath(new URL(`../src/${name}`, import.meta.url)), 'utf8'))
 
   it('declares no equipment, slot, durability, material, inventory or recipe concept', () => {
-    const retired = /\b(equipment|equip|unequip|slot|durability|maintain|wear|material|inventory|capacity|recipe|craft)\b/i
+    const retired = /\b(equipment|equip|unequip|slot|durability|maintain|wear|materials?|inventory|capacity|recipes?|craft)\b/i
+    expect(SOURCES.length).toBeGreaterThan(5)
     for (const source of SOURCES) expect(retired.test(source)).toBe(false)
+  })
+
+  it('no longer exports the retired execution plan or the equipment economy names', () => {
+    const retired = [
+      'executionPlan', 'canCraft', 'craft', 'canEquip', 'equip', 'unequip', 'maintain', 'canUse',
+      'efficiencyBps', 'canPay', 'canLearn', 'learnSkill', 'rulesOf', 'skillEffects', 'skillAcceptanceOf',
+      'toolPluginOf', 'TOOL_PLUGINS', 'BASE_TOOLS', 'SKILL_RULES', 'EQUIPMENT_SLOTS', 'USE_FLOOR',
+    ]
+    for (const name of retired) expect(Object.hasOwn(domain, name)).toBe(false)
+    expect(typeof domain.planFor).toBe('function')
+    expect(typeof domain.baseSteps).toBe('function')
   })
 
   it('returns a plan without the old asset fields', () => {

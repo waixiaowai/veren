@@ -47,7 +47,6 @@ export const CHARACTER: CharacterState = {
   personId: 'person_a', names: 'Alice', profession: 'engineer',
   attributes: { energy: 80, focus: 500, credit: 100, mood: 60 },
   proficiency: { engineer: 10 },
-  skills: [{ skillId: 'basic-carpentry', level: 1 }],
 }
 
 /** The session answer for a player with a character. 有角色玩家的会话答复。 */
@@ -65,10 +64,18 @@ export const QUEST: QuestRow = {
 /** One measured goal. 一个已测量的目标。 */
 export const METRICS: readonly MetricRow[] = [{ goalTitle: 'Ship a tool', runs: 2, successes: 1, averageDurationMs: 1200, averageTokens: 340 }]
 
-/** The derived plan of the character. 角色推导出的计划。 */
+/** The license-driven plan of the character: base tools plus the demo plugin's tool and skill. 角色由授权驱动的计划：基础工具加 demo 插件的工具与技能。 */
 export const PLAN: PlanView = {
-  profession: 'engineer', tokenBudget: 10000, energyCost: 5, steps: ['inspect', 'build'],
-  assets: [], refused: [], risksRemoved: ['unsupported-claims'], checks: ['files-present'],
+  personId: 'person_a', tools: ['grep', 'read', 'write', 'demo_assemble'],
+  skills: [{
+    id: 'demo-assembly', name: 'Demo assembly', plugin: '@veren/game-demo-tool',
+    levelSteps: { '1': ['read', 'write'], '2': ['read', 'write', 'cite'] }, budgetBp: 500, checks: ['content-non-empty'],
+  }],
+  licenses: [{
+    licenseId: 'license-1', personId: 'person_a', offerName: '@veren/game-demo-tool', version: '0.1.0',
+    orderId: 'order-1', scope: { tools: [{ name: 'demo_assemble' }], skills: [], tokenCost: 0 }, createTime: 1,
+  }],
+  steps: ['sketch', 'carve'], checks: ['content-non-empty'], budget: 100000, fingerprint: 'fp-abc123',
 }
 
 /** The host person directory, including one departed person. 宿主人物目录，含一名离职者。 */
@@ -115,7 +122,7 @@ function defaultRoutes(): Readonly<Record<string, ReplySource>> {
     'GET /game/character/api/quests': ok([QUEST]),
     'GET /game/character/api/metrics/summary': ok(METRICS),
     'GET /game/character/api/studios': ok(STUDIOS),
-    'GET /game/character/api/studios/studio-1/stock': ok({ wood: 4 }),
+    'GET /game/character/api/studios/studio-1/stock': ok({}),
     'GET /game/character/api/studios/studio-1/members': ok([{ personId: 'person_a', role: 'owner' }]),
     'GET /game/character/api/studios/studio-1/decisions': ok([]),
     'GET /game/character/api/studios/studio-1/contracts': ok([CONTRACT]),

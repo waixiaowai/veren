@@ -17,6 +17,7 @@ import {
   CHARACTER_ENTITIES, CharacterSchema, ProficiencySchema,
 } from '../src/entities.ts'
 import { CharacterReads } from '../src/read-actions.ts'
+import type { LicenseGrant } from '../src/plugin-orders.ts'
 import { backfillLegacySkills, closeLegacyMarket } from '../src/legacy-cleanup.ts'
 import { SETTLE_RULE_VERSION } from '../src/settlement.ts'
 import { GameCharacterService } from '../src/service.ts'
@@ -101,6 +102,58 @@ describe('equipment-economy retirement', () => {
 
   it('bumps the settlement rule version to 2', () => {
     expect(SETTLE_RULE_VERSION).toBe('settle-rules:2')
+  })
+
+  it('builds the license-driven plan under the new domain state', async () => {
+    const booted = await boot()
+    try {
+      await createCharacter(booted.source, 'bob')
+      const reads = new CharacterReads(booted.writer, async () => [{
+        licenseId: 'license-1', personId: 'bob', offerName: '@acme/pdf-pack', version: '1.0.0',
+        scope: {
+          tools: [{ name: 'render_pdf' }],
+          skills: [{ id: 'summarise', name: 'Summarise', levelSteps: { '1': ['read', 'write'] } }],
+          tokenCost: 5,
+        },
+        orderId: 'order-1', createTime: 1,
+      }])
+      const plan = await reads.plan('bob')
+      expect(plan.personId).toBe('bob')
+      expect(plan.tools).toContain('read')
+      expect(plan.tools).toContain('render_pdf')
+      expect(plan.skills).toEqual([{
+        id: 'summarise', name: 'Summarise', plugin: '@acme/pdf-pack', version: '1.0.0',
+        levelSteps: { '1': ['read', 'write'] },
+      }])
+      expect(plan.licenses).toHaveLength(1)
+    } finally {
+      await booted.dispose()
+    }
+  })
+
+  it('deduplicates skills and tools across two licensed versions, keeping the higher version declaration', async () => {
+    const booted = await boot()
+    try {
+      await createCharacter(booted.source, 'bob')
+      const licenseOf = (version: string, steps: readonly string[]): LicenseGrant => ({
+        licenseId: `license-${version}`, personId: 'bob', offerName: '@acme/pdf-pack', version,
+        scope: {
+          tools: [{ name: 'render_pdf' }, { name: `tool-${version}` }],
+          skills: [{ id: 'summarise', name: 'Summarise', levelSteps: { '1': steps } }],
+          tokenCost: 5,
+        },
+        orderId: `order-${version}`, createTime: version === '0.1.0' ? 1 : 2,
+      })
+      const reads = new CharacterReads(booted.writer, async () => [licenseOf('0.1.0', ['old']), licenseOf('0.2.0', ['new'])])
+      const plan = await reads.plan('bob')
+      expect(plan.skills).toHaveLength(1)
+      expect(plan.skills[0]).toMatchObject({ id: 'summarise', version: '0.2.0', levelSteps: { '1': ['new'] } })
+      expect(plan.tools.filter(tool => tool === 'render_pdf')).toHaveLength(1)
+      expect(plan.tools).toContain('tool-0.2.0')
+      expect(plan.licenses).toHaveLength(2)
+    } finally {
+      await booted.dispose()
+    }
   })
 
   it('skips the legacy cleanup on a fresh database with no archived tables', async () => {

@@ -23,7 +23,8 @@ export interface EconomySkillFact {
 export interface EconomyVersionSpec {
   readonly version: string
   readonly tools: readonly EconomyToolFact[]
-  readonly skills: readonly EconomySkillFact[]
+  /** Declared skills; absent means this version declares none. 声明技能；缺失表示该版本未声明。 */
+  readonly skills?: readonly EconomySkillFact[]
   readonly tokenCost?: number
 }
 
@@ -101,7 +102,7 @@ export interface EconomyLicense {
   readonly version: string
   readonly scope: {
     readonly tools: readonly EconomyToolFact[]
-    readonly skills: readonly EconomySkillFact[]
+    readonly skills?: readonly EconomySkillFact[]
     readonly tokenCost?: number
   }
 }
@@ -109,7 +110,7 @@ export interface EconomyLicense {
 export interface EconomyCharacterState {
   readonly profession: string
   readonly attributes: { readonly focus: number }
-  readonly skills: readonly LearnedSkill[]
+  readonly skills?: readonly LearnedSkill[]
 }
 
 /** The frozen character plugin-economy surface the runner wires. 运行器接线的冻结角色插件经济面。 */
@@ -216,7 +217,7 @@ export async function licenseSnapshotOf(wiring: Pick<EconomyWiring, 'character' 
   if (state === undefined) return undefined
   return {
     personId, preset: state.profession, profession: state.profession, focus: state.attributes.focus,
-    licenses, skills: state.skills,
+    licenses, skills: state.skills ?? [],
     ...seat === undefined ? {} : { trial: seat.limits, trialWorkspace: seat.workspaceRoot },
   }
 }
@@ -233,7 +234,7 @@ export function licenseOf(offerName: string, license: EconomyLicense): RunnerLic
   return {
     packageName: offerName, version: license.version,
     tools: license.scope.tools.map(tool => ({ name: tool.name })),
-    skills: license.scope.skills.map(skill => skillSpecOf(skill, offerName)),
+    skills: (license.scope.skills ?? []).map(skill => skillSpecOf(skill, offerName)),
   }
 }
 
@@ -250,7 +251,7 @@ function skillSpecOf(skill: EconomySkillFact, offerName: string) {
 function domainVersionOf(input: EconomyTrialInput) {
   return {
     version: input.version, tools: input.versionSpec.tools,
-    skills: input.versionSpec.skills.map(skill => skillSpecOf(skill, input.offerName)),
+    skills: (input.versionSpec.skills ?? []).map(skill => skillSpecOf(skill, input.offerName)),
     permissions: { writesOutsideWorkspace: false, credentials: [], network: [], externalWrites: false },
     compatibility: { dsh: '' }, knownIssues: [], changes: '', issues: [], testEvidence: [],
     tokenCost: input.versionSpec.tokenCost ?? 0, upgradeAdvice: '',
@@ -268,9 +269,13 @@ function numericSteps(steps: Readonly<Record<string, readonly string[]>>): Reado
 
 async function readState(character: GameCharacterService, personId: string): Promise<EconomyCharacterState | undefined> {
   try {
-    const reads = character.reads as unknown as { state(personId: string): Promise<EconomyCharacterState> } | undefined
+    const reads = character.reads as unknown as {
+      state(personId: string): Promise<Partial<EconomyCharacterState> & { readonly attributes?: { readonly focus?: number } } | undefined>
+    } | undefined
     if (reads === undefined) return undefined
-    return await reads.state(personId)
+    const raw = await reads.state(personId)
+    if (raw === undefined || raw === null) return undefined
+    return { profession: typeof raw.profession === 'string' ? raw.profession : '', attributes: { focus: raw.attributes?.focus ?? 0 }, skills: raw.skills ?? [] }
   } catch (error: unknown) {
     void error
     return undefined
@@ -283,7 +288,7 @@ export function trialSeatOf(input: EconomyTrialInput, workspaceRoot: string): Tr
     license: {
       packageName: input.offerName, version: input.version,
       tools: input.versionSpec.tools.map(tool => ({ name: tool.name })),
-      skills: input.versionSpec.skills.map(skill => skillSpecOf(skill, input.offerName)),
+      skills: (input.versionSpec.skills ?? []).map(skill => skillSpecOf(skill, input.offerName)),
     },
     limits: trialLimits(input.policy, domainVersionOf(input)),
     workspaceRoot,

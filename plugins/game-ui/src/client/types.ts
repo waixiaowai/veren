@@ -10,6 +10,8 @@
  * @module @veren/game-ui/client/types
  */
 
+import type { LicenseGrant } from './plugin-types.ts'
+
 /** One character attribute set. 一组角色属性。 */
 export interface Attributes {
   readonly energy: number
@@ -18,20 +20,13 @@ export interface Attributes {
   readonly mood: number
 }
 
-/** One learned skill and its level. 一项已学技能及其等级。 */
-export interface LearnedSkill {
-  readonly skillId: string
-  readonly level: number
-}
-
-/** The public state of one character. 一个角色的公开状态。 */
+/** The public state of one character. Skills are no longer stored on the character; they come from its plugin licenses. 一个角色的公开状态。技能不再存于角色行，而来自其插件授权。 */
 export interface CharacterState {
   readonly personId: string
   readonly names: string
   readonly profession: string
   readonly attributes: Attributes
   readonly proficiency: Readonly<Record<string, number>>
-  readonly skills: readonly LearnedSkill[]
 }
 
 /** How one request proved who it is. 一次请求如何证明自己是谁。 */
@@ -80,52 +75,28 @@ export interface MetricRow {
   readonly averageTokens: number
 }
 
-/** One earned asset the plan may use. 计划可使用的一件已获得资产。 */
-export interface PlanAsset {
-  readonly id: string
-  readonly slot: string
-  readonly label: string
-  readonly installRef: string
-  readonly durability: number
-  readonly capability?: string
-}
-
-/** One tool a plan may use, with the plugin that provides it when known. 计划可用的一个工具，已知时带来源插件。 */
-export interface PlanTool {
-  readonly name: string
-  readonly plugin?: string
-}
-
-/** One skill that shaped a plan, with its source plugin and level when known. 影响计划的一项技能，已知时带来源插件与等级。 */
+/** One skill a licensed plugin declares, exactly as the plan route projects it. 一份授权插件声明的技能，与计划路由投影一致。 */
 export interface PlanSkill {
   readonly id: string
-  readonly name?: string
-  readonly plugin?: string
-  readonly level?: number
+  readonly name: string
+  /** The offer that granted the skill. 授予该技能的商品。 */
+  readonly plugin: string
+  readonly levelSteps: Readonly<Record<string, readonly string[]>>
+  readonly budgetBp?: number
+  readonly checks?: readonly string[]
 }
 
-/** The derived execution plan of one character. 一个角色推导出的执行计划。 */
+/** The plan of one character: the host's base tools plus every tool and skill its plugin licenses grant. 一个角色的计划：宿主基础工具加上其插件授权授予的全部工具与技能。 */
 export interface PlanView {
-  readonly profession: string
-  /** Legacy field name; new plans may call the same number `budget`. 旧字段名；新计划可能把同一数字叫 `budget`。 */
-  readonly tokenBudget?: number
-  /** New-shape budget name. 新形状的预算字段名。 */
-  readonly budget?: number
-  readonly energyCost?: number
-  readonly steps: readonly string[]
+  readonly personId: string
+  readonly tools: readonly string[]
+  readonly skills: readonly PlanSkill[]
+  readonly licenses: readonly LicenseGrant[]
+  /** Optional plan facts a budget-aware route may add; rendered only when present. 预算感知路由可能补充的可选事实；仅在存在时渲染。 */
+  readonly steps?: readonly string[]
   readonly checks?: readonly string[]
-  /** Stable plan fingerprint of the new shape. 新形状的稳定计划指纹。 */
+  readonly budget?: number
   readonly fingerprint?: string
-  /** Tools the plan may call. 计划可调用的工具。 */
-  readonly tools?: readonly (string | PlanTool)[]
-  /** Skills that changed the plan, with their source plugins. 改变计划的技能及其来源插件。 */
-  readonly skills?: readonly PlanSkill[]
-  /** Legacy pre-plugin-economy assets; kept only as a fallback until the route switches. 旧的装备资产；路由切换前仅作回退。 */
-  readonly assets?: readonly PlanAsset[]
-  /** Legacy refused assets. 旧的被拒资产。 */
-  readonly refused?: readonly { readonly label: string; readonly reason: string }[]
-  /** Legacy removed risks. 旧的已消除风险。 */
-  readonly risksRemoved?: readonly string[]
 }
 
 /** The wallet answer of one character. 一个角色的钱包答复。 */

@@ -92,21 +92,24 @@ export async function stateWithin(
 }
 
 /**
- * Build the domain state one settlement or rest needs. Equipment, inventory and learned
- * skills are empty by construction: the domain still declares them, but this deployment
- * retired them, so no table is read to fill them.
- * 构造一次结算或休息所需的领域状态。装备、库存与学习技能按构造即为空：领域仍声明它们，但本部署已让其退役，
- * 因此不读任何表去填充。
+ * Build the domain state one settlement or rest needs. Learned skills are empty by
+ * construction: a skill's method and effects come from its licensed plugin version, not
+ * from a character row, so no table is read to fill them. The equipment and inventory
+ * sections the domain used to declare were removed in Phase C3 together with the
+ * equipment economy, so this shape is now exactly the domain's `CharacterState`.
+ * 构造一次结算或休息所需的领域状态。学习技能按构造即为空：技能的方法与效果来自其已授权的插件版本，而不是角色行，
+ * 因此不读任何表去填充。领域曾声明的装备与库存部分已随装备经济在 Phase C3 移除，因此该形状现在恰好是 domain 的
+ * `CharacterState`。
  * @param manager - the transaction/manager.
  * @param personId - the character.
  * @param identity - the host identity book, when the caller has one.
- * @returns the domain character state with retired sections empty.
+ * @returns the domain character state.
  */
 export async function workStateWithin(
   manager: EntityManager, personId: string, identity?: IdentityBook,
 ): Promise<CharacterState> {
   const view = await stateWithin(manager, personId, identity)
-  return { ...view, skills: [], equipment: [], inventory: {} }
+  return { ...view, skills: [] }
 }
 
 /**

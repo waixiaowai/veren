@@ -962,3 +962,41 @@ agent-person 身份与职业、真实 Agent 会话与持久 Goal/Run、租约与
 3. **文档**：`docs/economy` 的 architecture/data/api/ui/acceptance 等章节仍是装备经济口径，需要按插件经济重写（本节与 `plugin-economy.md` 是新口径）。
 4. **宿主限制**：第二身份需 RPC 建会话；新会话预设 UI 复用旧空白会话的问题属 DSH 宿主，不在本插件范围。
 5. **示范插件**：`demo_assemble` 只返回版本前缀，正式商品需要作者人物真实开发（这是设计要求的产出方式，不是本轮遗留缺陷）。
+
+## 25. Phase C：装备经济退场与插件经济收口（第十二轮）
+
+### 25.1 领域与运行：装备概念已删除
+
+| 层 | 结果 |
+| --- | --- |
+| `packages/game-domain` | 删除 `equipment.ts`/`recipes.ts`/`plugins.ts`/`skills.ts`/`plan.ts` 与 `tests/skills.spec.ts`；`CharacterState` 去掉 `equipment/inventory`；`proficiency` 去掉 `SkillGate/canLearn/learnSkill`；`work` 去掉 `canPay`；`TOKENS_PER_FOCUS/PROFESSION_STEPS/baseSteps` 迁入 `plugin-plan.ts`；`grep` domain src 旧概念 **0 命中**；测试 40→27（删 14 条旧规则、加 2 条全量扫描断言），最终导出只剩属性/熟练度/信用/工作 + 插件经济三件套。 |
+| `plugins/game-runner` | 删除装备回退：`tool-plugins.ts`、`TOOL_PLUGINS/STEP_TOOLS`、`applyPlanScope`、`run.toolScope` 事实与路由；planner 变 license-only，无接缝/无快照一律 `GAME_PLAN_UNAVAILABLE` fail loud（结构化 reason），trial/testcase deadline 走 `failWithDelivery` + replay + 去重回报；测试 150→123（删装备 spec，加 fail-loud/形态用例）。 |
+| `plugins/game-character` | `CharacterView` 无 equipment/inventory/skills；`SETTLE_RULE_VERSION='settle-rules:2'`，结算无容量/库存校验；`/catalog` = `{plugins, baseTools, professions, deprecated 空数组}`；`/plan` = `{personId, tools, skills, licenses}`；六套旧实体移出 `CHARACTER_ENTITIES`（库中保留只读）；`install.ts`/旧 market 实体/材料配方目录删除；迁移与清理脚本改 raw SQL 且缺旧表安全跳过；测试 152。 |
+| `plugins/game-ui` | 计划页签只渲染新形状（tools/skills 来源插件/steps/checks/budget/fingerprint/授权），删除 LegacyPlan 与 `PlanAsset.durability`；角色页不再读库存/装备；商店显示当前/历史/已授权版本与"已是最新版本"；作者工作台显示待处理反馈/通过测试/收入、真实 runId；旧路由调用 `grep` 0；测试 48。 |
+
+**测试基线**：domain 27、kernel 44(+1 skip)、runner 123(+1 skip)、character 152、ui 48、auth 5、agent-person 25 → **424 passed / 2 skipped**。
+**门禁**：`check:src-artifacts` clean、`check-function-length` 游戏包 0 命中、`check:dead-exports`、`check:docs` 270/26、`check:locales` 87=87、`check:hardcoded-labels` 0、`check:four-states`、`check:plugins` 96 manifests 全通过。
+
+### 25.2 Phase C 后的真机复核
+
+重启后跑 `economy-final-acceptance.mjs` 与 `economy-ui-smoke.mjs`（证据 `artifacts/game-browser/ui-smoke-*.png`、`economy-ui-smoke.json`、`economy-final-acceptance.json`）：
+
+- 商店：1 个 public 商品、`currentVersion=0.2.0`、版本数 2、价格 10 VC；买家"我的授权"显示 0.2.0 与 0.1.0 两行（含工具 demo_assemble）。
+- 作者工作台：待处理反馈 4、通过的测试案例 1、收入 10 VC、销售 2；版本表含 0.2.0 的修改内容与测试证据。
+- 计划：工具 = 基础工具（edit/glob/grep/job_*/pwsh/read/todo_*/web_*/write）；技能/授权来自插件授权（作者无授权时为空）。
+- 角色：无库存/装备/耐久；技能从计划派生（显示来源插件与等级）。
+- 幂等：`refresh` 两次 `{observed:1, draftsCreated:0}`；同 requestId 重复下单返回同一订单；已拥有版本再买 `reused:true` 不收费。
+- 终局回写：试用/测试案例的成功、失败、deadline 都有终态与（失败时）`passed=false` 投递；不再出现 `running` 悬挂。
+
+### 25.3 真机残留缺陷（已修并复验）
+
+1. **同一插件双授权导致计划技能重复**：买家同时持有 0.1.0/0.2.0 时 `/plan.skills` 原按每个 license 各列一次（角色页显示两行相同技能）。已修：按 `skill.id` 去重保留最高授权版本、`tools` 按名去重、`licenses` 保留全部（购买历史）；character 153 测试通过。重启后 UI 冒烟复验：角色页签只显示一行 `Demo assembly @ @veren/game-demo-tool (L1/L2/L3)`，商店"我的授权"仍显示 0.2.0 与 0.1.0 两行（`ui-smoke-buyer-角色.png`、`ui-smoke-buyer-插件商店.png`）。
+
+1. **同一插件双授权导致计划技能重复**：买家同时持有 0.1.0/0.2.0 时 `/plan.skills` 按每个 license 各列一次（角色页显示两行相同技能）。修法：按 `skill.id` 去重保留最高授权版本，`tools` 按名去重，`licenses` 保留全部（settle-fix 处理中）。
+
+### 25.4 仍待完成
+
+1. `docs/economy` 其余章节（architecture/data/api/ui/acceptance 等）仍是装备经济口径，需按插件经济重写；`game-economy.md`/`plugin-economy.md`/`implementation.md` 已是新口径。
+2. 宿主"新会话预设复用 standard 空白会话"限制（第二身份需 RPC）——记录为已知限制，不改宿主。
+3. 真实库 `license` 迁移 pending 13 行（旧装备 install_ref 全是宿主基础包，无可诚实映射），保持 pending 不发放，需业务裁决是否人工映射。
+4. 仓库里两个由队友创建的提交（`19047ba`、`56bb6b8`）包含本轮改动；其中 `entities-exports-before.txt` 是盘点临时文件，应从仓库删除（待处理）。
