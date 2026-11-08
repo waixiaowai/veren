@@ -36,6 +36,7 @@ function member(memberId: string, permissions: readonly string[] = []): Principa
   return {
     memberId: memberId as never, nickname: memberId, status: 'active', forbiddenUntil: 0, observedUntil: 0,
     roles: [], permissions, emailVerified: true, passwordSet: true,
+    person: { state: 'bound', personId: `p_${memberId}` as never, name: memberId },
   }
 }
 

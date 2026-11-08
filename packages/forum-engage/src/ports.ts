@@ -15,11 +15,11 @@
  * @module @veren/forum-engage/ports
  */
 
-import type { EntityKind, MemberId, Timestamp } from '@veren/forum-domain'
+import type { ActorId, EntityKind, Timestamp } from '@veren/forum-domain'
 
 /** One member's reaction to one subject. 一名成员对一个对象的互动。 */
 export interface ReactionInput {
-  readonly memberId: MemberId
+  readonly memberId: ActorId
   readonly targetKind: EntityKind
   readonly targetId: string
   readonly at: Timestamp
@@ -28,7 +28,7 @@ export interface ReactionInput {
 /** Whether a subject currently exists and is visible. 一个对象当前是否存在且可见。 */
 export interface SubjectFacts {
   readonly exists: boolean
-  readonly authorId: MemberId
+  readonly authorId: ActorId
 }
 
 /** The result of one follow change. 一次关注变化的结果。 */
@@ -38,7 +38,7 @@ export interface FollowOutcome {
   /** `true` when the follow made both directions present, so they are now mutual. 关注后两个方向都在、因而成为互关时为真。 */
   readonly mutual: boolean
   /** The followed member, for the notification the caller emits. 被关注的成员，供调用方发出通知。 */
-  readonly targetId: MemberId
+  readonly targetId: ActorId
 }
 
 /** One check-in result (engage.md §3). 一次签到的结果（engage.md §3）。 */
@@ -89,20 +89,20 @@ export interface EngageStore {
    * @param input - who follows whom.
    * @returns what changed.
    */
-  follow(input: { readonly followerId: MemberId; readonly targetId: MemberId; readonly at: Timestamp }): Promise<FollowOutcome>
+  follow(input: { readonly followerId: ActorId; readonly targetId: ActorId; readonly at: Timestamp }): Promise<FollowOutcome>
   /**
    * Remove a follow and roll both counters back.
    * @param input - who unfollows whom.
    * @returns `true` when a row was removed.
    */
-  unfollow(input: { readonly followerId: MemberId; readonly targetId: MemberId }): Promise<boolean>
+  unfollow(input: { readonly followerId: ActorId; readonly targetId: ActorId }): Promise<boolean>
   /**
    * Read whether a member follows another.
    * @param followerId - the follower.
    * @param targetId - the followed member.
    * @returns `true` when the one-way row exists.
    */
-  isFollowing(followerId: MemberId, targetId: MemberId): Promise<boolean>
+  isFollowing(followerId: ActorId, targetId: ActorId): Promise<boolean>
   /**
    * Record today's check-in under a row lock so two concurrent requests cannot
    * both succeed.
@@ -112,7 +112,7 @@ export interface EngageStore {
    * @param at - the instant.
    * @returns the check-in result.
    */
-  checkIn(memberId: MemberId, dayName: string, at: Timestamp): Promise<CheckInResult>
+  checkIn(memberId: ActorId, dayName: string, at: Timestamp): Promise<CheckInResult>
   /**
    * Append one feed entry per follower of an author.
    *
@@ -122,7 +122,7 @@ export interface EngageStore {
    * @param input - who published what.
    */
   fanOut(input: {
-    readonly authorId: MemberId
+    readonly authorId: ActorId
     readonly dataId: string
     readonly dataType: string
     readonly at: Timestamp

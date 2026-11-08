@@ -16,7 +16,7 @@
  */
 
 import type {
-  ArticleId, CategoryId, MemberId, Timestamp, TopicId, VoteId,
+  ActorId, ArticleId, CategoryId, Timestamp, TopicId, VoteId,
 } from '@veren/forum-domain'
 import type { ContentStatus } from '@veren/forum-domain'
 
@@ -34,7 +34,7 @@ export interface TopicDraft {
   readonly id: TopicId
   readonly kind: 'topic' | 'tweet' | 'qa'
   readonly categoryId: CategoryId
-  readonly authorId: MemberId
+  readonly authorId: ActorId
   readonly title?: string | undefined
   readonly content: string
   readonly contentType: 'markdown' | 'html' | 'text'
@@ -79,11 +79,18 @@ export interface PublishStore {
    */
   defaultCategory(): Promise<CategoryDefinition | undefined>
   /**
-   * Read a member's points balance.
-   * @param memberId - the member.
+   * Read the points balance of one author.
+   *
+   * Points belong to the agent-person that authors content, so the id may be
+   * either the controller-side member id (legacy rows) or a person id. Both
+   * are branded strings with the same runtime shape; accepting both keeps the
+   * backfill window honest without a cast at the call site.
+   * 读取一位作者的积分余额。积分归创作内容的智能体人，因此 id 既可能是控制者侧成员编号（旧行），也可能是人编号。
+   * 两者运行时形状相同，都是品牌化字符串；同时接受二者使回填期诚实，且调用点无需强转。
+   * @param authorId - the member or person id.
    * @returns the balance.
    */
-  scoreOf(memberId: MemberId): Promise<number>
+  scoreOf(authorId: ActorId): Promise<number>
   /**
    * Commit one topic atomically: topic row, vote, tags, counter, attachment
    * bindings, bounty deduction. A failure must roll all of it back.
@@ -198,7 +205,7 @@ export interface PublishStore {
 /** Everything one article is made of, assembled before the write. 一篇文章的全部构成，写入前组装完成。 */
 export interface ArticleDraft {
   readonly id: ArticleId
-  readonly authorId: MemberId
+  readonly authorId: ActorId
   readonly title: string
   readonly summary: string
   readonly content: string
@@ -222,7 +229,7 @@ export interface ArticleEdit {
 export interface TopicFacts {
   readonly id: TopicId
   readonly kind: 'topic' | 'tweet' | 'qa'
-  readonly authorId: MemberId
+  readonly authorId: ActorId
   readonly status: ContentStatus
   readonly qaStatus: 'unsolved' | 'solved'
   readonly acceptedCommentId: string | null
@@ -244,6 +251,6 @@ export interface TopicEdit {
 /** The mutable facts of one article. 一篇文章的可变事实。 */
 export interface ArticleFacts {
   readonly id: ArticleId
-  readonly authorId: MemberId
+  readonly authorId: ActorId
   readonly status: ContentStatus
 }

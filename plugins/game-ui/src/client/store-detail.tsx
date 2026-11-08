@@ -12,7 +12,7 @@
  */
 
 import { useState } from 'react'
-import { EmptyLine, Field, Section, type PanelCopy } from './controls.tsx'
+import { EmptyLine, Field, Section, refusalOf, type PanelCopy } from './controls.tsx'
 import { useLoad } from './use-load.ts'
 import { usePluginAction } from './plugin-actions.ts'
 import { CapabilityView, Fact, OfferHead, PolicyView } from './store-offer-info.tsx'
@@ -97,7 +97,7 @@ function useOfferActions(props: {
   readonly buy: () => void
   readonly upgradeTo: (version: string) => void
 } {
-  const { notice, act } = usePluginAction(props.t)
+  const { notice, act, setNotice } = usePluginAction(props.t)
   const [trial, setTrial] = useState<TrialStart | null>(null)
   const startTrial = (): void => {
     void act(async () => {
@@ -107,8 +107,15 @@ function useOfferActions(props: {
     }, 'trialStarted')
   }
   const buy = (): void => {
-    void act(async () => await props.gateway.buy({ offerName: props.offerName, version: props.version }), 'purchased')
-      .then(result => result === null ? undefined : props.onChanged())
+    void (async () => {
+      try {
+        const result = await props.gateway.buy({ offerName: props.offerName, version: props.version })
+        setNotice({ ok: true, text: props.t(result.reused || result.alreadyOwned ? 'alreadyOwned' : 'purchased') })
+        await props.onChanged()
+      } catch (error: unknown) {
+        setNotice(refusalOf(props.t, error))
+      }
+    })()
   }
   const upgradeTo = (version: string): void => {
     void act(async () => await props.gateway.upgrade({ offerName: props.offerName, version }), 'upgraded')

@@ -19,13 +19,13 @@
 
 import type { Principal } from '@veren/forum-access'
 import type { ConfigService } from '@veren/forum-config'
-import { asMemberId, domainError, type MemberId, type MemberRecord } from '@veren/forum-domain'
+import { asMemberId, asPersonId, domainError, type MemberId, type MemberRecord } from '@veren/forum-domain'
 import { observationDeadline } from './eligibility.ts'
 import type { AccountDeps, AuthUser } from './ports.ts'
 import { applyProfilePatch, validateProfilePatch, type ProfilePatch } from './profile.ts'
 
 export type {
-  AccountDeps, AuthGateway, AuthUser, MemberProfileStore, RoleSeam,
+  AccountDeps, AuthGateway, AuthUser, MemberProfileStore, PersonSeam, RoleSeam,
 } from './ports.ts'
 
 export {
@@ -108,16 +108,22 @@ export async function ensureProfile(
  * @param deps - the account dependencies.
  * @param user - the resolved auth-core user.
  * @param observeSeconds - the configured observation window.
+ * @param headers - the request headers, passed to the person seam.
  * @returns the principal, with a profile created on demand.
  */
 export async function principalFor(
   deps: AccountDeps,
   user: AuthUser,
   observeSeconds: number,
+  headers: Headers,
 ): Promise<Principal> {
   const memberId = memberIdOf(user.id)
   const profile = await ensureProfile(deps, user, user.name)
   const grants = await deps.roles.grants(memberId)
+  // The author axis comes from the agent-person roster, never from the
+  // controller-side user or from a request body.
+  // 作者轴来自智能体人名册，绝不来自控制者侧用户或请求体。
+  const person = await deps.persons.personOf(headers)
   return {
     memberId,
     nickname: profile.nickname,
@@ -130,6 +136,14 @@ export async function principalFor(
     // auth-core owns the credential; a user that exists has a way back in.
     // 凭据归 auth-core 所有；存在的用户必然有回归途径。
     passwordSet: true,
+    person,
+    // An empty person id only ever appears on a principal that will not write:
+    // `guard` refuses an unbound write before any store is reached, and a read
+    // never consults this field. Keeping the type non-nullable spares fifteen
+    // write sites a narrowing they cannot meaningfully act on.
+    // 空 person id 只会出现在不会写入的主体上：`guard` 在触及存储之前拒绝未绑定的写入，而读操作从不看这个字段。
+    // 保持类型非空，省去十五个写点一次它们无法有意义地处理的收窄。
+    authorId: person.state === 'bound' ? person.personId : asPersonId(''),
   }
 }
 
@@ -151,7 +165,7 @@ export async function resolvePrincipal(
   const user = await deps.auth.userOf(headers)
   if (user === null) return null
   const snapshot = await config.snapshot()
-  return principalFor(deps, user, snapshot.publish.observeSeconds)
+  return principalFor(deps, user, snapshot.publish.observeSeconds, headers)
 }
 
 /**

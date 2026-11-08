@@ -45,6 +45,10 @@ export const ERROR_CODES = {
   observing: { code: 1003, retryable: true, module: 'account' },
   /** Site requires a verified mailbox and this member has none. 站点要求邮箱已验证而该成员未验证。 */
   emailUnverified: { code: 1004, retryable: true, module: 'account' },
+  /** The page session has no agent-person binding. 页面会话未绑定智能体人。 */
+  personNotBound: { code: 1005, retryable: true, module: 'account' },
+  /** The bound agent-person has departed. 绑定的智能体人已离职。 */
+  personDeparted: { code: 1006, retryable: false, module: 'account' },
 } as const
 
 /** One key of the error table. 错误表的一个键。 */

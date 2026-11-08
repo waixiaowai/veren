@@ -37,7 +37,17 @@ export interface UniqueIndex {
 const COLUMNS: readonly ColumnRepair[] = [
   { table: JOURNAL_TABLE, column: 'scope', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: WALLET_ACCOUNTS_TABLE, column: 'version', definition: 'INTEGER NOT NULL DEFAULT 0' },
+  { table: 'game_test_case', column: 'assertions_json', definition: "TEXT NOT NULL DEFAULT '[]'" },
+  { table: 'game_test_case', column: 'manual', definition: 'INTEGER NOT NULL DEFAULT 0' },
+  { table: 'game_feedback', column: 'fixed_version', definition: "TEXT NOT NULL DEFAULT ''" },
 ]
+
+/** The partial unique index the case-feedback binding needs: one feedback version is proved by one case. 案例-反馈绑定所需的部分唯一索引：一个反馈版本只由一个案例证明。 */
+const TEST_CASE_BINDING_INDEX = 'game_test_case_feedback_version_uq'
+
+/** The partial unique DDL; empty feedback ids stay out so author regression cases never collide. 部分唯一 DDL；空反馈 id 不参与，作者回归案例不会相撞。 */
+const TEST_CASE_BINDING_DDL = 'CREATE UNIQUE INDEX IF NOT EXISTS "game_test_case_feedback_version_uq"'
+  + ' ON "game_test_case" ("feedback_id", "version") WHERE "feedback_id" <> \'\''
 
 /**
  * A unique index that cannot be rebuilt because the table already holds duplicates.
@@ -85,6 +95,8 @@ export async function repairLegacySchema(source: DataSource): Promise<readonly s
     await source.query(`DROP INDEX IF EXISTS "${JOURNAL_LEGACY_INDEX}"`)
     applied.push(`drop index ${JOURNAL_LEGACY_INDEX}`)
   }
+  await source.query(TEST_CASE_BINDING_DDL)
+  applied.push(`ensure index ${TEST_CASE_BINDING_INDEX}`)
   applied.push(...await repairUniqueIndexes(source))
   return applied
 }

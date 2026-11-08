@@ -25,6 +25,10 @@ import {
   type LicenseGrant, type OrderView, type PluginPurchaseResult, type UpgradeResult,
 } from './plugin-orders.ts'
 import { actOnFeedback, reportFeedback, type FeedbackAction, type FeedbackInput, type FeedbackView } from './plugin-feedback.ts'
+import {
+  privateFeedbackOf, publicFeedbackOf, shareFeedback, type FeedbackReader, type PublicFeedbackView,
+} from './plugin-feedback-access.ts'
+import type { RunFactPort } from './run-facts.ts'
 import { createTestCase, reportTestCaseOutcome, startTestCaseRun, testCasesOf, type TestCaseInput, type TestCaseOutcome, type TestCaseView } from './plugin-testcases.ts'
 import {
   reportTrialOutcome, startTrial, trialsOf,
@@ -38,6 +42,7 @@ import type { AtomicWriter } from './tx.ts'
 export interface PluginEconomyOptions {
   readonly facts?: PluginFactsPort
   readonly trialRunner?: TrialRunnerPort
+  readonly runFacts?: RunFactPort
   readonly now?: () => number
   readonly newId?: (prefix: string) => string
 }
@@ -46,6 +51,7 @@ export interface PluginEconomyOptions {
 export class PluginEconomyBook {
   private factsValue: PluginFactsPort
   private trialRunnerValue: TrialRunnerPort | undefined
+  private readonly runFactsValue: RunFactPort | undefined
   private readonly writer: AtomicWriter
   private readonly now: () => number
   private readonly newId: (prefix: string) => string
@@ -58,6 +64,7 @@ export class PluginEconomyBook {
     this.writer = writer
     this.factsValue = options.facts ?? new EmptyPluginFacts()
     this.trialRunnerValue = options.trialRunner
+    this.runFactsValue = options.runFacts
     this.now = options.now ?? Date.now
     this.newId = options.newId ?? (prefix => `${prefix}_${randomUUID()}`)
     // The runner reads these methods off the book and may call them detached from it, so the
@@ -173,6 +180,21 @@ export class PluginEconomyBook {
     return await reportFeedback(this.feedbackDeps(), reporter, input, requestId)
   }
 
+  /** Read one private report as its reporter, the offer's verified author or the operator. 以报告者、商品已认证作者或操作者身份读一条私有反馈。 */
+  async feedbackFor(reader: FeedbackReader, feedbackId: string): Promise<FeedbackView> {
+    return await privateFeedbackOf(this.writer.source.manager, feedbackId, reader)
+  }
+
+  /** Share one report publicly as its reporter, idempotently. 由报告者幂等地公开一条反馈。 */
+  async shareFeedback(reporter: string, feedbackId: string, requestId: string): Promise<FeedbackView> {
+    return await shareFeedback({ writer: this.writer, now: this.now }, reporter, feedbackId, requestId)
+  }
+
+  /** List one offer's public reports without run identity. 列出一个商品的公开反馈，不含运行身份。 */
+  async publicFeedback(offerName: string): Promise<readonly PublicFeedbackView[]> {
+    return await publicFeedbackOf(this.writer.source.manager, offerName)
+  }
+
   /** Acknowledge, resolve or close one report as its verified author. 作为已认证作者确认、解决或关闭一条反馈。 */
   async actOnFeedback(actor: string, feedbackId: string, action: FeedbackAction, requestId: string, resolution = ''): Promise<FeedbackView> {
     return await actOnFeedback(this.feedbackDeps(), actor, feedbackId, action, requestId, resolution)
@@ -220,7 +242,10 @@ export class PluginEconomyBook {
 
   /** The feedback dependencies. 反馈的依赖。 */
   private feedbackDeps() {
-    return { writer: this.writer, now: this.now, newId: this.newId }
+    return {
+      writer: this.writer, now: this.now, newId: this.newId,
+      ...this.runFactsValue === undefined ? {} : { runFacts: this.runFactsValue },
+    }
   }
 
   /** The test-case dependencies. 测试案例的依赖。 */
@@ -230,7 +255,7 @@ export class PluginEconomyBook {
 }
 
 export type {
-  AuthorWorkbench, ClaimView, FeedbackAction, FeedbackInput, FeedbackView, LicenseGrant, OfferPolicy, OfferView,
+  AuthorWorkbench, ClaimView, FeedbackAction, FeedbackInput, FeedbackReader, FeedbackView, LicenseGrant, OfferPolicy, OfferView, PublicFeedbackView,
   OrderView, PluginCard, PluginDetail, PluginPurchaseResult, RefreshReport, TestCaseInput, TestCaseView, TrialLimits,
   PluginRunKind, TestCaseOutcome, TrialOutcome, TrialRunnerInput, TrialRunnerPort, TrialView, UpgradeResult, VersionInput,
 }

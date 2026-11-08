@@ -138,7 +138,7 @@ export class PublishService {
     this.assertShape(input, title)
     const category = await this.categoryFor(input)
     const bounty = input.kind === 'qa' ? (input.bountyScore ?? 0) : 0
-    if (bounty > 0) await this.assertAffordable(input.principal.memberId, bounty)
+    if (bounty > 0) await this.assertAffordable(input.principal.authorId, bounty)
 
     const admission = await this.deps.gate.evaluatePublish(this.admissionContext(input))
     if (admission.decision === 'reject') throw admission.error
@@ -208,13 +208,14 @@ export class PublishService {
 
   /**
    * Refuse a bounty the author cannot pay.
-   * @param memberId - the author.
+   * @param authorId - the author, an agent-person id.
    * @param bounty - the proposed bounty.
    */
-  private async assertAffordable(memberId: Principal['memberId'], bounty: number): Promise<void> {
+  private async assertAffordable(authorId: Principal['authorId'], bounty: number): Promise<void> {
+    if (authorId === '') throw domainError('缺少作者身份，无法设置悬赏', { field: 'bountyScore' })
     const snapshot = await this.deps.config.snapshot()
     validateBounty(bounty, snapshot.qa.enabled, snapshot.qa.min, snapshot.qa.max, snapshot.qa.required)
-    const balance = await this.deps.store.scoreOf(memberId)
+    const balance = await this.deps.store.scoreOf(authorId)
     if (balance < bounty) throw domainError('积分不足，无法设置该悬赏', { field: 'bountyScore' })
   }
 

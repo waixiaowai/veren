@@ -12,6 +12,18 @@
 # shell's own browser session authorizes browser writes, so a stock profile
 # works without any token at all.
 #
+# The agent-person row is NOT inserted here. This bundle declares
+# @veren/agent-person-bundle as a dependency, so reconciliation mounts the
+# `agent-person` and `agent-person-ui` rows as their own prior profile layer.
+# Inserting `agent-person` here too would double-insert the row whenever this
+# bundle and another consumer (for example @veren/forum-bundle) share a profile
+# — the Loader composes inserts as a pure append. Row ownership stays with the
+# agent-person bundle (G1 contract).
+# 这里不插 agent-person 行。本组合包把 @veren/agent-person-bundle 声明为依赖，reconciliation
+# 会把 `agent-person` 与 `agent-person-ui` 两行作为先前的独立 profile 层装好。若这里也插，
+# 当本组合包与另一个消费者（例如 @veren/forum-bundle）同装一个 profile 时该行会被插两次——
+# Loader 对 insert 是纯追加。行所有权归 agent-person 组合包（G1 契约）。
+#
 # Row order is dependency order:
 #   1. game-kernel — persistent goals, durable runs, lease scheduling and
 #      append-only events. It hard-injects `verenOrm`; a profile that already
@@ -47,15 +59,6 @@
 #      只有部署带 web 服务器时才挂载 HTTP 前缀。
 #   4. game-ui —— 浏览器面板；它读同一批路由，除本行外不需要自己的 loader 行。
 - insert:
-    # agent-person 提供持久身份与会话绑定；游戏角色引用它的 AgentPersonId，而不是自建身份表。
-    # agent-person provides durable identity and session binding; game characters reference
-    # its AgentPersonId instead of inventing an identity table.
-    - id: agent-person
-      name: '@veren/agent-person'
-      config:
-        autoBind: true
-        injectStory: true
-        injectAge: false
     - id: game-kernel
       name: '@veren/game-kernel'
       config:

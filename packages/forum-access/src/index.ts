@@ -19,10 +19,10 @@ export {
   validateCatalogue,
 } from './permissions.ts'
 
-export type { Principal, RouteRule } from './guard.ts'
+export type { PersonBinding, Principal, RouteRule } from './guard.ts'
 export {
-  ADMIN_ROUTE_RULES, can, canManageOwned, guard, isOwner, noPermission, notLogin, OWNER_ROLE,
-  requiredCodes, visible,
+  ADMIN_ROUTE_RULES, assertPersonForWrite, can, canManageOwned, guard, isOwner,
+  noPermission, notLogin, OWNER_ROLE, requireAuthorId, requiredCodes, visible,
 } from './guard.ts'
 
 export type { MemberRoleRecord, RolePermissionRecord, RoleRecord } from './roles.ts'

@@ -152,6 +152,8 @@ export interface PluginFeedbackEntity {
   readonly resolution: string
   /** private by default; public only when the reporter explicitly shares it. 默认私有；仅当报告者显式公开时公开。 */
   readonly visibility: string
+  /** The case version that proved the fix; empty until resolved. 证明修复的案例版本；解决前为空。 */
+  readonly fixed_version: string
   /** When the reporter authorised public sharing; 0 while private. 报告者授权公开的时间；私有为 0。 */
   readonly shared_at: number
   readonly create_time: number
@@ -176,6 +178,7 @@ export const PluginFeedbackSchema = new EntitySchema<PluginFeedbackEntity>({
     status: { type: 'varchar', length: 16 },
     resolution: { type: 'text', default: '' },
     visibility: { type: 'varchar', length: 16 },
+    fixed_version: { type: 'varchar', length: 64, default: '' },
     shared_at: { type: 'bigint', default: 0 },
     create_time: { type: 'bigint', default: 0 },
     update_time: { type: 'bigint', default: 0 },
@@ -197,7 +200,11 @@ export interface PluginTestCaseEntity {
   readonly steps: string
   readonly expected: string
   readonly actual: string
-  /** draft / running / pass / fail. 草稿 / 运行中 / 通过 / 失败。 */
+  /** The executable assertions as stored JSON; '[]' for a manual needs-review case. 存储为 JSON 的可执行断言；人工复核案例为 '[]'。 */
+  readonly assertions_json: string
+  /** 1 when the case needs human review and cannot run or prove a fix. 需要人工复核、不可运行也不可证明修复时为 1。 */
+  readonly manual: number
+  /** draft / needs-review / running / pass / fail. 草稿 / 待人工复核 / 运行中 / 通过 / 失败。 */
   readonly status: string
   readonly run_id: string
   /** The goal the runner created for the case run; '' until started. 运行器为案例运行创建的 goal；启动前为空。 */
@@ -219,6 +226,8 @@ export const PluginTestCaseSchema = new EntitySchema<PluginTestCaseEntity>({
     steps: { type: 'text', default: '' },
     expected: { type: 'text', default: '' },
     actual: { type: 'text', default: '' },
+    assertions_json: { type: 'text', default: '[]' },
+    manual: { type: 'bigint', default: 0 },
     status: { type: 'varchar', length: 16 },
     run_id: { type: 'varchar', length: 64, default: '' },
     goal_id: { type: 'varchar', length: 64, default: '' },

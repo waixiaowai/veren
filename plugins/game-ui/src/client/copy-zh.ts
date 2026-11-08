@@ -155,6 +155,7 @@ export const zh: typeof en = {
   notLicensed: '尚未持有该商品授权。',
   trialStarted: '试用已开始',
   purchased: '购买已完成，授权列在下方。',
+  alreadyOwned: '你已拥有该版本；现有授权列在下方。',
   upgraded: '升级已记录，授权列在下方。',
   trialLimitLine: '试用工作区',
   tokens: 'tokens',

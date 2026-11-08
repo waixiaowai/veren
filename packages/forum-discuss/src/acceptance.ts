@@ -21,7 +21,7 @@
 import type { Principal } from '@veren/forum-access'
 import {
   asCommentId, asTopicId, domainError, ForumError,
-  type CommentId, type MemberId, type Timestamp, type TopicId,
+  type ActorId, type CommentId, type Timestamp, type TopicId,
 } from '@veren/forum-domain'
 import type { AcceptanceOutcome, DiscussStore } from './ports.ts'
 
@@ -139,7 +139,7 @@ function assertAnswer(answer: { readonly status: string; readonly topicId: Topic
  * @throws ForumError - `2`.
  */
 function assertAskErOrAdministrator(principal: Principal, askerId: string): void {
-  if (principal.memberId === askerId) return
+  if (principal.authorId === askerId) return
   if (principal.roles.includes('owner')) return
   if (principal.permissions.includes('dashboard.topic.solve')) return
   throw new ForumError('noPermission', '没有操作权限')
@@ -175,7 +175,7 @@ async function reclaimOf(
   topicId: TopicId,
   commentId: CommentId,
   amount: number,
-): Promise<{ readonly memberId: MemberId; readonly amount: number } | undefined> {
+): Promise<{ readonly memberId: ActorId; readonly amount: number } | undefined> {
   const facts = await store.acceptanceFacts(asTopicId(topicId), asCommentId(commentId))
   if (facts === undefined) return undefined
   if (!shouldPay(facts.topic, facts.answer)) return undefined

@@ -97,7 +97,17 @@ describe('forum bundle metadata', () => {
       dependencies?: Readonly<Record<string, string>>
     }
     expect(Object.keys(manifest.dependencies ?? {}).sort()).toEqual([
-      '@veren/app-host-bundle', '@veren/forum', '@veren/forum-app', '@veren/forum-ui',
+      '@veren/agent-person-bundle', '@veren/app-host-bundle', '@veren/forum',
+      '@veren/forum-app', '@veren/forum-ui',
     ])
+  })
+
+  it('leaves the agent-person rows to their own bundle', () => {
+    // The forum consumes the roster but never inserts it: declaring the bundle
+    // as a dependency makes reconciliation mount those rows as a prior layer.
+    // 论坛只消费名册，绝不自己插行：把该组合包声明为依赖，reconciliation 会把那些行装成先前的层。
+    const ids = insertedRows().map(row => row.id)
+    expect(ids).not.toContain('agent-person')
+    expect(ids).not.toContain('agent-person-ui')
   })
 })

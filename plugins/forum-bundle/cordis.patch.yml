@@ -21,6 +21,15 @@
 # reconciliation 会把每个声明了 `dsh.bundle.patch` 的已装依赖自己变成 profile 层，
 # 所以装论坛组合包会连带装上框架，且无论同装多少应用组合包，`app-host` 行都只插一次。
 #
+# The agent-person rows are NOT inserted here. This bundle declares
+# @veren/agent-person-bundle as a dependency, so the dsh reconciliation mounts
+# its rows (agent-person + agent-person-ui) as their own profile layer before
+# this one. The forum hard-injects the agent-person service: by the time the
+# `forum` row activates, the roster and its bindings are already open.
+# 这里不插 agent-person 行。本组合包把 @veren/agent-person-bundle 声明为依赖，dsh
+# reconciliation 会把它的两行（agent-person + agent-person-ui）作为独立 profile 层先装好。
+# 论坛硬注入该服务：`forum` 行激活时，名册与绑定表已经打开。
+#
 # Row order is dependency order and must stay that way:
 #   1. forum      — the root host service: opens the database (through @veren/orm,
 #                   on the same DataSource as @veren/auth-core), owns the sixteen

@@ -47,9 +47,7 @@ export interface EconomyTrialInput {
   readonly workspace: string
   readonly policy: EconomyPolicy
   readonly versionSpec: EconomyVersionSpec
-  /** The test-case steps the character side knows, when kind is testcase. 测试案例步骤（kind 为 testcase 时）。 */
   readonly caseSteps?: readonly string[]
-  /** The expected behavior of the test case, when the character side knows it. 测试案例的预期行为（角色侧已知时）。 */
   readonly caseExpected?: string
 }
 
@@ -63,7 +61,6 @@ export interface EconomyTrialOutcome {
   readonly failureLog?: string
 }
 
-/** What the runner reports when a test-case run reaches a terminal state. 测试案例到达终局时运行器回报的内容。 */
 export interface EconomyTestCaseOutcome {
   readonly testCaseId: string
   readonly runId: string
@@ -113,7 +110,6 @@ export interface EconomyCharacterState {
   readonly skills?: readonly LearnedSkill[]
 }
 
-/** The frozen character plugin-economy surface the runner wires. 运行器接线的冻结角色插件经济面。 */
 export interface CharacterEconomy {
   readonly usePluginFacts?: (port: EconomyFactsPort) => void
   readonly useTrialRunner?: (port: EconomyTrialRunner) => void
@@ -150,9 +146,10 @@ export interface EconomyWiring {
   readonly snapshot: EconomyFactsPort | undefined
   readonly trialRunner: EconomyTrialRunner
   readonly report: (outcome: PluginScopeOutcome) => void
-  /** Persist one assembly fact on the run, so a refusal carries its real load error. 把一条装配事实落盘到运行，拒绝因此带上真实加载错误。 */
   readonly recordFacts?: (runId: string, kind: string, payload: string) => Promise<void>
   readonly trialSeatOf: (personId: string) => TrialSeat | undefined
+  /** The seat of one exact run; the per-run path wins over the people-keyed fallback. 某个确切运行的席位；按 run 的路径优先于按人的回退。 */
+  readonly seatOfRun?: (runId: string) => TrialSeat | undefined
   readonly log: (message: string) => void
 }
 
@@ -198,10 +195,10 @@ async function refreshDrafts(surface: CharacterEconomy, log: (message: string) =
   }
 }
 
-/** Install the license seams once every member exists. 全部成员存在后安装 license 接缝。 */
 function installSeams(wiring: EconomyWiring): void {
   installLicenseSeams({
     snapshotOf: async personId => await licenseSnapshotOf(wiring, personId),
+    snapshotOfRun: async (runId, personId) => await licenseSnapshotOf(wiring, personId, runId),
     facts: wiring.facts as PluginFactsPort,
     report: wiring.report,
     ...wiring.recordFacts === undefined ? {} : { record: wiring.recordFacts },
@@ -209,16 +206,19 @@ function installSeams(wiring: EconomyWiring): void {
 }
 
   /** Derive one person license snapshot; a live trial seat wins over bought licenses, and neither means no snapshot. 推导某人的授权快照；进行中的试用席位优先于已购授权，两者皆无则没有快照。 */
-export async function licenseSnapshotOf(wiring: Pick<EconomyWiring, 'character' | 'surface' | 'trialSeatOf'>, personId: string): Promise<LicenseSnapshot | undefined> {
-  const seat = wiring.trialSeatOf(personId)
-  const licenses = seat === undefined ? await boughtLicenses(wiring, personId) : [seat.license]
+export async function licenseSnapshotOf(
+  wiring: Pick<EconomyWiring, 'character' | 'surface' | 'trialSeatOf' | 'seatOfRun'>, personId: string, runId?: string,
+): Promise<LicenseSnapshot | undefined> {
+  const seat = runId === undefined ? undefined : wiring.seatOfRun?.(runId)
+  const resolvedSeat = seat ?? wiring.trialSeatOf(personId)
+  const licenses = resolvedSeat === undefined ? await boughtLicenses(wiring, personId) : [resolvedSeat.license]
   if (licenses.length === 0) return undefined
   const state = await readState(wiring.character, personId)
   if (state === undefined) return undefined
   return {
     personId, preset: state.profession, profession: state.profession, focus: state.attributes.focus,
     licenses, skills: state.skills ?? [],
-    ...seat === undefined ? {} : { trial: seat.limits, trialWorkspace: seat.workspaceRoot },
+    ...resolvedSeat === undefined ? {} : { trial: resolvedSeat.limits, trialWorkspace: resolvedSeat.workspaceRoot },
   }
 }
 

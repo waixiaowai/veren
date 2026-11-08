@@ -21,6 +21,8 @@
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { BacklinkView, BoxIntakeView, CardLinkView, HubView, NotebookToolsPort, NoteView } from '@veren/notebook'
+import { UNBOUND_HINT, resolveOwner, personNameOf } from './owner.ts'
+import type { OwnerState } from './owner.ts'
 
 /** 首屏列表条数上限 / the first-screen list cap */
 const FIRST_SCREEN_LIMIT = 50
@@ -61,33 +63,25 @@ export function requireServices(): {
   return services
 }
 
-/** 归属解析：绑定的人优先（agent-person 认识时），否则会话头钉住的职业——与页面
- * 工具取调用者的口径同源（person:/preset: 命名空间）；身份不进 URL
- * / owner resolution: the bound person first (when agent-person knows one),
- * else the session header's pinned profession — the same face the page tools
- * read their caller from (person:/preset: namespaces); identity never enters the url */
-export async function ownerOf(agent: Agent): Promise<string | null> {
-  // agent-person 是可选增强：ctx.get 或服务缺席时退回职业视图，绝不阻塞页面。
-  // agent-person is an optional enhancement: a missing ctx.get or service falls
-  // back to the profession view and never blocks the page.
-  type PersonFace = { personOf?: (sessionId: string) => Promise<{ id: string } | null> }
-  const getter = (agent.ctx as unknown as { get?: (name: string) => unknown }).get
-  const readPerson = getter === undefined ? undefined : getter('agent-person') as PersonFace | undefined
-  if (readPerson?.personOf !== undefined) {
-    try {
-      const person = await readPerson.personOf(agent.session.header.id)
-      if (person !== null) return `person:${person.id}`
-    } catch { /* fall through to the profession view 退回职业视图 */ }
-  }
-  const preset = (agent.session as { header?: { agentPreset?: string } } | undefined)?.header?.agentPreset
-  return preset === undefined ? null : `preset:${preset}`
+/** 归属解析（唯一入口）：直接问 agent-person 的 ownerOf——与页面工具取调用者同源。
+ * 未绑人 = 归属未知，如实说明并给绑定指引；绝不由预设推出归属（那条兜底分支已随
+ * 本地副本一起删除，见 owner.ts 的模块注释）。
+ * / owner resolution (the one entry): ask agent-person's `ownerOf` — the same face
+ * the page tools read their caller from. Unbound = unknown owner, stated honestly
+ * with the binding pointer; a preset never supplies an owner (that fallback went
+ * with the local copy, see the owner.ts module note). */
+export async function ownerOf(agent: Agent): Promise<OwnerState> {
+  return await resolveOwner(agent)
 }
 
 /** 列表页首屏快照形状（归属未知时 available=false，不编造数据）
  * / the list page's first-screen shape (owner unknown reads available=false, never faked) */
 export interface NotebookListFirstScreen {
   available: boolean
+  /** 已确立的归属（`person:<id>`）；未绑人时为空——绝不用预设填充 / the established owner (`person:<id>`); empty when unbound — never filled with a preset */
   owner: string | null
+  /** 归属人的显示名（名册能答时）/ the owner's display name when the roster can answer */
+  personName: string | null
   notes: readonly { id: string; title: string; excerpt: string; updatedAt: string; kind: string }[]
   hubs: readonly HubView[]
   /** 待加工区：无入链且过保鲜窗的卡，最早优先 / the waiting list: unlinked cards past the freshness window, oldest first */
@@ -109,17 +103,22 @@ export interface NotebookNoteFirstScreen {
  * / render the list first screen as Markdown text (every state stated honestly, never a silent blank) */
 export function renderListFirstScreen(snap: NotebookListFirstScreen): string {
   if (!snap.available) {
-    return '归属未知：本页拿不到当前会话的人或职业。如实告知用户；可用 list_notes 自行取列表，但不要编造笔记。'
+    return `归属未知：本页拿不到当前会话绑定的智能体人。\n${UNBOUND_HINT}`
   }
   if (snap.notes.length === 0 && snap.intake.fleet.length === 0) {
-    return `归属 ${snap.owner ?? '未知'} 的卡片盒还是空的——有原始想法就用 capture_note 捕获闪念，想清楚了一卡一想法就用 write_note 写永久卡。`
+    return `归属 ${ownerText(snap)} 的卡片盒还是空的——有原始想法就用 capture_note 捕获闪念，想清楚了一卡一想法就用 write_note 写永久卡。`
   }
   const rows = snap.notes.map((note) => `- **${note.id}** ${note.title}（${note.kind === 'fleeting' ? '闪念' : note.kind === 'project' ? '项目' : '永久'}，更新于 ${note.updatedAt}）\n  ${note.excerpt}`)
   const hubs = renderHubs(snap.hubs)
   const stale = renderStale(snap.stale)
   const riddles = renderRiddles(snap.riddles)
   const intake = renderIntake(snap.intake)
-  return [`笔记列表（归属 ${snap.owner ?? '未知'}）：`, ...rows, '', hubs, '', intake, '', stale, '', riddles, '', '列表此后变化以你调用工具返回的结果为准。'].join('\n')
+  return [`笔记列表（归属 ${ownerText(snap)}）：`, ...rows, '', hubs, '', intake, '', stale, '', riddles, '', '列表此后变化以你调用工具返回的结果为准。'].join('\n')
+}
+
+/** 归属的呈现文本：人名优先，其次 `person:<id>`——前缀本就是事实，不必遮 / the owner as text: the person's name first, else `person:<id>` — the ref is a fact, no need to hide it. */
+function ownerText(snap: NotebookListFirstScreen): string {
+  return snap.personName ?? snap.owner ?? '未知'
 }
 
 /** 枢纽段：盒的入口，如实包括空态。/ The hubs section: the box's entry points, empty state stated honestly. */
@@ -201,10 +200,17 @@ function renderIncoming(links: CardLinkView | null): string {
 /** 列表页首屏读取（组件体 lifecycle 的读半边；失败态也是信息）
  * / the list page's first-screen read (the read half of the body's lifecycle; failures are information too) */
 export async function listFirstScreenText(agent: Agent): Promise<string> {
-  const owner = await ownerOf(agent)
-  if (owner === null) {
-    return renderListFirstScreen({ available: false, owner: null, notes: [], hubs: [], stale: [], riddles: [], intake: { fleet: [], overdue: [] } })
+  const resolved = await ownerOf(agent)
+  // 未绑人 / 服务缺席 = 归属未知：如实说明并给绑定指引，绝不取任何盒的数据。
+  // / unbound or no identity service = unknown owner: say so with the binding
+  // pointer and read no box at all.
+  if (resolved.kind !== 'bound') {
+    return renderListFirstScreen({
+      available: false, owner: null, personName: null, notes: [], hubs: [], stale: [], riddles: [],
+      intake: { fleet: [], overdue: [] },
+    })
   }
+  const owner = resolved.owner
   const port = requireServices().port()
   try {
     const [notes, hubs, stale, riddles, stats] = await Promise.all([
@@ -213,6 +219,7 @@ export async function listFirstScreenText(agent: Agent): Promise<string> {
     return renderListFirstScreen({
       available: true,
       owner,
+      personName: (await personNameOf(agent, owner)) ?? null,
       notes: notes.slice(0, FIRST_SCREEN_LIMIT).map((note) => ({
         id: note.id, title: note.title, excerpt: note.excerpt, updatedAt: note.updatedAt, kind: note.kind,
       })),
@@ -228,8 +235,9 @@ export async function listFirstScreenText(agent: Agent): Promise<string> {
 
 /** 详情页首屏读取 / the note page's first-screen read */
 export async function noteFirstScreenText(agent: Agent, noteId: string): Promise<string> {
-  const owner = await ownerOf(agent)
-  if (owner === null) return renderNoteFirstScreen({ owner: null, note: null }, noteId)
+  const resolved = await ownerOf(agent)
+  if (resolved.kind !== 'bound') return renderNoteFirstScreen({ owner: null, note: null }, noteId)
+  const owner = resolved.owner
   const port = requireServices().port()
   try {
     const [note, links] = await Promise.all([port.read(owner, noteId), port.cardLinks(owner, noteId)])

@@ -106,7 +106,7 @@ export async function writeComment(deps: CommentDeps, input: CommentInput): Prom
 
   const stored = await deps.store.insertComment({
     id: asCommentId(deps.mintId('c')),
-    authorId: input.principal.memberId,
+    authorId: input.principal.authorId,
     target: input.target,
     content,
     images: input.images ?? [],
@@ -165,7 +165,7 @@ export async function deleteComment(
 ): Promise<void> {
   const facts = await store.commentOwner(input.commentId)
   if (facts === undefined || facts.deleted) throw domainError('评论不存在')
-  const isAuthor = facts.authorId === input.principal.memberId
+  const isAuthor = facts.authorId === input.principal.authorId
   const canModerate = input.principal.permissions.includes('dashboard.comment.delete')
     || input.principal.roles.includes('owner')
   if (!isAuthor && !canModerate) throw new ForumError('noPermission', '没有操作权限')

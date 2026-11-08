@@ -5,7 +5,7 @@ sidebar:
   order: 31
   label: 插件作者经济改造契约
 draft: false
-lastUpdated: 2026-11-09
+lastUpdated: 2026-11-08
 ---
 
 ## 1. 目的与边界
@@ -41,7 +41,7 @@ export interface SkillSpec {
   readonly profession?: string; readonly minProficiency: number
   /** steps added per level, 1..3 */
   readonly levelSteps: Readonly<Record<number, readonly string[]>>
-  readonly budgetBp?: number
+  readonly budgetBonusBp?: number
   readonly checks?: readonly string[]
 }
 export interface PermissionSpec {
@@ -79,7 +79,7 @@ export interface PluginOffer {
 规则：
 
 1. `baseTools(preset)`：宿主标准工具（read/write/edit/pwsh/todo_write/web_search/web_fetch…）是出生能力；商品不得售卖基础工具名。
-2. `planFor(input)`：`tools = baseTools(preset) ∪ licensedTools`；`steps = professionSteps ∪ skillSteps(level)`；`checks = acceptance ∪ skillChecks`；`tokenBudget = focus × TOKENS_PER_FOCUS × (1 + budgetBp/10000)`；`fingerprint` 稳定（排序无关）。
+2. `planFor(input)`：`tools = baseTools(preset) ∪ licensedTools`；`steps = professionSteps ∪ skillSteps(level)`；`checks = acceptance ∪ skillChecks`；`tokenBudget = focus × TOKENS_PER_FOCUS × (1 + budgetBonusBp/10000)`；`fingerprint` 稳定（排序无关）。
 3. `validateOffer(offer, version)` 返回问题清单；非空即不可公开：缺作者、作者未经认证、工具不与宿主注册名一致、缺权限声明、缺兼容声明、价格非正、基础工具名混入。
 4. `trialLimits(policy)`：token 上限、分钟上限、受限工作区、工具白名单（移除外部写入/凭据/发布类工具）。
 5. `upgradeOptions(licenses, versions)`：可升级版本、是否免费维护、下架不影响存量。

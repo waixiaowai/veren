@@ -207,7 +207,7 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
   'like.likedIds': async (input, service) => await service.run('like.likedIds', { principal: input.principal, body: { ...input.request.query } }),
   'user.messages': async (input, service) => {
     if (input.principal === null) throw new Error('forum: the inbox requires a session')
-    return await service.inbox(input.principal.memberId)
+    return await service.inbox(input.principal.authorId)
   },
   'topic.create': async (input, service) => {
     if (input.principal === null) throw new Error('forum: publishing requires a session')

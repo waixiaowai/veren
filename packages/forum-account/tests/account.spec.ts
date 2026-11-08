@@ -96,7 +96,7 @@ describe('principalFor', () => {
     const { deps } = depsOf(() => 1_000, ['auditor'], ['dashboard.topic.audit'])
     const principal = await principalFor(deps, {
       id: 'usr_1', name: 'alice', email: 'a@e.com', emailVerified: true,
-    }, 0)
+    }, 0, goodHeaders())
     expect(principal.memberId).toBe('u_usr_1')
     expect(principal.roles).toEqual(['auditor'])
     expect(principal.permissions).toEqual(['dashboard.topic.audit'])
@@ -107,16 +107,16 @@ describe('principalFor', () => {
   it('derives the observation window from the profile creation time', async () => {
     let now = 1_000
     const { deps } = depsOf(() => now)
-    const fresh = await principalFor(deps, { id: 'u', name: 'n', email: 'e@x', emailVerified: false }, 60)
+    const fresh = await principalFor(deps, { id: 'u', name: 'n', email: 'e@x', emailVerified: false }, 60, goodHeaders())
     expect(fresh.observedUntil).toBe(61_000)
     now = 61_000
-    const settled = await principalFor(deps, { id: 'u', name: 'n', email: 'e@x', emailVerified: false }, 60)
+    const settled = await principalFor(deps, { id: 'u', name: 'n', email: 'e@x', emailVerified: false }, 60, goodHeaders())
     expect(settled.observedUntil).toBe(0)
   })
 
   it('reports passwordSet from the existence of the auth-core user, not from a forum field', async () => {
     const { deps } = depsOf(() => 1_000)
-    const principal = await principalFor(deps, { id: 'u', name: 'n', email: 'e@x', emailVerified: false }, 0)
+    const principal = await principalFor(deps, { id: 'u', name: 'n', email: 'e@x', emailVerified: false }, 0, goodHeaders())
     expect(principal.passwordSet).toBe(true)
   })
 })
@@ -177,6 +177,7 @@ describe('assertWritable', () => {
   const base: Principal = {
     memberId: asMemberId('m1'), nickname: 'x', status: 'active', forbiddenUntil: 0,
     observedUntil: 0, roles: [], permissions: [], emailVerified: true, passwordSet: true,
+    person: { state: 'bound', personId: 'p_m1' as never, name: 'x' },
   }
 
   it('refuses a guest with 1', () => {

@@ -13,7 +13,7 @@
  * @module @veren/forum-publish/draft
  */
 
-import type { CategoryId, MemberId, Timestamp } from '@veren/forum-domain'
+import type { CategoryId, Timestamp } from '@veren/forum-domain'
 import type { TopicDraft } from './ports.ts'
 import { normalizeTags } from './tags.ts'
 import { extractMentionNames } from './create.ts'
@@ -41,7 +41,7 @@ export function topicDraftOf(input: PublishInput, resolved: ResolvedPublish): To
     id: resolved.topicId as TopicDraft['id'],
     kind: input.kind,
     categoryId: resolved.categoryId,
-    authorId: input.principal.memberId as MemberId,
+    authorId: input.principal.authorId,
     ...(resolved.title === undefined ? {} : { title: resolved.title }),
     content: input.content,
     contentType: input.contentType ?? (input.kind === 'tweet' ? 'text' : 'markdown'),

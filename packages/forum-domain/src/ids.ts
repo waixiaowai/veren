@@ -18,8 +18,30 @@
 /** Nominal identity helper: `Branded<'Member'>` is a string no other brand accepts. 名义标识助手：`Branded<'Member'>` 是不会被其他品牌接受的字符串。 */
 export type Branded<B extends string> = string & { readonly __brand: B }
 
-/** One registered member. 一个注册成员。 */
+/** One registered member (the controller-side profile key). 一个注册成员（控制者侧资料键）。 */
 export type MemberId = Branded<'Member'>
+/**
+ * One agent-person, the author axis of a write.
+ *
+ * This is the forum's own brand for the id `@veren/agent-person` owns; the
+ * conversion happens once in `person-seam.ts`, so the pure domain package never
+ * depends on a Cordis plugin.
+ * 一个智能体人，写入的作者轴。这是论坛对 `@veren/agent-person` 所拥有编号自己的品牌；转换只发生在
+ * `person-seam.ts` 一处，因此纯领域包不依赖任何 Cordis 插件。
+ */
+export type PersonId = Branded<'Person'>
+
+/**
+ * An id that identifies a participant in a reaction, a follow or a check-in.
+ *
+ * Legacy rows carry the controller-side `MemberId`; rows written after the
+ * agent-person integration carry a `PersonId`. Both are branded strings with
+ * the same runtime shape, so a store that must read both names the union once
+ * instead of casting at every call site.
+ * 标识一次互动、关注或签到的参与者的 id。旧行携带控制者侧 `MemberId`；智能体人集成之后写入的行携带 `PersonId`。
+ * 两者运行时形状相同、都是品牌化字符串，因此必须同时读二者的存储只需声明一次联合，而不是在每个调用点强转。
+ */
+export type ActorId = MemberId | PersonId
 /** One topic, tweet or question-and-answer thread. 一个话题、动态或问答。 */
 export type TopicId = Branded<'Topic'>
 /** One long-form article. 一篇文章。 */
@@ -52,6 +74,20 @@ export type Token = Branded<'Token'>
  */
 export function asMemberId(value: string): MemberId {
   return value as MemberId
+}
+
+/**
+ * Cast a validated agent-person id into the forum's author brand.
+ *
+ * Only `person-seam.ts` calls this, after it has verified the person exists in
+ * the roster. Nothing else may mint a person id.
+ * 把已校验的智能体人编号转成论坛的作者品牌。只有 `person-seam.ts` 在名册中确认该人存在之后调用；
+ * 别处一律不得铸造 person id。
+ * @param value - the id read from the agent-person roster.
+ * @returns the same string, branded.
+ */
+export function asPersonId(value: string): PersonId {
+  return value as PersonId
 }
 
 /**

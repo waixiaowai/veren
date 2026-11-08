@@ -57,6 +57,8 @@ export interface LicenseSeams {
   readonly facts: PluginFactsPort
   readonly now?: () => number
   readonly report?: (outcome: PluginScopeOutcome) => void
+  /** Resolve the licence snapshot of one exact run, so two trials of one person never cross. 解析某个确切运行的授权快照，同一个人的两个试用因此不会串号。 */
+  readonly snapshotOfRun?: (runId: string, personId: string) => Promise<LicenseSnapshot | undefined>
   /** Persist one assembly fact on the run, so a failure is queryable from the kernel. 把一条装配事实落盘到运行，失败也可从内核查到。 */
   readonly record?: (runId: string, kind: string, payload: string) => Promise<void>
 }

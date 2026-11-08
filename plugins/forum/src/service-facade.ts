@@ -79,9 +79,9 @@ export async function runFacade(access: FacadeAccess, op: FacadeOp, input: Facad
     case 'topic.edit': return await editTopicOver(access.source(), access.config(), input.principal ?? null, input.id ?? '', input.body)
     case 'topic.sticky': return await setFlagOver(access.source(), input.principal ?? null, input.id ?? '', 'sticky', input.body)
     case 'topic.recommend': return await setFlagOver(access.source(), input.principal ?? null, input.id ?? '', 'recommend', input.body)
-    case 'checkin': return await checkInOver(access.source(), memberOf(input).memberId)
-    case 'favorites.list': return await favoritesOver(access.source(), memberOf(input).memberId)
-    case 'like.likedIds': return await likedIdsOver(access.source(), memberOf(input).memberId, kindOf(input), idsOf(input))
+    case 'checkin': return await checkInOver(access.source(), memberOf(input).authorId)
+    case 'favorites.list': return await favoritesOver(access.source(), memberOf(input).authorId)
+    case 'like.likedIds': return await likedIdsOver(access.source(), memberOf(input).authorId, kindOf(input), idsOf(input))
     // `ReactionRequest` 的形状带一层 `request`：`{ principal, request: { body } }`。此前用 `as` 强转把
     // `{ principal, body }` 硬塞进去，于是 `reactFromRequest` 读 `request.body` 拿到 `undefined`，每次点赞都抛
     // TypeError 并退化成通用错误码——强转掩盖了形状不符。

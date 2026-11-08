@@ -17,6 +17,7 @@
  * @module @veren/forum-account/ports
  */
 
+import type { PersonBinding } from '@veren/forum-access'
 import type { MemberId, MemberRecord } from '@veren/forum-domain'
 
 /**
@@ -77,11 +78,30 @@ export interface RoleSeam {
   grants(memberId: MemberId): Promise<{ readonly roles: readonly string[]; readonly permissions: readonly string[] }>
 }
 
+/**
+ * The seam onto the agent-person roster.
+ *
+ * Kept as a plain function so this module never imports Cordis or the plugin's
+ * types: the host answers the question from `AgentPersonToken.personOf`.
+ * 通向智能体人名册的接缝。保持普通函数，使本模块绝不引入 Cordis 或插件类型：宿主经
+ * `AgentPersonToken.personOf` 回答这个问题。
+ */
+export interface PersonSeam {
+  /**
+   * Resolve the agent-person bound to this request's page session.
+   * @param headers - the incoming headers, carrying `x-forum-session-id`.
+   * @returns the binding state, never a thrown refusal.
+   */
+  personOf(headers: Headers): Promise<PersonBinding>
+}
+
 /** Everything the account module needs to assemble a principal. 账号模块组装主体所需的全部依赖。 */
 export interface AccountDeps {
   readonly auth: AuthGateway
   readonly profiles: MemberProfileStore
   readonly roles: RoleSeam
+  /** The agent-person roster seam. 智能体人名册接缝。 */
+  readonly persons: PersonSeam
   /** Current epoch milliseconds. 当前毫秒时间戳。 */
   readonly now: () => number
 }

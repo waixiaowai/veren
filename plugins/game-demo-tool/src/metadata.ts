@@ -11,7 +11,7 @@
  * @module @veren/game-demo-tool/metadata
  */
 
-import { DEMO_TOOL_NAME, DSH_RUNTIME_RANGE } from './contract.js'
+import { DEMO_TOOL_NAME, DSH_RUNTIME_RANGE, SUPPORTED_VERSIONS, behaviorPrefixOf } from './contract.js'
 
 /** One skill method the plugin contributes to licensed characters. 插件贡献给授权角色的一个技能方法。 */
 export interface DemoSkillSpec {
@@ -71,19 +71,19 @@ export const DEMO_MODULE_NAME = '@veren/game-demo-tool'
 /** The shop title of this build. 本构建的商品标题。 */
 const DEMO_TITLE = 'Demo assembler'
 
-/** The method difference between the two published versions. 两个已发布版本之间的方法差异。 */
+/** The method difference between the published behavior lines. 已发布行为版本之间的方法差异。 */
 function changesOf(version: string): readonly [string, string, string] {
-  if (version === '0.2.0') {
+  if (!SUPPORTED_VERSIONS.includes(version)) {
     return [
-      'v2: the demo_assemble answer now starts with v2 and the method adds a review step',
-      'Re-run the trial or upgrade the license; the next Run assembles 0.2.0.',
-      'demo-assemble-review',
+      'v1: the first public build; demo_assemble answers v1:<topic>',
+      'Install and try it; a later build can be selected from the offer page.',
+      'demo-assemble-basic',
     ]
   }
   return [
-    'v1: the first public build; demo_assemble answers v1:<topic>',
-    'Install and try it; a later build can be selected from the offer page.',
-    'demo-assemble-basic',
+    `${behaviorPrefixOf(version)}: the demo_assemble answer now starts with ${behaviorPrefixOf(version)} and the method adds a review step`,
+    `Re-run the trial or upgrade the license; the next Run assembles ${version}.`,
+    'demo-assemble-review',
   ]
 }
 
@@ -103,12 +103,12 @@ export function capabilityMetadata(version: string): CapabilityMetadata {
     tools: [DEMO_TOOL_NAME],
     skills: [{
       id: skillId,
-      name: version === '0.2.0' ? 'Assemble and review a topic' : 'Assemble a topic',
+      name: behaviorPrefixOf(version) === 'v1' ? 'Assemble a topic' : 'Assemble and review a topic',
       profession: 'engineer',
       minProficiency: 0,
       levelSteps: { 1: ['assemble-demo'], 2: ['assemble-demo', 'verify-demo'] },
-      budgetBp: version === '0.2.0' ? 500 : 0,
-      checks: version === '0.2.0' ? ['assembled starts with v2:', 'topic echoed'] : ['assembled starts with v1:'],
+      budgetBp: behaviorPrefixOf(version) === 'v1' ? 0 : 500,
+      checks: behaviorPrefixOf(version) === 'v1' ? ['assembled starts with v1:'] : [`assembled starts with ${behaviorPrefixOf(version)}:`, 'topic echoed'],
     }],
     permissions: { writesOutsideWorkspace: false, credentials: [], network: [], externalWrites: false },
     compatibility: { dsh: DSH_RUNTIME_RANGE },

@@ -11,9 +11,8 @@
  */
 
 import { mkdir } from 'node:fs/promises'
-import { isAbsolute, resolve } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
-import type { Delivery, GoalRow, RunFence, RunRow } from '@veren/game-kernel'
+import type { Delivery, GoalRow, RunFence, RunRow, RunState } from '@veren/game-kernel'
 import { failAtDeadline } from './economy-deadline.ts'
 import type { GameCharacterService } from '@veren/game-character'
 import {
@@ -23,6 +22,7 @@ import {
 } from './character-economy.ts'
 import { failTrialRun, trialPortsOf, type PluginFactsPort, type PluginScopeOutcome } from './license-scope.ts'
 import { tokenTotalOf, writeOutcome } from './economy-outcome.ts'
+import { absoluteWorkspace, seatFactOf, seatFromFact, SeatRegistry } from './economy-seats.ts'
 import type { VerifyOutcome } from './verification.ts'
 
 /** The narrow kernel reads and writes the economy bridge needs. 经济桥需要的窄内核读写面。 */
@@ -34,6 +34,8 @@ export interface BridgeKernel {
   readonly lastFact: (runId: string, kind: string) => Promise<Readonly<Record<string, unknown>> | undefined>
   readonly recordFact: (runId: string, kind: string, payload: string) => Promise<void>
   readonly fail: (runId: string, reason: string, fence: RunFence) => Promise<RunRow>
+  /** Enumerate runs in the given non-terminal states, for the seat restore. 枚举给定非终局状态的运行，供席位恢复。 */
+  readonly runsIn?: (states: readonly RunState[]) => Promise<readonly { readonly id: string }[]>
   /** The goal a deadline delivery needs for its business keys. 截止投递所需的、带业务键的目标。 */
   readonly goal?: (goalId: string) => Promise<GoalRow | undefined>
   /** Fail with a settlement delivery, so a deadline releases the business exactly once. 带结算投递判失败，截止因此恰好释放业务一次。 */
@@ -56,7 +58,9 @@ export interface BridgeDeps {
   readonly facts: PluginFactsPort | undefined
   readonly snapshot: EconomyFactsPort | undefined
   readonly kernel: BridgeKernel
-  readonly startGoal: (input: BridgeStartInput) => Promise<{ readonly runId: string; readonly goalId: string }>
+  readonly startGoal: (
+    input: BridgeStartInput, bindSeat?: (runId: string) => void,
+  ) => Promise<{ readonly runId: string; readonly goalId: string }>
   readonly containedVerify: (runId: string) => Promise<boolean>
   readonly joinedVerify: (runId: string) => Promise<VerifyOutcome>
   readonly release: (runId: string) => void
@@ -78,7 +82,8 @@ export interface BridgeDeps {
 export class EconomyBridge {
   /** The character surface this deployment really has, once attached. 接线后本部署真正拥有的角色面。 */
   private surfaceValue: { readonly character: GameCharacterService; readonly surface: CharacterEconomy } | undefined
-  private readonly seats = new Map<string, TrialSeat>()
+  /** One seat per bounded *run*, so the same person's two trials never overwrite each other. 每个受限*运行*一个席位，同一个人的两个试用因此不会互相覆盖。 */
+  private readonly seats = new SeatRegistry()
   /** Runs whose terminal outcome already went back to the character side, so a repeat path cannot write twice. 已回传终局结果的运行；重复路径不会写第二次。 */
   private readonly reported = new Set<string>()
 
@@ -98,7 +103,7 @@ export class EconomyBridge {
       trialRunner: { startTrial: async input => await this.startTrial(input) },
       report: outcome => { this.reportScopeOutcome(outcome) },
       recordFacts: async (runId, kind, payload) => { await this.deps.kernel.recordFact(runId, kind, payload) },
-      trialSeatOf: personId => this.seatOf(personId), log: this.deps.log,
+      trialSeatOf: personId => this.seatOf(personId), seatOfRun: runId => this.seatOfRun(runId), log: this.deps.log,
     })
     return { ...attachment, surfaceWired: true }
   }
@@ -118,27 +123,57 @@ export class EconomyBridge {
     const runKey = runKeyOf(input)
     if (runKey === '') throw new Error(`a ${input.kind} run needs its ${input.kind === 'trial' ? 'trial' : 'test-case'} id`)
     const workspaceRoot = absoluteWorkspace(this.deps.cwd, input.workspace)
-    this.seats.set(input.personId, trialSeatOf(input, workspaceRoot))
+    const seat = trialSeatOf(input, workspaceRoot)
+    let boundRunId = ''
     try {
       await mkdir(workspaceRoot, { recursive: true })
       const started = await this.deps.startGoal({
         ...boundedGoalOf(input), createdBy: input.personId, workspace: workspaceRoot,
         budgetTokens: input.policy.trialTokens,
-      })
-      await this.deps.kernel.recordFact(started.runId, 'run.pluginRun', JSON.stringify({
-        kind: input.kind, runKey, personId: input.personId, offerName: input.offerName, version: input.version,
-        workspace: input.workspace,
-      }))
+      }, runId => { boundRunId = runId; this.seats.add(runId, seat) })
+      this.seats.add(started.runId, seat)
+      await this.deps.kernel.recordFact(started.runId, 'run.pluginRun', JSON.stringify(seatFactOf(seat, input.workspace)))
       return started
     } catch (error: unknown) {
-      this.seats.delete(input.personId)
+      this.seats.forget(boundRunId)
       throw error
     }
   }
 
-  /** The active trial seat of one person, if a trial is running for them. 某人进行中的试用席位。 */
+  /** The seat of one exact run. 某个确切运行的席位。 */
+  seatOfRun(runId: string): TrialSeat | undefined {
+    return this.seats.seatOfRun(runId)
+  }
+
+  /** The most recently started seat of one person, for the legacy people-keyed callers. 某人最近启动的席位，供旧「按人」调用者使用。 */
   seatOf(personId: string): TrialSeat | undefined {
-    return this.seats.get(personId)
+    return this.seats.seatOfPerson(personId)
+  }
+
+  /** Drop one run's seat without reporting anything, for a shutdown that already released it. 丢弃一个运行的席位而不回报，供已释放的 shutdown 使用。 */
+  dropSeat(runId: string): void {
+    this.seats.forget(runId)
+  }
+
+  /**
+   * Rebuild the seats of every non-terminal run from its persisted `run.pluginRun` fact,
+   * so a restarted process plans and assembles exactly what the run was started with.
+   * 从落盘的 `run.pluginRun` 事实重建每个非终局运行的席位，重启后的进程因此按该运行启动时的原样计划与装配。
+   * @returns how many seats were rebuilt.
+   */
+  async restoreSeats(): Promise<number> {
+    if (this.deps.kernel.runsIn === undefined) return 0
+    /** Call through the kernel object: its methods read \`this\`. 经内核对象调用：其方法读 \`this\`。 */
+    const runs = await this.deps.kernel.runsIn(['leased', 'dispatched', 'observing', 'verifying', 'retryable', 'waiting'])
+    let restored = 0
+    for (const run of runs) {
+      const fact = await this.deps.kernel.lastFact(run.id, 'run.pluginRun')
+      const seat = seatFromFact(fact, this.deps.cwd)
+      if (seat === undefined) continue
+      this.seats.add(run.id, seat)
+      restored += 1
+    }
+    return restored
   }
 
   /** Fail one run whose bounded deadline passed, then report the terminal outcome. 让超过受限截止时刻的运行失败，再回报终局结果。 */
@@ -212,12 +247,7 @@ export class EconomyBridge {
       kind, runKey, runId, status, evidence: run.evidence, failure,
       tokens: tokenTotalOf(this.deps.ctx, run.sessionId), durationMs: Math.max(0, Date.now() - run.createTime),
     })
-    this.forgetSeat(fact?.['personId'])
-  }
-
-  /** Drop the seat of one person once their trial is terminal. 试用终局后丢弃该人物的席位。 */
-  private forgetSeat(personId: unknown): void {
-    if (typeof personId === 'string' && personId !== '') this.seats.delete(personId)
+    this.seats.forget(runId)
   }
 }
 
@@ -270,18 +300,4 @@ export function boundedGoalOf(input: EconomyTrialInput): {
   }
 }
 
-/**
- * Resolve one bounded-run workspace the same way the runner resolves a goal workspace:
- * an empty value falls back to the runner cwd, a relative value resolves under it, and an
- * absolute value is kept exactly. The host session header requires an absolute cwd.
- * 按运行器解析目标工作区的同一规则解析受限运行工作区：空值回退运行器 cwd，相对值在其下解析，绝对值原样保留。
- * 宿主会话头要求绝对 cwd。
- * @param cwd - the runner working directory.
- * @param workspace - the character-provided workspace, absolute or relative.
- * @returns the absolute workspace the session and the verifier both use.
- */
-export function absoluteWorkspace(cwd: string, workspace: string): string {
-  const requested = workspace.trim()
-  if (requested === '') return cwd
-  return isAbsolute(requested) ? requested : resolve(cwd, requested)
-}
+export { absoluteWorkspace } from './economy-seats.ts'

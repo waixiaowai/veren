@@ -30,13 +30,15 @@ export type AssembleResult = {
 const BEHAVIOR_PREFIXES: Readonly<Record<string, string>> = {
   '0.1.0': 'v1',
   '0.2.0': 'v2',
+  '0.3.0': 'v3',
+  '0.4.0': 'v4',
 }
 
 /**
  * The behavior prefix of one shipped version; an unknown version fails loud instead
  * of silently pretending to be the newest one.
  * @param version - the behavior version this build carries.
- * @returns `v1` for 0.1.0, `v2` for 0.2.0.
+ * @returns the declared prefix (`v1` for 0.1.0, `v2` for 0.2.0, `v3` for 0.3.0, `v4` for 0.4.0).
  * @throws when the version has no declared behavior.
  */
 export function behaviorPrefixOf(version: string): string {

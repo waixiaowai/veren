@@ -15,6 +15,8 @@ import '../../../packages/orm/src/driver/sqlite.ts'
 import { CHARACTER_ENTITIES, CharacterSchema, ProficiencySchema } from '../src/entities.ts'
 import { factsEntryOf, StaticPluginFacts, type PluginFactsEntry } from '../src/plugin-facts.ts'
 import { PluginEconomyBook } from '../src/plugin-economy.ts'
+import type { RunFactPort } from '../src/run-facts.ts'
+import { FakeRunFacts } from './fake-run-facts.ts'
 import type { VersionInput } from '../src/plugin-publishing.ts'
 import { AtomicWriter } from '../src/tx.ts'
 import { GameWallet } from '../src/wallet.ts'
@@ -25,6 +27,8 @@ export interface PluginFixture {
   readonly wallet: GameWallet
   readonly writer: AtomicWriter
   readonly book: PluginEconomyBook
+  /** The fake kernel facts port the book's feedback path validates against. 反馈路径据以校验的 fake 内核事实端口。 */
+  readonly runFacts: FakeRunFacts
   createCharacter(personId: string, credit?: number): Promise<void>
   fund(personId: string, amount: number): Promise<void>
   dispose(): Promise<void>
@@ -44,15 +48,16 @@ export function pluginEntry(packageName: string, over: Partial<PluginFactsEntry>
 
 /** Build the economy book over one data source and one facts snapshot. 在一个数据源与一份事实快照上构建经济簿。 */
 export async function openPluginFixture(
-  entries: readonly PluginFactsEntry[], source?: DataSource,
+  entries: readonly PluginFactsEntry[], source?: DataSource, options: PluginFixtureOptions = {},
 ): Promise<PluginFixture> {
   const dataSource = source ?? new DataSource({ type: 'sqlite', entities: [...CHARACTER_ENTITIES], synchronize: true })
   if (source === undefined) await dataSource.initialize()
   const wallet = new GameWallet(dataSource)
   const writer = new AtomicWriter(dataSource, wallet)
+  const runFacts = new FakeRunFacts()
   return {
-    source: dataSource, wallet, writer,
-    book: new PluginEconomyBook(writer, { facts: new StaticPluginFacts(entries) }),
+    source: dataSource, wallet, writer, runFacts,
+    book: new PluginEconomyBook(writer, { facts: new StaticPluginFacts(entries), runFacts: options.runFacts ?? runFacts }),
     createCharacter: async (personId, credit = 100) => {
       await dataSource.manager.getRepository(CharacterSchema).save({
         person_id: personId, name: personId, profession: 'engineer', energy: 80, focus: 500, credit, mood: 60,
@@ -65,9 +70,21 @@ export async function openPluginFixture(
   }
 }
 
+/** Options one fixture may override. 夹具可覆盖的选项。 */
+export interface PluginFixtureOptions {
+  readonly runFacts?: RunFactPort
+}
+
 /** Boot one fixture with a single publishable package. 启动一个带单个可发布包的夹具。 */
-export async function bootPlugin(entries: readonly PluginFactsEntry[] = []): Promise<PluginFixture> {
-  return await openPluginFixture(entries)
+export async function bootPlugin(
+  entries: readonly PluginFactsEntry[] = [], options: PluginFixtureOptions = {},
+): Promise<PluginFixture> {
+  return await openPluginFixture(entries, undefined, options)
+}
+
+/** One valid executable assertion for a case that must run: the delivered note must exist with content. 可运行案例的一条合法可执行断言：交付笔记必须存在且有内容。 */
+export function validAssertions(): readonly unknown[] {
+  return [{ kind: 'file', path: 'testcase-notes.md', expect: { contains: '# ' } }]
 }
 
 /** The version declaration the fixture publishes; tools match the host-observed ones. 夹具发布的版本声明；工具与宿主观察一致。 */

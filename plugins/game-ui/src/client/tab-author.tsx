@@ -69,7 +69,7 @@ function VersionTable(props: { readonly t: PanelCopy; readonly versions: AuthorW
       <thead><tr><Th>{props.t('version')}</Th><Th>{props.t('tools')}</Th><Th>{props.t('changes')}</Th><Th>{props.t('testEvidence')}</Th></tr></thead>
       <tbody>
         {props.versions.map(version => (
-          <tr key={`${version.version}-${version.publishedBy}`}>
+          <tr key={`${version.version}·${version.publishedBy}·${version.changes}`}>
             <td>{version.version}</td><td>{version.tools.map(tool => tool.name).join(', ') || '—'}</td>
             <td>{version.changes || '—'}</td><td>{version.testEvidence.join(', ') || '—'}</td>
           </tr>

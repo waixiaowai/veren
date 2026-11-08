@@ -92,7 +92,9 @@ export class GameRunnerService extends Service {
   private get planner(): ReturnType<typeof plannerOf> {
     const seams = licenseSeamsOf()
     const logger = (message: string): void => { this.ctx.logger.warn(message) }
-    return plannerOf([], seams === undefined ? { logger } : { licenses: seams.snapshotOf, logger })
+    return plannerOf([], seams === undefined
+      ? { logger }
+      : { licenses: seams.snapshotOf, logger, ...seams.snapshotOfRun === undefined ? {} : { snapshotOfRun: seams.snapshotOfRun } })
   }
 
   async startQuestWork(owner: string, questId: string, workspace?: string): Promise<StartGoalResult> {
@@ -112,7 +114,7 @@ export class GameRunnerService extends Service {
     }
   }
 
-  async start(input: StartGoalInput): Promise<StartGoalResult> {
+  async start(input: StartGoalInput, onActivated?: (runId: string) => void): Promise<StartGoalResult> {
     const metadata: Record<string, string> = {}
     if (input.questId !== undefined) metadata['questId'] = input.questId
     if (input.contractId !== undefined) metadata['contractId'] = input.contractId
@@ -127,6 +129,7 @@ export class GameRunnerService extends Service {
       ...input.budgetTokens === undefined ? {} : { budgetTokens: input.budgetTokens },
     })
     const activated = await this.kernel.activateGoal(goal.id)
+    onActivated?.(activated.id)
     const tick = await this.dispatch()
     const current = (await this.kernel.goal(goal.id)) ?? goal
     return { goal: current, run: (await this.kernel.run(activated.id)) ?? activated, tick }
@@ -171,6 +174,8 @@ export class GameRunnerService extends Service {
   }
 
   async recover(): Promise<void> {
+    const restored = await this.economy?.restoreSeats() ?? 0
+    if (restored > 0) this.ctx.logger.info(`game-runner: restored ${String(restored)} bounded-run seat(s) from run.pluginRun facts`)
     await this.pumpRunner.run()
   }
 
@@ -189,7 +194,7 @@ export class GameRunnerService extends Service {
   private async shutdown(): Promise<void> {
     this.stopped = true
     await this.pumpRunner.shutdown(5_000)
-    for (const runId of [...this.pluginRunIds]) this.economy?.reportReleased(runId)
+    for (const runId of [...this.pluginRunIds]) { this.economy?.reportReleased(runId); this.economy?.dropSeat(runId) }
     this.worker = undefined
     this.pluginRunIds.clear()
   }
@@ -230,11 +235,11 @@ export class GameRunnerService extends Service {
     const bridge = new EconomyBridge({
       characterOf: () => this.ctx.get('gameCharacter') ?? service,
       facts: hostPluginFacts(this.ctx), snapshot: hostPluginSnapshot(this.ctx), kernel: this.kernel,
-      startGoal: async input => {
+      startGoal: async (input, bindSeat) => {
         const started = await this.start({
           title: input.title, description: input.description, acceptance: input.acceptance,
           createdBy: input.createdBy, workspace: input.workspace, budgetTokens: input.budgetTokens,
-        })
+        }, bindSeat)
         return { runId: started.run.id, goalId: started.goal.id }
       },
       containedVerify: async runId => await this.verification.contained(runId),

@@ -32,6 +32,7 @@ import { StudioBook } from './studio.ts'
 import { RunMetricBook } from './metrics.ts'
 import { PluginEconomyBook } from './plugin-economy.ts'
 import type { PluginFactsPort } from './plugin-facts.ts'
+import { KernelRunFacts, type KernelFactsSource, type RunFactPort } from './run-facts.ts'
 import type { TrialOutcome, TrialRunnerPort } from './plugin-trials.ts'
 import type { TestCaseOutcome } from './plugin-testcases.ts'
 import { AtomicWriter } from './tx.ts'
@@ -72,6 +73,8 @@ export class GameCharacterService extends Service {
   pluginFacts: PluginFactsPort | undefined
   /** The real trial runner port; when absent, trials refuse with 503 instead of inventing runs. 真实试用运行器端口；缺失时试用 503 拒绝而不是编造运行。 */
   trialRunner: TrialRunnerPort | undefined
+  /** The kernel facts port; when absent, feedback reports refuse with 503 instead of skipping ownership. 内核事实端口；缺失时反馈上报 503 拒绝而不是跳过归属校验。 */
+  runFacts: RunFactPort | undefined
   private readonly settings: Config
 
   /** @param ctx - the owning context. @param config - the plugin configuration, filled with defaults. */
@@ -175,6 +178,7 @@ export class GameCharacterService extends Service {
     return new PluginEconomyBook(this.writer, {
       ...this.pluginFacts === undefined ? {} : { facts: this.pluginFacts },
       ...this.trialRunner === undefined ? {} : { trialRunner: this.trialRunner },
+      ...this.runFacts === undefined ? {} : { runFacts: this.runFacts },
     })
   }
   /** Wire the host facts adapter; the frozen seam runner and lifecycle use. 注入宿主事实适配器；运行器与生命周期使用的冻结接缝。 */
@@ -184,6 +188,11 @@ export class GameCharacterService extends Service {
   /** Wire the real trial runner port; the frozen seam the runner implements. 注入真实试用运行器端口；运行器实现的冻结接缝。 */
   useTrialRunner(port: TrialRunnerPort): void {
     this.trialRunner = port
+  }
+
+  /** Wire the kernel facts port; feedback ownership checks fail loud until it exists. 注入内核事实端口；在它存在前反馈归属校验会明确失败。 */
+  useRunFacts(port: RunFactPort): void {
+    this.runFacts = port
   }
   /** Read the host facts once and project them onto draft offers; the host adapter calls this after wiring. 读一次宿主事实并投影为草稿商品；宿主适配器接线后调用。 */
   async refreshPluginDrafts() {
@@ -227,6 +236,17 @@ export class GameCharacterService extends Service {
   async projects(owner: string) {
     return await projectsOf(this.writer, owner)
   }
+  /** Wire the optional kernel facts port when the deployment also loads the kernel. 部署同时加载内核时接上可选的内核事实端口。 */
+  private wireKernelFacts(): void {
+    this.ctx.inject(['gameKernel'], injected => {
+      const kernelService = injected.get('gameKernel') as unknown as { readonly kernel?: KernelFactsSource } | undefined
+      const kernel = kernelService?.kernel
+      if (kernel === undefined) return
+      this.runFacts = new KernelRunFacts(kernel)
+      return () => { this.runFacts = undefined }
+    })
+  }
+
   /** Pick the connection, build the books and mount the JSON surface. 选择连接、构造各簿并挂载 JSON 面。 */
   protected async [Service.init](): Promise<void> {
     const shared = this.ctx.verenOrm.dataSource
@@ -252,6 +272,7 @@ export class GameCharacterService extends Service {
     await verifyContentProfessionsOf(this.ctx, this.rosterValue)
     await repairMetricOwnersOf(this.ctx, this.settings, this.metricsValue)
     await fundTreasury(this.writerValue)
+    this.wireKernelFacts()
     this.ctx.inject(['webServer'], injected => {
       const dispose = mountCharacterHttp(injected, this)
       return () => { dispose() }

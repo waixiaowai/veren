@@ -49,6 +49,7 @@ export function harness(now: () => number): {
     auth,
     profiles: store,
     roles: { grants: async () => ({ roles: [], permissions: [] }) },
+    persons: { personOf: async () => ({ state: 'bound', personId: 'p_harness' as never, name: 'harness' }) },
     now,
   }
   return { deps, profiles, auth }

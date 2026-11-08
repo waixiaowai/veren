@@ -30,9 +30,12 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { GenericCallView, ToolDefinition } from '@deepseek-ai/dsh-tools'
 import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type { NotebookToolsPort } from './types.ts'
-// 归属命名空间：person:/preset: 与裸值兼容解析。
-// The owner namespace: person:/preset: and bare-value compatibility resolution.
-import { PERSON_OWNER_PREFIX, PRESET_OWNER_PREFIX, resolveOwner } from './owner.ts'
+// 归属解析走 agent-person 的唯一归属入口：工具的调用者是人，不是一个预设。
+// Ownership resolves through agent-person's single ownership entry: a tool's
+// caller is a person, never a preset.
+import type { AgentPerson } from '@veren/agent-person'
+import { AGENT_PERSON_SERVICE } from '@veren/agent-person'
+import { isPersonOwner } from './owner.ts'
 // Type-only: pulls the `ctx.agentPresets` service declaration into this face
 // (a declared hard inject of the owning service; read directly, never probed).
 // 仅类型导入：把 `ctx.agentPresets` 的服务声明拉进本文件（所属服务的硬 inject，
@@ -121,7 +124,20 @@ export { notebookToolValue, present, renderValue }
 function noCaller(): NotebookToolError {
   return new NotebookToolError(
     'no_caller',
-    'this call has no agent, so there is no person or profession whose notebook it could use.',
+    'this call has no agent, so there is no person whose notebook it could use.',
+  )
+}
+
+/**
+ * Refuse a call whose session has no bound person. The message names the action:
+ * a model that reads it can ask the user to bind a person and retry.
+ * 拒绝一个会话未绑人的调用。文案点名了可执行动作：模型读到它会请用户绑定人后重试。
+ */
+function noPerson(): NotebookToolError {
+  return new NotebookToolError(
+    'notebook/no_person',
+    'this session has no agent person bound, so there is no notebook whose owner it could be; '
+      + 'bind a person to this session, then retry.',
   )
 }
 
@@ -129,40 +145,43 @@ function noCaller(): NotebookToolError {
 const NOTE_ID_PARAM = { id: { type: 'string', description: '笔记 id，来自 list_notes', required: true } } as const
 
 /**
- * Resolve the calling owner from the live Agent: the bound person when
- * agent-person knows one, else the pinned profession — the two namespaces of
- * the notebook's ownership contract.
- * 从活 Agent 解析调用者归属：agent-person 认识就取绑定的人，否则取钉住的职业——
- * 即记事本归属契约的两个命名空间。
- * @param ctx - Host context carrying the preset registry and, optionally, agent-person.
+ * Resolve the calling owner from the live Agent: the person the session is
+ * bound to, through agent-person's single ownership entry.
+ *
+ * There is no fallback. A session without a person — or a host without
+ * agent-person — is a refusal with `notebook/no_person`, never a quiet
+ * degradation to the pinned profession: data filed under a profession outlives
+ * its author and leaks across everyone running that preset.
+ *
+ * 从活 Agent 解析调用者归属：本会话绑定的人，经 agent-person 的唯一归属入口。
+ *
+ * 没有回退。未绑人的会话——或未组合 agent-person 的宿主——都以 `notebook/no_person`
+ * 拒绝，绝不静默降级到钉住的职业：按职业归档的数据会活得比作者更久，并在所有跑该预设的人
+ * 之间串门。
+ * @param ctx - Host context carrying the agent-person facade.
  * @param agent - the calling Agent, when the execution has one.
- * @returns the namespaced owner, or `undefined` outside an agent.
+ * @returns the person owner, or `undefined` outside an agent.
+ * @throws NotebookToolError `notebook/no_person` when the session has no person.
  */
 async function callerOf(ctx: Context, agent: Agent | undefined): Promise<string | undefined> {
   if (agent === undefined) return undefined
-  // agent-person 是可选增强：person face 挂在 agent 自己的作用域上；缺席时退回职业
-  // 视图，绝不阻塞工具。
-  // agent-person is an optional enhancement: the person face lives on the
-  // agent's own scope; absence falls back to the profession view, never blocking.
-  type PersonFace = { personOf?: (sessionId: string) => Promise<{ id: string } | null> }
-  const getter = (agent.ctx as unknown as { get?: (name: string) => unknown }).get
-  const persons = getter === undefined ? undefined : getter('agent-person') as PersonFace | undefined
-  if (persons?.personOf !== undefined) {
-    try {
-      const person = await persons.personOf(agent.session.header.id)
-      if (person !== null) return `${PERSON_OWNER_PREFIX}${person.id}`
-    } catch { /* fall through to the profession view 退回职业视图 */ }
-  }
-  const preset = ctx.agentPresets.composedPreset(agent.ctx) ?? agent.session.header.agentPreset
-  return preset === undefined ? undefined : `${PRESET_OWNER_PREFIX}${preset}`
+  const persons: AgentPerson | undefined = ctx.get(AGENT_PERSON_SERVICE)
+  if (persons === undefined) throw noPerson()
+  // 绑定以会话 id 为键；`agent.id` 与 `agent.session.header.id` 由 dsh 强制相等
+  // （agent registry 的 enter() 校验），这里统一走 header.id 读取。
+  // The binding is keyed by session id; dsh enforces `agent.id ===
+  // agent.session.header.id`, so this reads the header id consistently.
+  const owner = await persons.ownerOf(agent.session.header.id)
+  if (!isPersonOwner(owner)) throw noPerson()
+  return owner
 }
 
 /**
  * Run one owner-scoped notebook operation for a tool call: resolve the caller's
- * preset from the live Agent, project the result onto lossless JSON, and
- * translate refusals into stable model-facing errors.
- * 为一次工具调用运行一个按归属限定的记事本操作：从活 Agent 解析调用者的预设，
- * 把结果投影成无损 JSON，并把拒绝翻译成稳定的模型可见错误。
+ * person, project the result onto lossless JSON, and translate refusals into
+ * stable model-facing errors.
+ * 为一次工具调用运行一个按归属限定的记事本操作：解析调用者所属的人，把结果投影成无损
+ * JSON，并把拒绝翻译成稳定的模型可见错误。
  */
 async function notebookToolValue<T>(
   ctx: Context,
@@ -172,7 +191,7 @@ async function notebookToolValue<T>(
   const owner = await callerOf(ctx, agent)
   if (owner === undefined) throw noCaller()
   try {
-    return jsonOf(await run(resolveOwner(owner)))
+    return jsonOf(await run(owner))
   } catch (error: unknown) {
     throw operationError(error)
   }

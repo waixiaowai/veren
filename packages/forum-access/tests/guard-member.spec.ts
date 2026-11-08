@@ -29,6 +29,8 @@ function member(overrides: Partial<Principal> = {}): Principal {
     roles: [],
     permissions: [],
     emailVerified: true,
+    passwordSet: true,
+    person: { state: 'bound', personId: 'p_member' as never, name: '成员' },
     ...overrides,
   } as Principal
 }
@@ -107,5 +109,32 @@ describe('community-side coded routes', () => {
 
   it('lets the author edit their own topic, which needs a session and not a code', () => {
     expect(() => guard(member(), 'POST', '/api/topic/edit/t-1')).not.toThrow()
+  })
+})
+
+describe('the agent-person author axis', () => {
+  it('refuses an unbound write with 1005 before checking any permission code', () => {
+    expect(() => guard(member({ person: { state: 'refused', kind: 'personNotBound' } }), 'POST', '/api/topic/create'))
+      .toThrow(expect.objectContaining({ code: 1005 }))
+  })
+
+  it('refuses a departed person with 1006, keeping it distinct from unbound', () => {
+    expect(() => guard(member({ person: { state: 'refused', kind: 'personDeparted' } }), 'POST', '/api/topic/create'))
+      .toThrow(expect.objectContaining({ code: 1006 }))
+  })
+
+  it('never refuses a read, so a guest or unbound controller can still read', () => {
+    expect(() => guard(member({ person: { state: 'refused', kind: 'personNotBound' } }), 'GET', '/api/user/current')).not.toThrow()
+  })
+
+  it('lets a bound person write', () => {
+    expect(() => guard(member(), 'POST', '/api/topic/create')).not.toThrow()
+  })
+
+  it('refuses an unbound console write even when the controller holds the code', () => {
+    expect(() => guard(member({
+      permissions: ['dashboard.topic.delete'],
+      person: { state: 'refused', kind: 'personNotBound' },
+    }), 'POST', '/api/admin/topic/delete/t-1')).toThrow(expect.objectContaining({ code: 1005 }))
   })
 })

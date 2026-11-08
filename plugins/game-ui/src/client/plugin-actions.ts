@@ -16,6 +16,8 @@ import type { GameKey } from './locales.ts'
 /** What one plugin surface needs to report an action. 一个插件界面汇报动作所需的东西。 */
 export interface PluginActionState {
   readonly notice: ActionNotice | null
+  /** Replace the notice directly, for actions whose success message depends on the response. 直接替换提示，用于成功文案取决于响应的动作。 */
+  readonly setNotice: (notice: ActionNotice | null) => void
   /** Run one action; resolves to its data, or null after a refusal. 执行一次动作；返回数据，拒绝后返回 null。 */
   readonly act: (action: () => Promise<unknown>, done: GameKey) => Promise<unknown | null>
 }
@@ -37,5 +39,5 @@ export function usePluginAction(t: PanelCopy): PluginActionState {
       return null
     }
   }, [t])
-  return { notice, act }
+  return { notice, setNotice, act }
 }

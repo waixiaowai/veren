@@ -39,6 +39,8 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'notebook/kind-mismatch': Record<string, never>
     /** An archive's distill-back evidence is missing or points at non-permanent cards. */
     'notebook/archive-undistilled': Record<string, never>
+    /** The calling session has no bound agent person, so no notebook owner exists. */
+    'notebook/no_person': Record<string, never>
   }
 }
 
@@ -55,6 +57,9 @@ export type NotebookErrorCode =
   | 'notebook/card-referenced'
   | 'notebook/kind-mismatch'
   | 'notebook/archive-undistilled'
+  | 'notebook/no_person'
+  | 'notebook/legacy-owner-read-only'
+  | 'notebook/claim-target-conflict'
 
 /**
  * The three lifecycle states of one card (Ahrens): `fleeting` is raw intake —
@@ -116,10 +121,25 @@ export interface NoteSummary {
   readonly kind: NoteKind
 }
 
-/** One preset that owns a notebook, declared or only remembered by its notes. */
+/**
+ * One box the page can open: a person's, or a legacy profession box kept
+ * readable after the move to people ownership.
+ * 页面能打开的一只盒：某人的，或「归属跟人」之后只读保留的历史职业盒。
+ */
 export interface OwnerView {
+  /** The owner ref: `person:<personId>` for a person, the preserved legacy spelling otherwise. */
   readonly id: string
-  /** Whether the preset registry still declares this preset. */
+  /** Which ownership generation this box belongs to. 这只盒属于哪一代归属。 */
+  readonly kind: 'person' | 'legacy'
+  /** The owner's display name, when the person roster can answer. 归属的显示名（名册能答时）。 */
+  readonly name?: string
+  /**
+   * Whether the owner still exists in its roster: the person is still on the
+   * agent-person roster, or — for a legacy box — the preset registry still
+   * declares that profession. False keeps the box listed and labelled "gone".
+   * 归属在其名册中是否仍存在：人仍在 agent-person 名册上，或历史盒的职业仍被预设名册声明。
+   * 为 false 时盒继续列出并标注「已不在」。
+   */
   readonly declared: boolean
   readonly noteCount: number
   /** The newest card update in this box, ISO-8601; an empty box reports ''.

@@ -20,13 +20,18 @@ export const FORUM_PLUGIN_NAME = 'forum'
 /**
  * Services this plugin hard-injects.
  *
- * Deliberately short. The site's own modules communicate through plain constructor
- * arguments, not through Cordis, so the only things injected are the two host
- * services that genuinely predate the forum: the ORM service that owns the
- * database connection, and (through it) the authentication framework the account
- * module adapts. Nothing here is probed at runtime.
- * 本插件硬注入的服务。刻意很短：站点自己的模块通过普通构造参数通信而不是通过 Cordis，因此注入的只有两个真正先于
- * 论坛存在的宿主服务：拥有数据库连接的 ORM 服务，以及（经由它）账号模块所适配的认证框架。这里没有一项是在运行期
- * 探测的。
+ * The site's own modules communicate through plain constructor arguments, so
+ * only host services genuinely predate the forum: the ORM connection and the
+ * agent-person roster that owns every author identity. The inject key is
+ * `agent-person` — the facade token the agent-person plugin exposes through
+ * `ctx.reflect.provide`, and the key every other consumer (`app-host`, `im`,
+ * `notebook`, `game-character`) waits on. Its internal service name
+ * `agent-person-service` and its wire namespace are different strings for the
+ * same registration. The forum never opens a second roster; nothing here is
+ * probed at runtime.
+ * 本插件硬注入的服务。站点自己的模块通过普通构造参数通信，因此真正先于论坛存在的只有宿主服务：拥有数据库连接的 ORM、
+ * 以及拥有全部作者身份的智能体人名册。注入键是 `agent-person`——即 agent-person 插件经 `ctx.reflect.provide` 暴露的
+ * 门面令牌，也是其它消费者（`app-host`、`im`、`notebook`、`game-character`）等待的同一个键。其内部服务名
+ * `agent-person-service` 与 wire namespace 只是同一次注册的不同字符串。论坛绝不打开第二份名册；这里没有运行期探测。
  */
-export const FORUM_INJECT: readonly string[] = ['verenOrm']
+export const FORUM_INJECT: readonly string[] = ['verenOrm', 'agent-person']

@@ -46,6 +46,18 @@ export {
 } from './plugin-economy.ts'
 export { upgradeOptions } from './plugin-upgrade.ts'
 export {
+  contentHashOf, snapshotMatches,
+  type PackageFileFact, type PackageSnapshot,
+} from './plugin-snapshot.ts'
+export {
+  ASSERTION_PARSE_ERROR, assertionsAreMachineCheckable, evaluateExpect, parseAssertions,
+  type AssertionExpect, type TestCaseAssertion,
+} from './plugin-testcase.ts'
+export {
+  effectiveStudioGrants,
+  type EffectiveStudioLicense, type SharedLicenseOrigin, type StudioLicenseGrant, type StudioMembership,
+} from './plugin-studio.ts'
+export {
   PROFESSION_STEPS, TOKENS_PER_FOCUS, baseSteps, planFor,
   type EffectiveSkill, type ExecutionPlanV2, type LicensedPlugin, type PlanInputV2,
 } from './plugin-plan.ts'

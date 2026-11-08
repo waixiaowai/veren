@@ -59,7 +59,7 @@ export async function castVote(store: DiscussStore, input: CastVoteInput): Promi
 
   return store.castVote({
     voteId: vote.id,
-    memberId: input.principal.memberId,
+    memberId: input.principal.authorId,
     optionIds: chosen,
     at: input.now,
   })

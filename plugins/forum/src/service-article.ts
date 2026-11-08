@@ -114,7 +114,7 @@ export async function editArticleOver(
   const facts = await readArticleFacts(manager, id)
   if (facts === undefined) throw domainError('文章不存在')
   const isOwner = principal.roles.includes('owner')
-  if (String(facts.authorId) !== String(principal.memberId) && !isOwner) throw domainError('没有操作权限')
+  if (String(facts.authorId) !== String(principal.authorId) && !isOwner) throw domainError('没有操作权限')
   // 编辑只能改内容，不支持状态转移：已删除的文章不可编辑，待审核的也不可（与话题同一条规则）。
   // An edit changes content only and is no status transition: a deleted article cannot be
   // edited, and neither can a pending one — the same rule topics follow.
@@ -145,7 +145,7 @@ export async function deleteArticleOver(
   const facts = await readArticleFacts(manager, id)
   if (facts === undefined) throw domainError('文章不存在')
   const isOwner = principal.roles.includes('owner')
-  if (String(facts.authorId) !== String(principal.memberId) && !isOwner) throw domainError('没有操作权限')
+  if (String(facts.authorId) !== String(principal.authorId) && !isOwner) throw domainError('没有操作权限')
   return await removeArticle(manager, id, Date.now())
 }
 

@@ -5,7 +5,7 @@ sidebar:
   order: 27
   label: 实施与证据
 draft: false
-lastUpdated: 2026-11-06
+lastUpdated: 2026-11-08
 ---
 
 ## 1. Packages
@@ -997,4 +997,53 @@ agent-person 身份与职业、真实 Agent 会话与持久 Goal/Run、租约与
 1. `docs/economy` 其余章节已按插件经济重写（2026-11-08：architecture/data/api/ui/acceptance 等，旧 `modules/` 已随装备经济删除）；`game-economy.md`/`plugin-economy.md`/`implementation.md` 保持新口径。
 2. 宿主"新会话预设复用 standard 空白会话"限制（第二身份需 RPC）——记录为已知限制，不改宿主。
 3. 真实库 `license` 迁移 pending 13 行（旧装备 install_ref 全是宿主基础包，无可诚实映射），保持 pending 不发放，需业务裁决是否人工映射。
-4. 仓库里两个由队友创建的提交（`19047ba`、`56bb6b8`）包含本轮改动；其中 `entities-exports-before.txt` 是盘点临时文件，应从仓库删除（待处理）。
+4. 早期队友提交（`19047ba`、`56bb6b8`）包含本轮改动；盘点临时文件 `entities-exports-before.txt` 已不在工作树（历史可查）。
+
+## 26. 收口：旧装备经济应用删除、文档改写与最终验收（第十三轮）
+
+### 26.1 旧装备经济应用退场
+
+`plugins/economy`、`plugins/economy-app`、`plugins/economy-bundle`、`plugins/economy-ui`、`packages/economy-store` 就是旧 `/apps/economy` 装备经济（market/craft/catalog/inventory 路由与旧表），已整体删除并从稳定节点卸载：
+
+- 仓库删除 **156 个 tracked 文件**（`git rm -r`，含未跟踪 build 产物清理）；`packages/economy-domain` **保留**（`packages/game-domain/src/wallet.ts` 仍 import 其金额/借贷校验词汇）。
+- 稳定 profile：`deepseek\.dsh\profiles\web\package.json` 的 `dependencies` 与 `dsh.profile.bundles` 移除 `@veren/economy-bundle`，`node_modules\@veren` 无 economy* 残留；`cordis.patch.yml`/`cordis.yml` 无 economy 行。
+- lockfile：`pnpm install --lockfile-only` 删除 215 行、0 新增，仅剩 `@veren/economy-domain` link。
+- 真机：`GET /game/api/plugin-facts?package=@veren/economy-app` → `installed={found:false, source:"none"}`，Loader raw 255 条中 economy 命中 0（`artifacts/game-browser/economy-plugin-facts-after-removal.json`）；删除后新 trial `trial_9e3090d9…` 仍 passed、run `run_80a4c373…` completed。
+- 门禁：`check:plugins` 92 plugin + 59 workspace manifests（原 96/60）；`check:entries` 148 entries（+1 in-flight dev-only）；`check-src-artifacts` clean。
+
+### 26.2 文档改写
+
+`docs/economy` 下 19 章旧装备经济口径全部重写为插件作者经济（`index/architecture/rules/states/data/api/errors/permissions/acceptance/product/experience/components/ui/glossary/review/usability/usability-trial/world-model/runtime-redesign`，均 ≤300 行、front-matter 保留、lastUpdated 2026-11-08）；删除 12 个旧模块页与 6 张旧装备架构图；`acceptance.md` 以 plugin-economy §9 + 本节 §24 真实证据（`ten-acceptance-final.json`、`economy-*.json`、`ui-smoke-*.png`、真实 runId/order/license id）为准；与代码不符的 9 处（`budgetBonusBp`、旧表清单、缺失路由、反引号、pending 13 行、作者归属、§25 重复条目等）已修正。`check-docs`：262 docs / 26 declarations。
+
+### 26.3 最终基线（第十三轮实测）
+
+| 包 | 测试 |
+| --- | --- |
+| `packages/game-domain` | 27 |
+| `plugins/game-kernel` | 44 (+1 skip) |
+| `plugins/game-runner` | 123 (+1 skip) |
+| `plugins/game-character` | 153 |
+| `plugins/game-ui` | 48 |
+| `packages/game-auth` | 5 |
+| `plugins/agent-person` | 25 |
+| 合计 | **425 passed / 2 skipped** |
+
+门禁：`check:plugins` 92/59、`check:entries` 148、`check:docs` 262/26、`check:locales` 87=87、`check:hardcoded-labels` 0、`check:four-states`、`check:dead-exports`、`check:function-length` 游戏包 0、`check:src-artifacts` clean。
+
+### 26.4 最终十条验收证据
+
+一条机器可读汇总（每次真机验收后由 `scripts/game/collect-ten-acceptance.mjs` 重生成）：`artifacts/game-browser/ten-acceptance-final.json`。最近一次内容：
+
+- 商品 `@veren/game-demo-tool`：public、`current_version=0.2.0`、版本 `0.1.0/0.2.0`、价格 10 VC。
+- 买家 `agent_bb014800…`：licenses `0.1.0/0.2.0`；订单 2 条（10 VC 购买 + 0 VC 升级）。
+- 最近试用 `trial_9e3090d9…` passed，run `run_80a4c373…` completed，`run.pluginScope.installed=[{packageName:"@veren/game-demo-tool", version:"0.2.0", tools:["demo_assemble"]}]`。
+- 反馈：1 条 public/resolved（作者 resolve），另有 4 条 public/open 待作者处理；测试案例 pass/fail 各一条（真实 runId）。
+- UI 证据：`ui-smoke-author-*.png`、`ui-smoke-buyer-*.png`、`economy-ui-smoke.json`（无 console error；买家"我的授权"两条、角色技能一行、作者工作台反馈/通过测试/收入）。
+
+### 26.5 已知限制与待办（不阻塞本次验收）
+
+1. 宿主"新会话预设复用 standard 空白会话"导致 DOM 选择预设不重绑身份；第二身份需 RPC `session/create` + `localStorage['dsh.sessions.current']`（写入 `docs/economy/usability*.md` 与 fixture 的 knownHostLimitation）。
+2. 旧 `license` 迁移 13 行 pending（宿主基础包无可诚实映射），保持不发放，需业务裁决。
+3. `docs/economy/.design-doc/dist` 是文档站旧构建产物（未入库），发布前需重跑文档站构建。
+4. 真人可用性阈值（usability/usability-trial）仍未实测，文档已标注待测。
+5. 示范插件 `demo_assemble` 只返回版本前缀，是验收用真实插件，不是正式商品。

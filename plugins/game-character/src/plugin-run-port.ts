@@ -11,6 +11,7 @@
  */
 
 import type { EntityManager } from '@veren/orm'
+import type { TestCaseAssertion } from '@veren/game-domain'
 import { refuse } from './errors.ts'
 import { readOffer, readVersion } from './plugin-drafts.ts'
 import { policyOfOfferRow } from './plugin-publishing.ts'
@@ -33,6 +34,8 @@ export interface TrialRunnerInput {
   readonly workspace: string
   readonly policy: OfferPolicy
   readonly versionSpec: OfferVersionSpec
+  /** The executable assertions a test-case run must check; absent for a trial. 测试案例运行必须检查的可执行断言。 */
+  readonly assertions?: readonly TestCaseAssertion[]
 }
 
 /** The frozen port a real runner implements; character never starts a Run itself. 真实运行器实现的冻结端口；角色侧绝不自己启动 Run。 */
@@ -50,6 +53,8 @@ export interface RunnerRequest {
   readonly offerName: string
   readonly version: string
   readonly workspace: string
+  /** The executable assertions a test-case run must check; absent for a trial. 测试案例运行必须检查的可执行断言。 */
+  readonly assertions?: readonly TestCaseAssertion[]
 }
 
 /** Parse one version row into the frozen version spec the runner consumes. 把版本行解析为运行器消费的冻结版本声明。 */

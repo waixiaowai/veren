@@ -68,7 +68,7 @@ export async function uploadAttachmentOver(
   return await uploadAttachment(
     { config, driver, attachments: attachmentStore(() => source) } as never,
     {
-      memberId: principal.memberId,
+      memberId: principal.authorId,
       fileName: text('fileName'),
       id: `att-${Math.random().toString(36).slice(2, 12)}`,
       bytes: Buffer.from(encoded, 'base64'),
@@ -93,7 +93,7 @@ export async function downloadAttachmentOver(
   if (principal === null) throw domainError('请先登录')
   return await downloadAttachment(
     { store: attachmentStore(() => source), now: () => Number(Date.now()) } as never,
-    { memberId: principal.memberId, attachmentId: id as AttachmentId },
+    { memberId: principal.authorId, attachmentId: id as AttachmentId },
   )
 }
 
@@ -114,7 +114,7 @@ export async function setDownloadScoreOver(
   await updateDownloadScore(
     { store: attachmentStore(() => source), now: () => Number(Date.now()) } as never,
     {
-      memberId: principal.memberId,
+      memberId: principal.authorId,
       attachmentId: String(fields.attachmentId ?? '') as AttachmentId,
       downloadScore: Number(fields.downloadScore ?? 0),
     },

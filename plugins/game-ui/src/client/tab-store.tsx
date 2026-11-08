@@ -75,6 +75,13 @@ function OfferTable(props: {
   )
 }
 
+/** The stable React key of one license: its id, or person+offer+version on a legacy row. 一条授权的稳定 React key：优先 id，旧行用 person+offer+version。 */
+function licenseKeyOf(license: LicenseGrant): string {
+  return license.licenseId === undefined || license.licenseId === ''
+    ? `${license.personId}:${license.offerName}:${license.version}`
+    : license.licenseId
+}
+
 /** The player's licenses; one row opens the offer when it is still publicly listable. 玩家授权；商品仍公开可读时可打开。 */
 function LicenseSection(props: {
   readonly t: PanelCopy
@@ -89,7 +96,7 @@ function LicenseSection(props: {
           <thead><tr><Th>{props.t('pluginTitle')}</Th><Th>{props.t('licensedVersion')}</Th><Th>{props.t('tools')}</Th></tr></thead>
           <tbody>
             {props.licenses.map(license => (
-              <tr key={license.licenseId}>
+              <tr key={licenseKeyOf(license)}>
                 <td>
                   <button className="game-link" onClick={() => props.open(license.offerName)}>
                     {props.offers.find(offer => offer.name === license.offerName)?.title ?? license.offerName}

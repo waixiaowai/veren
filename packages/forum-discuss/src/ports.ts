@@ -19,7 +19,7 @@
  */
 
 import type {
-  CommentId, MemberId, Timestamp, TopicId, VoteId,
+  ActorId, CommentId, Timestamp, TopicId, VoteId,
 } from '@veren/forum-domain'
 
 /** What a comment attaches to. 评论挂载的对象。 */
@@ -57,7 +57,7 @@ export interface AcceptanceOutcome {
 /** The facts acceptance needs about the question and the candidate answer. 采纳所需的问答与候选答案事实。 */
 export interface AcceptanceFacts {
   readonly topicId: TopicId
-  readonly authorId: MemberId
+  readonly authorId: ActorId
   readonly kind: 'topic' | 'tweet' | 'qa'
   readonly status: 'published' | 'deleted' | 'pendingReview'
   readonly qaStatus: 'unsolved' | 'solved'
@@ -69,7 +69,7 @@ export interface AcceptanceFacts {
 /** The facts acceptance needs about the answer. 采纳所需的答案事实。 */
 export interface AnswerFacts {
   readonly id: CommentId
-  readonly authorId: MemberId
+  readonly authorId: ActorId
   readonly status: 'active' | 'deleted'
   /** The topic this comment answers; `null` when it answers something else. 该评论所回答的话题；回答别的东西时为 `null`。 */
   readonly topicId: TopicId | null
@@ -119,7 +119,7 @@ export interface DiscussStore {
    */
   insertComment(input: {
     readonly id: CommentId
-    readonly authorId: MemberId
+    readonly authorId: ActorId
     readonly target: CommentTarget
     readonly content: string
     readonly images: readonly string[]
@@ -135,7 +135,7 @@ export interface DiscussStore {
    * @param commentId - the comment.
    * @returns its facts, or `undefined`.
    */
-  commentOwner(commentId: CommentId): Promise<{ readonly authorId: MemberId; readonly deleted: boolean } | undefined>
+  commentOwner(commentId: CommentId): Promise<{ readonly authorId: ActorId; readonly deleted: boolean } | undefined>
   /**
    * Soft-delete a comment and roll its parent's counter back in one transaction.
    * @param commentId - the comment to delete.
@@ -163,8 +163,8 @@ export interface DiscussStore {
     readonly topicId: TopicId
     readonly acceptedCommentId: CommentId | null
     readonly at: Timestamp
-    readonly pay: { readonly memberId: MemberId; readonly amount: number } | undefined
-    readonly reclaim: { readonly memberId: MemberId; readonly amount: number } | undefined
+    readonly pay: { readonly memberId: ActorId; readonly amount: number } | undefined
+    readonly reclaim: { readonly memberId: ActorId; readonly amount: number } | undefined
   }): Promise<AcceptanceOutcome>
   /**
    * Read one vote for casting.
@@ -184,7 +184,7 @@ export interface DiscussStore {
    */
   castVote(input: {
     readonly voteId: VoteId
-    readonly memberId: MemberId
+    readonly memberId: ActorId
     readonly optionIds: readonly string[]
     readonly at: Timestamp
   }): Promise<BallotOutcome>

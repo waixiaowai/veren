@@ -14,7 +14,7 @@
  * @module @veren/forum-media/ports
  */
 
-import type { AttachmentId, MemberId, Timestamp, TopicId } from '@veren/forum-domain'
+import type { ActorId, AttachmentId, Timestamp, TopicId } from '@veren/forum-domain'
 
 /** Bytes to store and what they claim to be. 要存储的字节及其声明的类型。 */
 export interface UploadPayload {
@@ -55,7 +55,7 @@ export interface AttachmentRow {
   readonly id: AttachmentId
   /** `null` until bound to a topic. 绑定话题前为 `null`。 */
   readonly topicId: TopicId | null
-  readonly uploaderId: MemberId
+  readonly uploaderId: ActorId
   readonly fileName: string
   readonly fileUrl: string
   readonly fileType: string
@@ -98,7 +98,7 @@ export interface AttachmentStore {
    */
   bind(input: {
     readonly topicId: TopicId
-    readonly uploaderId: MemberId
+    readonly uploaderId: ActorId
     readonly attachmentIds: readonly AttachmentId[]
   }): Promise<BindOutcome>
   /**
@@ -114,7 +114,7 @@ export interface AttachmentStore {
    * @param attachmentId - the attachment.
    * @returns true when a purchase record exists.
    */
-  hasPurchased(memberId: MemberId, attachmentId: AttachmentId): Promise<boolean>
+  hasPurchased(memberId: ActorId, attachmentId: AttachmentId): Promise<boolean>
   /**
    * Read whether a topic exists and is not deleted, which download requires.
    * @param topicId - the topic.
@@ -126,7 +126,7 @@ export interface AttachmentStore {
    * @param memberId - the member.
    * @returns the balance.
    */
-  scoreOf(memberId: MemberId): Promise<number>
+  scoreOf(memberId: ActorId): Promise<number>
   /**
    * Charge a member and record the purchase in one transaction.
    *
@@ -138,7 +138,7 @@ export interface AttachmentStore {
    * @returns `true` when the charge happened, `false` when the purchase already existed.
    */
   charge(input: {
-    readonly memberId: MemberId
+    readonly memberId: ActorId
     readonly attachmentId: AttachmentId
     readonly amount: number
     readonly at: Timestamp
@@ -150,7 +150,7 @@ export interface AttachmentStore {
    * @returns `true` when the record was created.
    */
   recordDownload(input: {
-    readonly memberId: MemberId
+    readonly memberId: ActorId
     readonly attachmentId: AttachmentId
     readonly at: Timestamp
   }): Promise<boolean>

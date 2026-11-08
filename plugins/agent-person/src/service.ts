@@ -13,7 +13,7 @@
 import { Context, Service } from '@deepseek-ai/cordis';
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol';
 import { defineToken } from '@veren/core';
-import { AgentPersonError, AgentPersonToken } from './protocol.js';
+import { AgentPersonError, AgentPersonToken, AGENT_PERSON_SERVICE, PERSON_OWNER_PREFIX, personOwnerRef } from './protocol.js';
 import type { AgentPersonId, AgentPersonInput, AgentPersonPatch, AgentPersonView, AgentSessionBinding } from './protocol.js';
 import { applyPatch, decidePolicyBinding, toView, validateCreate } from './policy.js';
 import type { BindingRow, PersonRow } from './policy.js';
@@ -23,8 +23,20 @@ import { BINDING_TABLE_NAME, PERSON_TABLE_NAME, bindingDomain, personDomain } fr
 import type {} from '@deepseek-ai/dsh-agent';
 import type { KvTable } from '@deepseek-ai/dsh-storage-domain';
 
+/**
+ * The internal Cordis registration key of the service class. It must differ
+ * from {@link AGENT_PERSON_SERVICE}: the public facade is registered onto the
+ * latter through `ctx.reflect.provide`, and Cordis refuses a second
+ * registration of an already-taken name — using one string for both would
+ * throw `service "agent-person" has been registered` on load.
+ * 服务类的内部 Cordis 注册键。它必须与 {@link AGENT_PERSON_SERVICE} 不同：公共门面经
+ * `ctx.reflect.provide` 注册在后一个键上，而 Cordis 拒绝重复注册已占用的名字——两者
+ * 共用一个字符串会在加载时抛 `service "agent-person" has been registered`。
+ */
+const SERVICE_CLASS_KEY = 'agent-person-service';
+
 /** The service token, doubling as the plugin display name. 服务令牌，兼作插件显示名。 */
-export const AgentPersonServiceToken = defineToken<AgentPersonService>('agent-person-service');
+export const AgentPersonServiceToken = defineToken<AgentPersonService>(SERVICE_CLASS_KEY);
 
 /** The opened tables this service works through. 服务使用的已打开表。 */
 interface Tables {
@@ -55,12 +67,15 @@ export class AgentPersonService extends TypertRemoteService {
   private hasPersons = false;
 
   constructor(ctx: Context, readonly config: AgentPersonConfig) {
-    // wire namespace 必须显式给 'agent-person'：默认取 Cordis 服务键，而 client 侧
-    // 的端点是 /api/agent-person/*（notebook 同款：服务键与 namespace 分开命名）。
-    // The wire namespace must be explicit: it defaults to the Cordis service key,
-    // while the client's endpoints are /api/agent-person/* (the notebook shape:
-    // service key and namespace are named separately).
-    super(ctx, 'agent-person-service', { namespace: 'agent-person' });
+    // 服务类的内部注册键与公共服务键分开（见 SERVICE_CLASS_KEY 的说明）：公共门面
+    // 由下面的 reflect.provide 注册到 AGENT_PERSON_SERVICE（'agent-person'），那才是
+    // 全仓库消费方解析的键。wire namespace 必须显式给 'agent-person'，因为 client 侧
+    // 端点是 /api/agent-person/*，它不随服务键变化。
+    // The service class registers under its own internal key (SERVICE_CLASS_KEY); the
+    // public facade is registered onto AGENT_PERSON_SERVICE by reflect.provide below,
+    // and that is the key every consumer resolves. The wire namespace must be explicit:
+    // the client's endpoints are /api/agent-person/* and do not follow the service key.
+    super(ctx, SERVICE_CLASS_KEY, { namespace: 'agent-person' });
     // 公共门面令牌与内部服务令牌指向同一注册（同字符串键，两次注册是幂等的名称覆盖）。
     // The public facade token and the internal service token name the same registration.
     ctx.reflect.provide(AgentPersonToken, this);
@@ -89,6 +104,32 @@ export class AgentPersonService extends TypertRemoteService {
     if (binding === undefined) return null;
     const row = this.tables.persons.get(binding.personId);
     return row === undefined ? null : toView(row);
+  }
+
+  /**
+   * The one ownership entry of the whole repository: the canonical
+   * `person:<id>` owner ref of the person bound to one session.
+   *
+   * An unbound session refuses with `AGENT_PERSON_UNBOUND` instead of falling
+   * back to the profession preset. Ownership has no anonymous form: a preset is
+   * a capability, and data filed under it would outlive the person who wrote
+   * it and leak across every person running that preset.
+   *
+   * 全仓库唯一的归属入口：某会话所绑定之人的规范 `person:<id>` 归属引用。
+   *
+   * 未绑定会话抛 `AGENT_PERSON_UNBOUND`，而不是退回职业预设。归属没有匿名形态：预设
+   * 是能力，按预设归档的数据会活得比写入者更久，并在所有跑该预设的人之间串门。
+   */
+  async ownerOf(sessionId: string): Promise<string> {
+    const view = await this.personOf(sessionId);
+    if (view === null) {
+      throw new AgentPersonError(
+        AgentPersonError.Code.Unbound,
+        `session ${sessionId} has no bound person, so its owner cannot be resolved`,
+        { sessionId },
+      );
+    }
+    return personOwnerRef(view.id);
   }
 
   /** Every person, departed included. 全部人，含离职。 */

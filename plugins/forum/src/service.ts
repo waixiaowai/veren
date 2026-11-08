@@ -22,7 +22,9 @@ import type { Principal } from '@veren/forum-access'
 import type { InstallInput } from '@veren/forum-bootstrap'
 import { ConfigService, DEFAULT_CONFIG, type ConfigPersistence, type ConfigPatch, type ConfigSnapshot } from '@veren/forum-config'
 import { resolvePrincipal } from '@veren/forum-account'
+import { AgentPersonToken } from '@veren/agent-person'
 import { FORUM_INJECT, FORUM_PLUGIN_NAME } from './meta.ts'
+import { personBindingOf, type PersonReader } from './person-seam.ts'
 import { openDatabase } from './database.ts'
 import { buildRoutes, PUBLIC_ROUTES } from './routes.ts'
 import { mountHttp } from './http-mount.ts'
@@ -187,10 +189,12 @@ export class ForumService extends Service {
   async principalOf(headers: Headers): Promise<Principal | null> {
     const manager = this.manager()
     if (manager === undefined) return null
+    const persons = this.host.get(AgentPersonToken) as PersonReader | undefined
     const deps = {
       auth: createAuthGateway({ source: () => manager, now: () => Date.now() }),
       profiles: createProfileStore(() => manager, () => Date.now()),
       roles: createRoleSeam(() => manager),
+      persons: { personOf: async (incoming: Headers) => await personBindingOf(persons, incoming) },
       now: () => Date.now(),
     }
     return await resolvePrincipal(deps, this.config, headers)

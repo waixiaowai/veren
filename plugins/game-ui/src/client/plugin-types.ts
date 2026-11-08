@@ -93,9 +93,9 @@ export interface LicenseScope {
   readonly tokenCost: number
 }
 
-/** One license the person holds. 此人持有的一条授权。 */
+/** One license the person holds. `licenseId` may be absent on a legacy row; the UI then keys by person+offer+version. 此人持有的一条授权。旧行可能没有 `licenseId`，UI 改用 person+offer+version 作 key。 */
 export interface LicenseGrant {
-  readonly licenseId: string
+  readonly licenseId?: string
   readonly personId: string
   readonly offerName: string
   readonly version: string

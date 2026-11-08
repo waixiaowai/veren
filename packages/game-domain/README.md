@@ -31,6 +31,9 @@ use — birth tools, licensed plugin tools, skills, trials and upgrades.
 | `plugin-economy` | offer vocabulary (`ToolRef`, `SkillSpec`, `PermissionSpec`, `OfferVersionSpec`, `OfferPolicy`, `PluginOffer`, `LicenseGrant`, `TrialLimits`), `validateOffer`, `trialLimits`, and the birth-tool tables `baseTools` / `HOST_BASE_TOOLS` |
 | `plugin-plan` | `planFor` → `ExecutionPlanV2`: birth tools ∪ licensed tools, profession steps ∪ skill steps, acceptance ∪ skill checks, summed budget bonus, `risk:<skillId>` and an order-independent fingerprint; also the profession baseline `PROFESSION_STEPS` / `baseSteps` and `TOKENS_PER_FOCUS` |
 | `plugin-upgrade` | `upgradeOptions`: which newer version a licence holder may move to, why, and that a delisting never revokes a licence |
+| `plugin-snapshot` | `PackageSnapshot` / `PackageFileFact`, `contentHashOf` and `snapshotMatches`: the immutable content identity a licensed run verifies before loading |
+| `plugin-testcase` | `AssertionExpect` / `TestCaseAssertion` (`tool-result` / `file` / `host-fact`), `parseAssertions`, `assertionsAreMachineCheckable` and `evaluateExpect` |
+| `plugin-studio` | `StudioLicenseGrant` / `StudioMembership` and `effectiveStudioGrants`: the active shared licences one member may use, with their provenance |
 
 Semantics worth knowing:
 
@@ -46,6 +49,13 @@ Semantics worth knowing:
   a major bump needs a new purchase, and a delisting never revokes a licence.
 - `SkillSpec.budgetBonusBp` is a bonus in basis points summed across effective
   skills.
+- A snapshot hash covers `${path}\0${sha256}\n` in path order, so file order never
+  matters and any content change changes the hash.
+- `parseAssertions` is strict: an unknown kind, a missing field, an invalid regex
+  or an empty expectation is rejected with the stable `invalid-assertions` prefix;
+  a `file` assertion that checks nothing is not machine-checkable.
+- Studio grants count only while the grant is active and the person is currently a
+  member; they carry `sharedFrom` and never become personal licences.
 
 ```ts
 import { planFor, validateOffer, type PlanInputV2 } from '@veren/game-domain'

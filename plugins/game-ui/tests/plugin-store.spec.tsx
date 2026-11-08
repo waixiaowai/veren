@@ -19,6 +19,7 @@ import type { PanelCopy } from '../src/client/controls.tsx'
 import { enCopy } from '../src/client/locales.ts'
 import type { PluginGateway } from '../src/client/plugin-gateway.ts'
 import { PluginStubGateway } from '../src/client/plugin-stub.ts'
+import { createStubState } from '../src/client/plugin-stub-data.ts'
 import { CHARACTER, fetchMock, resetServer, translate } from './harness.ts'
 
 /** The copy the panel reads in these cases. 这些用例中面板读取的文案。 */
@@ -107,6 +108,46 @@ describe('catalogue, licenses and purchase', () => {
     await screen.findByText(enCopy.purchased)
     expect(await screen.findByText(enCopy.latestVersion)).toBeTruthy()
     expect(screen.queryByRole('button', { name: enCopy.upgradeVersion })).toBeNull()
+  })
+
+  it('renders multiple licenses of one offer without duplicate-key warnings', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const state = createStubState('person_a')
+    state.licenses.push({
+      licenseId: 'license-3', personId: 'person_a', offerName: '@veren/game-tools', version: '1.2.0',
+      orderId: 'order-3', scope: { tools: [{ name: 'pwsh' }], skills: [], tokenCost: 12000 }, createTime: 8,
+    })
+    state.licenses.push({
+      personId: 'person_a', offerName: '@veren/game-tools', version: '1.0.0',
+      orderId: 'order-4', scope: { tools: [], skills: [], tokenCost: 0 }, createTime: 9,
+    })
+    const createGateway = (): PluginGateway => new PluginStubGateway(state)
+    render(<GamePanelBody sessionId="sess-1" t={t} createGateway={createGateway} />)
+    await screen.findByText(CHARACTER.names)
+    await openStore()
+    const licenses = sectionOf(enCopy.myLicenses)
+    expect(within(licenses).getAllByText('1.1.0').length).toBeGreaterThan(0)
+    expect(within(licenses).getAllByText('1.2.0').length).toBeGreaterThan(0)
+    expect(within(licenses).getAllByText('1.0.0').length).toBeGreaterThan(0)
+    const keyWarnings = error.mock.calls.map(args => args.map(String).join(' ')).filter(text => /same key/i.test(text))
+    expect(keyWarnings).toEqual([])
+    error.mockRestore()
+  })
+
+  it('renders a repeated purchase as already owned, still without duplicate-key warnings', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await renderPanel()
+    await openStore()
+    openOffer('Note helper')
+    fireEvent.click(await screen.findByRole('button', { name: enCopy.buyVersion }))
+    await screen.findByText(enCopy.purchased)
+    fireEvent.click(screen.getByRole('button', { name: enCopy.buyVersion }))
+    await screen.findByText(enCopy.alreadyOwned)
+    const licenses = sectionOf(enCopy.myLicenses)
+    expect(within(licenses).getAllByText('Note helper').length).toBe(1)
+    const keyWarnings = error.mock.calls.map(args => args.map(String).join(' ')).filter(text => /same key/i.test(text))
+    expect(keyWarnings.join('\n')).toBe('')
+    error.mockRestore()
   })
 
   it('reports the server-quoted trial limits instead of inventing them', async () => {

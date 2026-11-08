@@ -155,6 +155,7 @@ export const en = {
   notLicensed: 'No license for this offer.',
   trialStarted: 'Trial started',
   purchased: 'Purchase completed; the license is listed below.',
+  alreadyOwned: 'You already own this version; the existing license is listed below.',
   upgraded: 'Upgrade recorded; the license is listed below.',
   trialLimitLine: 'Trial workspace',
   tokens: 'tokens',

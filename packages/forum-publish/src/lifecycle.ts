@@ -45,7 +45,7 @@ export interface Actor {
 export function actorKindOf(principal: Principal | null, authorId: string): ActorKind {
   if (principal === null) return 'member'
   if (principal.roles.includes('owner')) return 'owner'
-  if (principal.memberId === authorId) return 'author'
+  if (principal.authorId === authorId) return 'author'
   return 'admin'
 }
 
@@ -95,7 +95,7 @@ export async function removeTopic(
   const facts = await store.topicFacts(input.topicId)
   if (facts === undefined) throw domainError('话题不存在')
   const allowed = canManageOwned(input.principal, facts.authorId, 'dashboard.topic.delete')
-    || facts.authorId === input.principal.memberId
+    || facts.authorId === input.principal.authorId
   if (!allowed) throw noPermission()
   // 待审核内容走「驳回」这条边（待审核 → 已删除），已发布内容走「删除」；两条边目标相同，但只有前者
   // 允许管理员在审核队列里直接处置，且两条边对执行者的要求不同。
@@ -224,7 +224,7 @@ export async function removeArticle(
   const facts = await store.articleFacts(input.articleId)
   if (facts === undefined) throw domainError('文章不存在')
   const allowed = canManageOwned(input.principal, facts.authorId, 'dashboard.article.delete')
-    || facts.authorId === input.principal.memberId
+    || facts.authorId === input.principal.authorId
   if (!allowed) throw noPermission()
   resolveContentTransition(facts.status, 'delete', actorKindOf(input.principal, facts.authorId))
   return store.removeArticle(input.articleId)

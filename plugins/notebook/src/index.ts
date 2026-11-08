@@ -52,10 +52,14 @@ import { boxStats } from './stats.ts'
 import { applyCardCreate, applyCardRemove, applyCardUpdate } from './cards.ts'
 import { applyCardArchive, applyCardCapture, applyCardPromote } from './lifecycle.ts'
 import {
-  exportMarkdown, findCards, noteView, notesOf, ownersOf, requireOwner, requireOwned, summariesOf,
+  exportMarkdown, findCards, noteView, notesOf, ownersOf, requireOwner, requireOwned, requireWritableOwner, summariesOf,
 } from './notes.ts'
 // Type-only: pulls the `ctx.agentPresets` service declaration into this face.
 import type {} from '@deepseek-ai/dsh-agent-preset-registry'
+// 归属的唯一提供者：人由 agent-person 认识，职业只是人的能力视图。
+// The one owner provider: people come from agent-person; a profession is a capability view.
+import type { AgentPerson } from '@veren/agent-person'
+import { AGENT_PERSON_SERVICE } from '@veren/agent-person'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -119,9 +123,15 @@ export class NotebookService extends TypertRemoteService {
   // The application framework (`apps`) is deliberately NOT here (G2): the app
   // face lives in the separate `@veren/notebook-app` package. The `tools`
   // registry is likewise not injected any more — registration belongs to the
-  // mounter of the exported builders.
+  // mounter of the exported builders. `agent-person` is likewise NOT injected:
+  // the domain's Remote reads take an explicit owner and stay usable in a
+  // headless deployment with no identity layer. The tool face resolves the
+  // caller's person at call time and refuses with `notebook/no_person` when the
+  // deployment has none, which is the earliest point the answer is needed.
   // 应用框架（`apps`）刻意不在其中（G2）：应用面住在独立的 `@veren/notebook-app` 包里。
-  // `tools` 注册表也不再 inject——注册归导出构建器的挂载方。
+  // `tools` 注册表也不再 inject——注册归导出构建器的挂载方。`agent-person` 同样不 inject：
+  // 本域的远端读接受显式归属，在没有身份层的 headless 部署里依然可用。工具面在调用时解析
+  // 调用者的人，部署没有时以 `notebook/no_person` 拒绝——那正是需要答案的最早时点。
   static inject = ['storageDomain', 'agentPresets', 'tools']
   static Config = Config
 
@@ -153,11 +163,21 @@ export class NotebookService extends TypertRemoteService {
     await this.store.settle()
   }
 
-  /** List every preset that has a box, declared or remembered by its cards. 列出每只存在的卡片盒（声明过或被卡片记得），带卡片数与声明状态。 */
+  /**
+   * List every box the deployment can show: one per person plus every legacy
+   * profession box still remembered by its cards. The page's owner selector
+   * reads this.
+   *
+   * 列出部署能展示的全部盒：每人一只，加上卡片仍然记得的每只历史职业盒。页面的归属选择器
+   * 读这里。
+   */
   @Remote('owners')
   async owners(request: Record<string, never>): Promise<readonly OwnerView[]> {
     void request
-    return this.store.read(async domain => ownersOf(this.store.tables(domain).notes, await this.declaredPresets()))
+    const persons = await this.knownPersons()
+    return this.store.read(async domain => ownersOf(
+      this.store.tables(domain).notes, await this.declaredPresets(), persons,
+    ))
   }
 
   /** Read one preset's cards, newest update first; the owner is chosen by the human. 读某个预设的全部卡片，最新更新在前；归属由人选定。 */
@@ -187,7 +207,7 @@ export class NotebookService extends TypertRemoteService {
     readonly title?: string
     readonly anchor?: string
   }): Promise<NoteView> {
-    const owner = requireOwner(request.owner)
+    const owner = requireWritableOwner(request.owner)
     return this.store.write(async (domain) => {
       const record = await applyCardCapture(
         this.store.tables(domain), owner,
@@ -211,7 +231,7 @@ export class NotebookService extends TypertRemoteService {
     readonly body?: string
     readonly expectedUpdatedAt?: string
   }): Promise<NoteView> {
-    const owner = requireOwner(request.owner)
+    const owner = requireWritableOwner(request.owner)
     return this.store.write(async (domain) => {
       const record = await applyCardPromote(this.store.tables(domain), owner, request.id, request, this.now())
       return noteView(record)
@@ -225,7 +245,7 @@ export class NotebookService extends TypertRemoteService {
     readonly id: string
     readonly distilledInto: readonly string[]
   }): Promise<{ readonly archived: boolean }> {
-    const owner = requireOwner(request.owner)
+    const owner = requireWritableOwner(request.owner)
     return this.store.write(async domain => ({
       archived: await applyCardArchive(this.store.tables(domain), owner, request.id, request.distilledInto, this.now()),
     }))
@@ -270,7 +290,7 @@ export class NotebookService extends TypertRemoteService {
     readonly title: string
     readonly body: string
   }): Promise<NoteView> {
-    const owner = requireOwner(request.owner)
+    const owner = requireWritableOwner(request.owner)
     return this.store.write(async (domain) => {
       const record = await applyCardCreate(
         this.store.tables(domain), owner, { title: request.title, body: request.body }, this.now(),
@@ -288,7 +308,7 @@ export class NotebookService extends TypertRemoteService {
     readonly body?: string
     readonly expectedUpdatedAt?: string
   }): Promise<NoteView> {
-    const owner = requireOwner(request.owner)
+    const owner = requireWritableOwner(request.owner)
     return this.store.write(async (domain) => {
       const record = await applyCardUpdate(this.store.tables(domain), owner, request.id, request, this.now())
       return noteView(record)
@@ -298,7 +318,7 @@ export class NotebookService extends TypertRemoteService {
   /** Delete one card; refused while other cards still link to it. 删除一张卡；仍有卡链接它时被拒。 */
   @Remote('deleteNote')
   async deleteNote(request: { readonly owner: string; readonly id: string }): Promise<{ readonly deleted: boolean }> {
-    const owner = requireOwner(request.owner)
+    const owner = requireWritableOwner(request.owner)
     return this.store.write(async domain => ({
       deleted: await applyCardRemove(this.store.tables(domain), owner, request.id, this.now()),
     }))
@@ -366,6 +386,72 @@ export class NotebookService extends TypertRemoteService {
   }
 
   /**
+   * Claim one legacy profession box to one person: move every card, derived link
+   * row, and ledger row to `person:<personId>`, then report how many moved.
+   *
+   * The only sanctioned way out of a legacy box. Nothing is auto-claimed: the
+   * person is named by a human, because only a human knows which person wrote
+   * those cards. The whole move is one storage write, so a refused claim leaves
+   * the legacy box exactly as it was. Two refusals are deliberate:
+   * - `notebook/claim-target-conflict` when the target person already holds a
+   *   card with a title the legacy box also holds (the two boxes cannot merge
+   *   silently; titles are that person's link addresses);
+   * - `notebook/legacy-owner-read-only` when the source is already a person box
+   *   (claiming is only for legacy boxes, never a rename of a person's box).
+   *
+   * 把一只历史职业盒认领到一个人：把每一张卡、派生的链接行与账表行搬到
+   * `person:<personId>`，然后报告搬了多少。
+   *
+   * 离开历史盒的唯一合法途径。绝不自动认领：人由人来点，因为只有人知道那些卡片是谁写的。
+   * 整个搬迁是一次存储写入，因此被拒的认领把历史盒原样留着。两处拒绝是刻意的：
+   * - 目标人已持有与历史盒同标题的卡时 `notebook/claim-target-conflict`（两只盒不能悄悄
+   *   合并；标题就是那个人的链接地址）；
+   * - 源已是人的盒时 `notebook/legacy-owner-read-only`（认领只针对历史盒，永不用于给人
+   *   的盒改名）。
+   * @param request - the legacy owner to drain and the person id to claim into. 待搬空的历史归属与认领到的人 id。
+   * @returns the moved card count and the target owner ref. 搬迁的卡片数与目标归属引用。
+   */
+  @Remote('claimOwner')
+  async claimOwner(request: {
+    readonly from: string
+    readonly personId: string
+  }): Promise<{ readonly moved: number; readonly owner: string }> {
+    const from = requireOwner(request.from)
+    if (isPersonOwner(from)) {
+      throw new NotebookError(
+        'notebook/legacy-owner-read-only',
+        `${JSON.stringify(from)} is already a person-owned notebook; claiming only applies to a legacy profession box.`,
+      )
+    }
+    const owner = await this.personOwnerRefOf(request.personId)
+    return this.store.write(async domain => ({
+      moved: await claimLegacyBox(this.store.tables(domain), from, owner),
+      owner,
+    }))
+  }
+
+  /**
+   * Resolve one person id to its owner ref, refusing a person the deployment
+   * does not have: a claim into a non-existent person would park the cards under
+   * an owner no page can ever show.
+   * 把一个人 id 解析成归属引用，拒绝部署没有的人：认领到不存在的人会把卡片停在没有任何
+   * 页面能展示的归属下。
+   * @param personId - the person to claim into. 认领到的人。
+   * @returns the canonical `person:<id>` owner ref. 规范的 `person:<id>` 归属引用。
+   */
+  private async personOwnerRefOf(personId: string): Promise<string> {
+    const trimmed = personId.trim()
+    if (trimmed === '') {
+      throw new NotebookError('notebook/input-invalid', 'a claim needs the person id to claim the box to.')
+    }
+    const known = await this.knownPersons()
+    if (!known.some(person => person.id === trimmed)) {
+      throw new NotebookError('notebook/claim-target-conflict', `no agent person ${JSON.stringify(trimmed)} exists to claim this notebook to.`)
+    }
+    return `${PERSON_OWNER_PREFIX}${trimmed}`
+  }
+
+  /**
    * The narrow surface the model-facing tools read and write. Public by design:
    * the app layer and any other mounter of the exported builders ride this one
    * port, so every tool acts on the one table the panel reads.
@@ -395,12 +481,40 @@ export class NotebookService extends TypertRemoteService {
     }
   }
 
-  /** Every preset the deployment currently declares. */
+  /** Every preset the deployment currently declares. 部署当前声明的全部 preset。 */
   private async declaredPresets(): Promise<readonly string[]> {
     try {
       return (await this.host.agentPresets.list()).map(preset => preset.id)
     } catch (error: unknown) {
       this.host.logger.warn(`notebook: the preset registry could not be listed: ${String(error)}`)
+      return []
+    }
+  }
+
+  /**
+   * Every person the deployment knows, read through the agent-person service
+   * when the deployment composes it.
+   *
+   * Optional by design: the notebook domain stays activatable in a headless
+   * deployment with no identity layer (its Remote reads and the exported tool
+   * builders never need the roster), and a missing roster then means "no person
+   * boxes to offer" rather than a failed service. A deployment that has people
+   * but no agent-person plugin is not a valid configuration, and the tool face
+   * already refuses such a call with `notebook/no_person`.
+   *
+   * 部署知道的全部人：部署组合了 agent-person 时经该服务读取。
+   *
+   * 刻意保持可选：没有身份层的 headless 部署里记事本域照常激活（它的远端读与导出工具构建器
+   * 从不依赖名册），名册缺席于是只意味着「没有人的盒可选」，而不是服务失败。有人却没有
+   * agent-person 插件的部署不是合法配置，工具面已经以 `notebook/no_person` 拒绝。
+   */
+  private async knownPersons(): Promise<readonly { readonly id: string; readonly name: string }[]> {
+    const persons = this.host.get(AGENT_PERSON_SERVICE) as AgentPerson | undefined
+    if (persons === undefined) return []
+    try {
+      return (await persons.list()).map(person => ({ id: person.id, name: person.nickname ?? person.name }))
+    } catch (error: unknown) {
+      this.host.logger.warn(`notebook: the person roster could not be listed: ${String(error)}`)
       return []
     }
   }
@@ -437,6 +551,9 @@ export { buildNotebookCaptureDefinition } from './tools.ts'
 export { buildNotebookBacklinksDefinition, buildNotebookFindDefinition, buildNotebookHubsDefinition, buildNotebookStatsDefinition } from './tools-graph.ts'
 export { buildNotebookArchiveDefinition, buildNotebookPromoteDefinition } from './tools-lifecycle.ts'
 export { GLOBAL_TOOL_NAMES, registerNotebookGlobalTools } from './tools-global.ts'
+export {
+  PERSON_OWNER_PREFIX, PRESET_OWNER_PREFIX, isLegacyOwner, isPersonOwner, ownerIdentity, ownerLabel,
+} from './owner.ts'
 export type {
   BacklinkView, BoxGraphView, BoxIntakeView, BoxRateView, BoxStatsView, CanvasEdgeView, CanvasNodeView,
   CardLinkView, FleetingAging, HubView, LedgerAction, LedgerRecord,

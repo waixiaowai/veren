@@ -32,6 +32,8 @@ const MANIFEST_FILE = join(PACKAGE_DIR, 'package.json')
 const VERSIONS = new Map([
   ['0.1.0', 'v1'],
   ['0.2.0', 'v2'],
+  ['0.3.0', 'v3'],
+  ['0.4.0', 'v4'],
 ])
 
 /** The one line the switch owns; the rest of `index.ts` is never rewritten. 开关拥有的唯一一行；`index.ts` 其余部分永不改写。 */

@@ -64,6 +64,10 @@ export type {
   PluginPermissionFact, PluginSkillFact, PluginToolFact,
 } from './plugin-facts.ts'
 export { feedbackViewOf } from './plugin-feedback.ts'
+export { privateFeedbackOf, publicFeedbackOf, publicFeedbackViewOf, shareFeedback } from './plugin-feedback-access.ts'
+export type { FeedbackReader, PublicFeedbackView } from './plugin-feedback-access.ts'
+export { KernelRunFacts } from './run-facts.ts'
+export type { KernelFactsSource, RunFactPort, RunFactRun, RunFactGoal } from './run-facts.ts'
 export { reportTestCaseOutcome, startTestCaseRun, testCaseViewOf } from './plugin-testcases.ts'
 export { runnerInputOf, versionSpecOf } from './plugin-run-port.ts'
 export { reportTrialOutcome, trialLimitsOf, trialViewOf } from './plugin-trials.ts'

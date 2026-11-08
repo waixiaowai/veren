@@ -19,7 +19,7 @@ import { operatorOf } from '../src/route-support.ts'
 import { StaticPluginFacts } from '../src/plugin-facts.ts'
 import { PluginEconomyBook } from '../src/plugin-economy.ts'
 import { trialLimitsOf, type TrialRunnerInput, type TrialRunnerPort } from '../src/plugin-trials.ts'
-import { bootPlugin, pluginEntry, publishPlugin, versionInputOf, type PluginFixture } from './plugin-fixture.ts'
+import { bootPlugin, pluginEntry, publishPlugin, validAssertions, versionInputOf, type PluginFixture } from './plugin-fixture.ts'
 
 const PACKAGE = '@acme/pdf-pack'
 const RUN = 'run-real-1'
@@ -46,7 +46,7 @@ async function sold(): Promise<{ fixture: PluginFixture; book: PluginEconomyBook
     await publishPlugin(fixture, PACKAGE, 'alice', { price: 20 })
     const runner = fakeRunner()
     const book = new PluginEconomyBook(fixture.writer, {
-      facts: new StaticPluginFacts([pluginEntry(PACKAGE)]), trialRunner: runner,
+      facts: new StaticPluginFacts([pluginEntry(PACKAGE)]), trialRunner: runner, runFacts: fixture.runFacts,
     })
     return { fixture, book, runner }
   } catch (error) {
@@ -55,10 +55,12 @@ async function sold(): Promise<{ fixture: PluginFixture; book: PluginEconomyBook
   }
 }
 
-/** Report one bug from one person against one run. 由某人针对某次运行报告一个缺陷。 */
-async function bug(fixture: PluginFixture, book: PluginEconomyBook, reporter: string, requestId: string, options: { readonly public?: boolean; readonly runId?: string } = {}) {
+/** Report one bug from one person against one run they own, attaching the run facts first. 由某人针对其拥有的运行报告缺陷，先挂上运行事实。 */
+async function bug(fixture: PluginFixture, book: PluginEconomyBook, reporter: string, requestId: string, options: { readonly public?: boolean; readonly runId?: string; readonly version?: string } = {}) {
+  const runId = options.runId ?? RUN
+  fixture.runFacts.attach(runId, reporter, PACKAGE, options.version ?? '1.0.0')
   return await book.reportFeedback(reporter, {
-    offerName: PACKAGE, version: '1.0.0', runId: options.runId ?? RUN, kind: 'bug', title: 'crashes on wide tables',
+    offerName: PACKAGE, version: options.version ?? '1.0.0', runId, kind: 'bug', title: 'crashes on wide tables',
     body: 'the table overflows', ...options.public === undefined ? {} : { public: options.public },
   }, requestId)
 }
@@ -67,6 +69,7 @@ async function bug(fixture: PluginFixture, book: PluginEconomyBook, reporter: st
 async function runPassingCase(book: PluginEconomyBook, feedbackId: string): Promise<string> {
   const testCase = await book.createTestCase('alice', {
     offerName: PACKAGE, version: '1.0.0', feedbackId, steps: 'open a wide table', expected: 'no crash',
+    assertions: validAssertions(),
   }, 'tc-1')
   const started = await book.startTestCaseRun('alice', testCase.id, 'tc-start-1')
   await book.reportTestCaseOutcome({ testCaseId: testCase.id, runId: started.runId, status: 'completed', evidence: ['no crash'], actual: 'ok' })
@@ -201,13 +204,16 @@ describe('feedback', () => {
     }
   })
 
-  it('lets two people report the same run because the reporter is part of the key', async () => {
+  it('refuses a second person reporting the very same run they do not own', async () => {
     const { fixture, book } = await sold()
     try {
       const fromBob = await bug(fixture, book, 'bob', 'fb-bob')
-      const fromCarol = await bug(fixture, book, 'carol', 'fb-carol')
-      expect(fromCarol.id).not.toBe(fromBob.id)
-      expect(await book.workbenchOf('alice').then(workbench => workbench.openFeedback)).toHaveLength(2)
+      fixture.runFacts.attach(RUN, 'bob', PACKAGE, '1.0.0')
+      await expect(book.reportFeedback('carol', {
+        offerName: PACKAGE, version: '1.0.0', runId: RUN, kind: 'bug', title: 'x', body: 'y',
+      }, 'fb-carol')).rejects.toMatchObject({ code: 'GAME_NOT_OWNER' })
+      expect(await book.workbenchOf('alice').then(workbench => workbench.openFeedback)).toHaveLength(1)
+      expect(fromBob.reporter).toBe('bob')
     } finally {
       await fixture.dispose()
     }
@@ -257,11 +263,122 @@ describe('feedback', () => {
       const report = await bug(fixture, book, 'bob', 'fb-1')
       const mine = await book.createTestCase('bob', {
         offerName: PACKAGE, version: '1.0.0', feedbackId: report.id, steps: 'wide table', expected: 'no crash',
+        assertions: validAssertions(),
       }, 'tc-bob')
       expect(mine.authorPerson).toBe('bob')
       await expect(book.createTestCase('carol', {
         offerName: PACKAGE, version: '1.0.0', feedbackId: report.id, steps: 'wide table', expected: 'no crash',
+        assertions: validAssertions(),
       }, 'tc-carol')).rejects.toMatchObject({ code: 'GAME_NOT_OWNER' })
+    } finally {
+      await fixture.dispose()
+    }
+  })
+})
+
+describe('feedback run ownership and visibility', () => {
+  it('fails loud with 503 when no kernel facts port is wired', async () => {
+    const fixture = await bootPlugin([pluginEntry(PACKAGE)])
+    try {
+      await fixture.createCharacter('bob')
+      await publishPlugin(fixture, PACKAGE, 'alice')
+      await expect(new PluginEconomyBook(fixture.writer, {}).reportFeedback('bob', {
+        offerName: PACKAGE, version: '1.0.0', runId: RUN, kind: 'bug', title: 'x', body: 'y',
+      }, 'fb-no-facts')).rejects.toMatchObject({ code: 'GAME_TRIAL_UNAVAILABLE', status: 503 })
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  it('refuses a report whose run does not exist', async () => {
+    const { fixture, book } = await sold()
+    try {
+      await expect(book.reportFeedback('bob', {
+        offerName: PACKAGE, version: '1.0.0', runId: 'run-missing', kind: 'bug', title: 'x', body: 'y',
+      }, 'fb-missing')).rejects.toMatchObject({ code: 'GAME_NOT_FOUND', details: { runId: 'run-missing' } })
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  it('refuses a report against a run whose goal another person created', async () => {
+    const { fixture, book } = await sold()
+    try {
+      fixture.runFacts.attach(RUN, 'bob', PACKAGE, '1.0.0')
+      await expect(book.reportFeedback('carol', {
+        offerName: PACKAGE, version: '1.0.0', runId: RUN, kind: 'bug', title: 'x', body: 'y',
+      }, 'fb-carol')).rejects.toMatchObject({
+        code: 'GAME_NOT_OWNER', details: { runId: RUN, expected: 'carol', actual: 'bob' },
+      })
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  it('refuses a report whose version differs from the run plugin fact', async () => {
+    const { fixture, book } = await sold()
+    try {
+      fixture.runFacts.attach(RUN, 'bob', PACKAGE, '1.0.0')
+      await expect(book.reportFeedback('bob', {
+        offerName: PACKAGE, version: '0.9.0', runId: RUN, kind: 'bug', title: 'x', body: 'y',
+      }, 'fb-version')).rejects.toMatchObject({ code: 'GAME_INVALID_INPUT', details: { runId: RUN } })
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  it('proves ownership through run.pluginScope and refuses a forged scope fact', async () => {
+    const { fixture, book } = await sold()
+    try {
+      fixture.runFacts.attach('run-scope-ok', 'bob', PACKAGE, '1.0.0', 'pluginScope')
+      const accepted = await book.reportFeedback('bob', {
+        offerName: PACKAGE, version: '1.0.0', runId: 'run-scope-ok', kind: 'bug', title: 'scope ok', body: 'y',
+      }, 'fb-scope-ok')
+      expect(accepted.reporter).toBe('bob')
+      fixture.runFacts.attach('run-scope-bad', 'bob', PACKAGE, '1.0.0', 'pluginScope')
+      fixture.runFacts.setFact('run-scope-bad', 'run.pluginScope', {
+        runId: 'run-scope-bad', personId: 'bob', installed: [{ packageName: PACKAGE, version: '0.9.0' }],
+      })
+      await expect(book.reportFeedback('bob', {
+        offerName: PACKAGE, version: '1.0.0', runId: 'run-scope-bad', kind: 'bug', title: 'forged', body: 'y',
+      }, 'fb-scope-bad')).rejects.toMatchObject({ code: 'GAME_INVALID_INPUT', details: { runId: 'run-scope-bad' } })
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  it('lets only the reporter, the verified author and the operator read a private report', async () => {
+    const { fixture, book } = await sold()
+    try {
+      const report = await bug(fixture, book, 'bob', 'fb-1')
+      expect((await book.feedbackFor({ personId: 'bob', canActForAny: false }, report.id)).id).toBe(report.id)
+      expect((await book.feedbackFor({ personId: 'alice', canActForAny: false }, report.id)).id).toBe(report.id)
+      expect((await book.feedbackFor({ personId: 'operator', canActForAny: true }, report.id)).id).toBe(report.id)
+      await expect(book.feedbackFor({ personId: 'carol', canActForAny: false }, report.id))
+        .rejects.toMatchObject({ code: 'GAME_NOT_OWNER' })
+      await expect(book.feedbackFor({ personId: 'bob', canActForAny: false }, 'feedback-missing'))
+        .rejects.toMatchObject({ code: 'GAME_NOT_FOUND' })
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  it('shares a report only as its reporter, idempotently, and the public view hides the run identity', async () => {
+    const { fixture, book } = await sold()
+    try {
+      const report = await bug(fixture, book, 'bob', 'fb-1')
+      expect(await book.publicFeedback(PACKAGE)).toHaveLength(0)
+      await expect(book.shareFeedback('carol', report.id, 'share-carol')).rejects.toMatchObject({ code: 'GAME_NOT_OWNER' })
+      const shared = await book.shareFeedback('bob', report.id, 'share-1')
+      expect(shared.visibility).toBe('public')
+      expect(shared.sharedAt).toBeGreaterThan(0)
+      const again = await book.shareFeedback('bob', report.id, 'share-2')
+      expect(again.sharedAt).toBe(shared.sharedAt)
+      const publicRows = await book.publicFeedback(PACKAGE)
+      expect(publicRows).toHaveLength(1)
+      expect(publicRows[0]).not.toHaveProperty('runId')
+      expect(publicRows[0]).not.toHaveProperty('trialId')
+      expect(publicRows[0]?.title).toBe('crashes on wide tables')
     } finally {
       await fixture.dispose()
     }
@@ -275,11 +392,13 @@ describe('test-case runs', () => {
       await fixture.createCharacter('alice')
       await fixture.createCharacter('bob')
       await publishPlugin(fixture, PACKAGE, 'alice')
+      fixture.runFacts.attach(RUN, 'bob', PACKAGE, '1.0.0')
       const report = await fixture.book.reportFeedback('bob', {
         offerName: PACKAGE, version: '1.0.0', runId: RUN, kind: 'bug', title: 'x', body: 'y',
       }, 'fb-1')
       const testCase = await fixture.book.createTestCase('alice', {
         offerName: PACKAGE, version: '1.0.0', feedbackId: report.id, steps: 's', expected: 'e',
+        assertions: validAssertions(),
       }, 'tc-1')
       await expect(fixture.book.startTestCaseRun('alice', testCase.id, 'tc-run'))
         .rejects.toMatchObject({ code: 'GAME_TRIAL_UNAVAILABLE', status: 503 })
@@ -294,6 +413,7 @@ describe('test-case runs', () => {
       const report = await bug(fixture, book, 'bob', 'fb-1')
       const testCase = await book.createTestCase('alice', {
         offerName: PACKAGE, version: '1.0.0', feedbackId: report.id, steps: 'wide table', expected: 'no crash',
+        assertions: validAssertions(),
       }, 'tc-1')
       await expect(book.startTestCaseRun('bob', testCase.id, 'tc-bob')).rejects.toMatchObject({ code: 'GAME_NOT_OWNER' })
       const started = await book.startTestCaseRun('alice', testCase.id, 'tc-start')
@@ -317,6 +437,7 @@ describe('test-case runs', () => {
       const report = await bug(fixture, book, 'bob', 'fb-1')
       const testCase = await book.createTestCase('alice', {
         offerName: PACKAGE, version: '1.0.0', feedbackId: report.id, steps: 'wide table', expected: 'no crash',
+        assertions: validAssertions(),
       }, 'tc-1')
       const started = await book.startTestCaseRun('alice', testCase.id, 'tc-start')
       await book.reportTestCaseOutcome({ testCaseId: testCase.id, runId: started.runId, status: 'completed', evidence: ['ok'], actual: 'ok' })
@@ -335,6 +456,7 @@ describe('test-case runs', () => {
       const report = await bug(fixture, book, 'bob', 'fb-1')
       const testCase = await book.createTestCase('alice', {
         offerName: PACKAGE, version: '1.0.0', feedbackId: report.id, steps: 'wide table', expected: 'no crash',
+        assertions: validAssertions(),
       }, 'tc-1')
       const started = await book.startTestCaseRun('alice', testCase.id, 'tc-start-boolean')
       await book.reportTestCaseOutcome({
@@ -346,6 +468,7 @@ describe('test-case runs', () => {
 
       const other = await book.createTestCase('alice', {
         offerName: PACKAGE, version: '1.0.0', feedbackId: report.id, steps: 'wide table v2', expected: 'no crash v2',
+        assertions: validAssertions(),
       }, 'tc-2')
       const failedRun = await book.startTestCaseRun('alice', other.id, 'tc-start-failed')
       await book.reportTestCaseOutcome({ testCaseId: other.id, runId: failedRun.runId, passed: false, evidence: ['tool returned an error'] })
@@ -361,6 +484,7 @@ describe('test-case runs', () => {
       const report = await bug(fixture, book, 'bob', 'fb-1')
       const testCase = await book.createTestCase('alice', {
         offerName: PACKAGE, version: '1.0.0', feedbackId: report.id, steps: 's', expected: 'e',
+        assertions: validAssertions(),
       }, 'tc-1')
       const first = await book.startTestCaseRun('alice', testCase.id, 'tc-start-1')
       await book.reportTestCaseOutcome({ testCaseId: testCase.id, runId: first.runId, status: 'stopped', evidence: ['deadline'] })
@@ -384,6 +508,7 @@ describe('test-case runs', () => {
       const report = await bug(fixture, book, 'bob', 'fb-current')
       const testCase = await book.createTestCase('alice', {
         offerName: PACKAGE, version: '1.0.0', feedbackId: report.id, steps: 's', expected: 'e',
+        assertions: validAssertions(),
       }, 'tc-current')
       const started = await book.startTestCaseRun('alice', testCase.id, 'tc-run-current')
       expect(started.version).toBe('1.1.0')
@@ -402,6 +527,7 @@ describe('test-case runs', () => {
       const report = await bug(fixture, book, 'bob', 'fb-broken')
       const testCase = await book.createTestCase('alice', {
         offerName: PACKAGE, version: '1.0.0', feedbackId: report.id, steps: 's', expected: 'e',
+        assertions: validAssertions(),
       }, 'tc-broken')
       await expect(book.startTestCaseRun('alice', testCase.id, 'tc-run-broken')).rejects.toMatchObject({ code: 'GAME_RULE_REFUSED' })
     } finally {

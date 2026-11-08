@@ -17,7 +17,7 @@
 import type { ConfigService } from '@veren/forum-config'
 import {
   asAttachmentId, domainError,
-  type AttachmentId, type MemberId, type Timestamp,
+  type ActorId, type AttachmentId, type Timestamp,
 } from '@veren/forum-domain'
 import type { AttachmentRow, MediaDeps } from './ports.ts'
 import {
@@ -60,7 +60,7 @@ export interface UploadDeps extends MediaDeps {
  */
 export async function uploadImage(
   deps: UploadDeps,
-  input: { readonly memberId: MemberId; readonly fileName: string; readonly bytes: Uint8Array },
+  input: { readonly memberId: ActorId; readonly fileName: string; readonly bytes: Uint8Array },
 ): Promise<UploadedImage> {
   const snapshot = await deps.config.snapshot()
   assertFileName(input.fileName)
@@ -89,7 +89,7 @@ export async function uploadImage(
 export async function uploadAttachment(
   deps: UploadDeps,
   input: {
-    readonly memberId: MemberId
+    readonly memberId: ActorId
     readonly fileName: string
     readonly id: string
     readonly bytes: Uint8Array
@@ -120,7 +120,7 @@ export async function uploadAttachment(
 
 /** What one upload request carries, as the checks and the row both read it. 一次上传请求携带的事实，供检查与行共同读取。 */
 interface UploadShape {
-  readonly memberId: MemberId
+  readonly memberId: ActorId
   readonly fileName: string
   readonly id: string
   readonly bytes: Uint8Array
@@ -190,7 +190,7 @@ function attachmentRowOf(
  */
 export async function updateDownloadScore(
   deps: MediaDeps,
-  input: { readonly memberId: MemberId; readonly attachmentId: AttachmentId; readonly downloadScore: number },
+  input: { readonly memberId: ActorId; readonly attachmentId: AttachmentId; readonly downloadScore: number },
 ): Promise<void> {
   assertDownloadScore(input.downloadScore)
   const row = await deps.attachments.find(input.attachmentId)

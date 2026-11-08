@@ -74,7 +74,7 @@ export async function publishArticleThrough(deps: ArticleDeps, input: PublishArt
 function articleDraftOf(input: PublishArticleInput, status: 'published' | 'pendingReview'): ArticleDraft {
   return {
     id: `a_${Math.random().toString(36).slice(2, 12)}` as ArticleId,
-    authorId: input.principal.memberId,
+    authorId: input.principal.authorId,
     title: input.title,
     summary: input.summary ?? '',
     content: input.content,

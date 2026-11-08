@@ -11,10 +11,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Context } from '@deepseek-ai/cordis';
+import { createScope } from '@deepseek-ai/dsh-scope';
 import * as Storage from '@deepseek-ai/dsh-storage';
 import * as StorageJson from '@deepseek-ai/dsh-storage-json';
 import * as StorageDomain from '@deepseek-ai/dsh-storage-domain';
-import { AgentPersonError, AgentPersonToken } from '../src/protocol.js';
+import { AGENT_PERSON_SERVICE, AgentPersonError, AgentPersonToken, PERSON_OWNER_PREFIX } from '../src/protocol.js';
 import { apply as AgentPersonPlugin, AgentPersonServiceToken } from '../src/index.js';
 import { PERSON_DOMAIN_NAME, personDomain } from '../src/domain.js';
 import type { AgentPersonService } from '../src/service.js';
@@ -205,5 +206,47 @@ describe('agent-person service on real storage | 真实存储上的 agent-person
       expect(facade).toBeDefined();
       expect(typeof (facade as { list?: unknown })?.list).toBe('function');
     } finally { await ctx.fiber.dispose() }
+  });
+
+  it('resolves the canonical person owner ref of one bound session | 解析已绑定会话的规范人归属', async () => {
+    const { ctx, service } = await boot();
+    try {
+      const person = await service.create({ name: 'Ada', professions: ['standard'] });
+      await service.bind('session-owner', person.id);
+      expect(await service.ownerOf('session-owner')).toBe(`${PERSON_OWNER_PREFIX}${person.id}`);
+    } finally { await ctx.fiber.dispose() }
+  });
+
+  it('refuses an unbound session with AGENT_PERSON_UNBOUND instead of falling back to the preset | 未绑会话抛 UNBOUND 而非退回预设', async () => {
+    const { ctx, service } = await boot();
+    try {
+      // 会话头钉着职业，但归属绝不能因此退成预设视图。
+      // The session header pins a profession, yet ownership must never degrade to the preset view.
+      await expect(service.ownerOf('session-unbound')).rejects.toMatchObject({
+        name: 'AgentPersonError',
+        code: AgentPersonError.Code.Unbound,
+        detail: { sessionId: 'session-unbound' },
+      });
+    } finally { await ctx.fiber.dispose() }
+  });
+
+  it('resolves the service from a real agent-scope child context | 从真实 agent 作用域子 ctx 可解析服务', async () => {
+    // tool 执行上下文是 agent 作用域的子 ctx；服务必须在其可见链上，否则「人优先」
+    // 永远取不到，每个工具都会静默降级。这条用例钉住该可见性。
+    // A tool executes in a child context of the agent scope; the service must be
+    // visible from it or "person first" never resolves and every tool silently
+    // degrades. This case pins that visibility.
+    const { ctx, service } = await boot();
+    const scope = createScope(ctx, 'agent-person-test-scope');
+    try {
+      const person = await service.create({ name: 'Ada', professions: ['standard'] });
+      await service.bind('session-scope', person.id);
+      const fromScope = scope.ctx.get(AGENT_PERSON_SERVICE);
+      expect(fromScope).toBeDefined();
+      expect(await fromScope?.ownerOf('session-scope')).toBe(`${PERSON_OWNER_PREFIX}${person.id}`);
+    } finally {
+      await scope.dispose();
+      await ctx.fiber.dispose();
+    }
   });
 });

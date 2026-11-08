@@ -133,7 +133,6 @@ function testsOf(): TestCaseView[] {
 
 /** Build the fresh state one stub starts from. 构造一个桩起始的全新状态。 */
 export function createStubState(personId: string): StubState {
-  let counter = 0
   const licenses: LicenseGrant[] = [
     {
       licenseId: 'license-1', personId: 'person_a', offerName: '@veren/game-tools', version: '1.1.0', orderId: 'order-1',
@@ -160,7 +159,7 @@ export function createStubState(personId: string): StubState {
   return {
     personId, offers: offersOf(), versions: versionsOf(), feedback: feedbackOf(), tests: testsOf(),
     licenses, orders, trials, claims,
-    nextId: prefix => { counter += 1; return `${prefix}-${String(counter)}` },
+    nextId: prefix => `${prefix}_${crypto.randomUUID()}`,
   }
 }
 

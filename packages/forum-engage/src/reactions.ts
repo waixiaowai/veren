@@ -17,7 +17,7 @@
 
 import {
   dayNameOf, domainError, isExpired,
-  type EntityKind, type MemberId, type Timestamp,
+  type ActorId, type EntityKind, type Timestamp,
 } from '@veren/forum-domain'
 import type { CheckInResult, EngageStore, FollowOutcome } from './ports.ts'
 
@@ -26,7 +26,7 @@ export interface ReactionOutcome {
   /** `true` when the relationship changed, so the caller emits an event. 关系发生改变（调用方应发事件）时为真。 */
   readonly changed: boolean
   /** The subject's author, for the notification the caller emits. 对象作者，供调用方发出通知。 */
-  readonly authorId: MemberId
+  readonly authorId: ActorId
 }
 
 /** The seams reactions need. 互动所需的接缝。 */
@@ -98,7 +98,7 @@ export async function unfavorite(deps: EngageDeps, input: ReactionInputWithoutCl
  * 调用方提供的互动字段；时钟来自依赖。
  */
 export interface ReactionInputWithoutClock {
-  readonly memberId: MemberId
+  readonly memberId: ActorId
   readonly targetKind: EntityKind
   readonly targetId: string
 }
@@ -116,7 +116,7 @@ export interface ReactionInputWithoutClock {
  */
 export async function follow(
   deps: EngageDeps,
-  input: { readonly followerId: MemberId; readonly targetId: MemberId },
+  input: { readonly followerId: ActorId; readonly targetId: ActorId },
 ): Promise<FollowOutcome> {
   if (input.followerId === input.targetId) throw domainError('不能关注自己')
   return deps.store.follow({ ...input, at: deps.now() })
@@ -131,7 +131,7 @@ export async function follow(
  */
 export async function unfollow(
   deps: EngageDeps,
-  input: { readonly followerId: MemberId; readonly targetId: MemberId },
+  input: { readonly followerId: ActorId; readonly targetId: ActorId },
 ): Promise<boolean> {
   return deps.store.unfollow(input)
 }
@@ -149,7 +149,7 @@ export async function unfollow(
  * @returns the check-in result.
  * @throws ForumError - generic when the member already checked in today (EG-7).
  */
-export async function checkIn(deps: EngageDeps, memberId: MemberId): Promise<CheckInResult> {
+export async function checkIn(deps: EngageDeps, memberId: ActorId): Promise<CheckInResult> {
   const now = deps.now()
   const result = await deps.store.checkIn(memberId, dayNameOf(now), now)
   if (result.alreadyCheckedIn) throw domainError('今日已签到')
@@ -196,7 +196,7 @@ export function streakAlive(latestDayName: string, at: Timestamp): boolean {
  */
 export async function fanOutToFollowers(
   deps: EngageDeps,
-  input: { readonly authorId: MemberId; readonly dataId: string; readonly dataType: string },
+  input: { readonly authorId: ActorId; readonly dataId: string; readonly dataType: string },
 ): Promise<void> {
   await deps.store.fanOut({ ...input, at: deps.now() })
 }
@@ -213,7 +213,7 @@ async function requireSubject(
   store: EngageStore,
   kind: EntityKind,
   id: string,
-): Promise<{ readonly authorId: MemberId }> {
+): Promise<{ readonly authorId: ActorId }> {
   const facts = await store.subject(kind, id)
   if (!facts.exists) throw domainError('目标内容不存在或已删除')
   return { authorId: facts.authorId }

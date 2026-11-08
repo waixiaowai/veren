@@ -15,7 +15,7 @@
 
 import { refuse } from '@veren/game-character'
 import type { GoalRow, Planner, RunPlan } from '@veren/game-kernel'
-import { licensePlanOf, type LicenseSource } from './license-plan.ts'
+import { licensePlanOf, type LicenseSnapshot, type LicenseSource } from './license-plan.ts'
 
 /** How the planner must behave when it cannot resolve a licensed plan. 无法解析授权计划时计划者的行为。 */
 export interface PlannerOptions {
@@ -29,30 +29,34 @@ export interface PlannerOptions {
   readonly allowDefaultPlan?: boolean
   /** Resolve one person's real plugin licences; absent means this deployment has no economy. 解析人物真实插件授权；缺失表示本部署没有经济。 */
   readonly licenses?: LicenseSource
+  /** Resolve one exact run's snapshot; a live seat wins over the person's bought licences. 解析某个确切运行的快照；进行中的席位优先于该人的已购授权。 */
+  readonly snapshotOfRun?: (runId: string, personId: string) => Promise<LicenseSnapshot | undefined>
   /** Where a missing seam is reported, besides the structured failure. 除结构化失败之外，缺失接缝的上报位置。 */
   readonly logger?: (message: string) => void
 }
 
 /** Build the acceptance and the plan of one dispatch. 构造一次派发的验收项与计划。 */
 export function plannerOf(defaultAcceptance: readonly string[], options: PlannerOptions = {}): Planner {
-  return { plan: async input => await planFor(input.goal, defaultAcceptance, options) }
+  return { plan: async input => await planFor(input.goal, input.run.id, defaultAcceptance, options) }
 }
 
 /** Resolve one goal's acceptance and plan from real licences. 从真实授权解析一个目标的验收项与计划。 */
 async function planFor(
-  goal: GoalRow, defaultAcceptance: readonly string[], options: PlannerOptions,
+  goal: GoalRow, runId: string, defaultAcceptance: readonly string[], options: PlannerOptions,
 ): Promise<{ readonly acceptance: readonly string[]; readonly plan: RunPlan }> {
   if (options.allowDefaultPlan === true) {
     options.logger?.(`game-runner: using the conservative default plan for ${goal.createdBy}; allowDefaultPlan is set`)
     return { acceptance: defaultAcceptance, plan: defaultPlan('game', []) }
   }
-  if (options.licenses === undefined) {
+  if (options.licenses === undefined && options.snapshotOfRun === undefined) {
     options.logger?.('game-runner: no plugin licence seam is composed; this run cannot be planned')
     throw refuse('GAME_PLAN_UNAVAILABLE', 'this deployment composes no character plugin economy, so a licensed plan cannot be resolved', {
       goalId: goal.id, personId: goal.createdBy, reason: 'no-plugin-economy',
     })
   }
-  const snapshot = await options.licenses(goal.createdBy)
+  const snapshot = options.snapshotOfRun === undefined
+    ? await options.licenses?.(goal.createdBy)
+    : await options.snapshotOfRun(runId, goal.createdBy)
   if (snapshot === undefined) {
     options.logger?.(`game-runner: no plugin licence snapshot for ${goal.createdBy}; this run cannot be planned`)
     throw refuse('GAME_PLAN_UNAVAILABLE', `no plugin licence snapshot answers for ${goal.createdBy}`, {

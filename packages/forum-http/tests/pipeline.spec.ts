@@ -31,6 +31,7 @@ function principalOf(permissions: readonly string[] = []): Principal {
   return {
     memberId: member, nickname: 'm', status: 'active', forbiddenUntil: 0, observedUntil: 0,
     roles: [], permissions, emailVerified: true, passwordSet: true,
+    person: { state: 'bound', personId: 'p_member' as never, name: 'm' },
   }
 }
 

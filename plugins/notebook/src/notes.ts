@@ -19,6 +19,7 @@
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import type { NoteFields, NoteKind, NotePatch, NoteRecord, NotebookErrorCode, NoteSummary, NoteView, OwnerView } from './types.ts'
 import type { NotebookTable } from './storage.ts'
+import { PERSON_OWNER_PREFIX, isPersonOwner, isLegacyOwner, ownerIdentity } from './owner.ts'
 
 /** Longest title accepted, in characters. */
 export const MAX_TITLE_CHARS = 200
@@ -58,15 +59,44 @@ export function mintNoteId(): string {
 /**
  * Refuse an empty owner before it reaches a storage key.
  * @param value - the owner a caller named.
- * @returns the trimmed preset id.
+ * @returns the trimmed owner ref (a person ref, or a readable legacy spelling).
  * @throws NotebookError when the owner is empty.
  */
 export function requireOwner(value: string): string {
   const owner = value.trim()
   if (owner === '') {
-    throw new NotebookError('notebook/input-invalid', 'a notebook is always read for one preset owner.')
+    throw new NotebookError('notebook/input-invalid', 'a notebook is always read for one owner.')
   }
   return owner
+}
+
+/**
+ * Require one writable (person) owner, refusing a legacy spelling.
+ *
+ * Reads accept both spellings so an upgrading deployment keeps every card. A
+ * write into a legacy box would file new data under a profession again, which is
+ * exactly what the move to people ownership retired. The refusal names the
+ * remedy — claim the box to a person — so a caller can act instead of guessing.
+ *
+ * 要求一个可写（人）归属，拒绝历史拼法。
+ *
+ * 读接受两种拼法，升级中的部署因此一张卡都不丢；往历史盒里写则等于又把新数据按职业归档，
+ * 而这正是「归属跟人」退役掉的做法。拒绝文案点名补救办法——把盒认领到一个人——调用方
+ * 因此能行动而不是瞎猜。
+ * @param value - the owner a caller named. 调用方给的归属。
+ * @returns the trimmed person owner ref. 去空白后的人归属引用。
+ * @throws NotebookError `notebook/legacy-owner-read-only` for a legacy spelling, or
+ *   `notebook/input-invalid` when the owner is empty. 历史拼法抛
+ *   `notebook/legacy-owner-read-only`；空归属抛 `notebook/input-invalid`。
+ */
+export function requireWritableOwner(value: string): string {
+  const owner = requireOwner(value)
+  if (isPersonOwner(owner)) return owner
+  throw new NotebookError(
+    'notebook/legacy-owner-read-only',
+    `${JSON.stringify(owner)} is a legacy profession-owned notebook, kept read-only after the move to people ownership; `
+      + 'claim it to a person first, then write.',
+  )
 }
 
 /**
@@ -206,12 +236,29 @@ export function findCards(table: NotebookTable<NoteRecord>, owner: string, query
 }
 
 /**
- * List every preset that has a notebook.
- * @param table - the notes table.
- * @param declared - preset ids the registry still declares.
- * @returns declared presets plus owners remembered only by their notes.
+ * List every box the deployment can show: one per known person, plus every
+ * legacy profession box the notes still remember.
+ *
+ * Persons come first so a person who has written nothing yet still sees their
+ * own empty box; legacy boxes are added from the data itself and never invented.
+ * A person-owned box whose person no longer exists stays listed with
+ * `declared: false` — the cards are still that person's and must not vanish.
+ *
+ * 列出部署能展示的全部盒：每个已知的人一只，加上笔记仍然记得的每只历史职业盒。
+ *
+ * 人排在前面，因此一张卡都没写过的人也看得到自己的空盒；历史盒只从数据本身补出，绝不
+ * 凭空造。人已不存在的「人归属」盒以 `declared: false` 继续列出——卡片仍属于那个人，
+ * 绝不能消失。
+ * @param table - the notes table. 笔记表。
+ * @param declaredPresets - preset ids the registry still declares, for legacy boxes. 名册仍声明的 preset id，供历史盒使用。
+ * @param persons - every person the deployment knows. 部署知道的全部人。
+ * @returns person boxes first, then legacy boxes, each sorted by id. 先人的盒、后历史盒，各自按 id 排序。
  */
-export function ownersOf(table: NotebookTable<NoteRecord>, declared: readonly string[]): OwnerView[] {
+export function ownersOf(
+  table: NotebookTable<NoteRecord>,
+  declaredPresets: readonly string[],
+  persons: readonly { readonly id: string; readonly name: string }[],
+): OwnerView[] {
   const counts = new Map<string, number>()
   const latest = new Map<string, string>()
   for (const record of table.all()) {
@@ -221,17 +268,32 @@ export function ownersOf(table: NotebookTable<NoteRecord>, declared: readonly st
     // ISO-8601 字符串按时间排序，因此直接 `>` 比较即可。
     if (seen === undefined || record.updatedAt > seen) latest.set(record.owner, record.updatedAt)
   }
-  const names = new Set<string>(declared)
-  for (const owner of counts.keys()) names.add(owner)
-  const declaredSet = new Set(declared)
-  return [...names]
-    .sort((left, right) => left.localeCompare(right))
-    .map(id => ({
-      id,
-      declared: declaredSet.has(id),
-      noteCount: counts.get(id) ?? 0,
-      lastActiveAt: latest.get(id) ?? '',
-    }))
+  const declaredSet = new Set(declaredPresets)
+  const personBoxes: OwnerView[] = persons.map(person => ({
+    id: `${PERSON_OWNER_PREFIX}${person.id}`,
+    kind: 'person',
+    name: person.name,
+    declared: true,
+    noteCount: counts.get(`${PERSON_OWNER_PREFIX}${person.id}`) ?? 0,
+    lastActiveAt: latest.get(`${PERSON_OWNER_PREFIX}${person.id}`) ?? '',
+  }))
+  const knownPersonIds = new Set(persons.map(person => person.id))
+  const extra: OwnerView[] = []
+  for (const [owner, noteCount] of counts) {
+    const legacy = isLegacyOwner(owner)
+    // 已登册的人由上面的名录给出；只补「人已不在」与全部历史盒。
+    // Roster persons came from the list above; add only gone persons and every legacy box.
+    if (!legacy && knownPersonIds.has(ownerIdentity(owner))) continue
+    extra.push({
+      id: owner,
+      kind: legacy ? 'legacy' : 'person',
+      declared: legacy ? declaredSet.has(ownerIdentity(owner)) : false,
+      noteCount,
+      lastActiveAt: latest.get(owner) ?? '',
+    })
+  }
+  const byId = (left: OwnerView, right: OwnerView): number => left.id.localeCompare(right.id)
+  return [...personBoxes.sort(byId), ...extra.sort(byId)]
 }
 
 /**

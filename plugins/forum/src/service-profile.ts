@@ -75,6 +75,10 @@ function accountDeps(source: DataSource | undefined, config: ConfigService): Par
     auth: createAuthGateway({ source: () => source?.manager, now: () => Date.now() }),
     profiles: createProfileStore(() => source?.manager, () => Date.now()),
     roles: createRoleSeam(() => source?.manager),
+    // Profile maintenance is a controller-side operation: it never authors
+    // content, so the person seam is deliberately unbound here.
+    // 资料维护是控制者侧操作：它从不创作内容，因此这里刻意不解析人。
+    persons: { personOf: async () => ({ state: 'refused', kind: 'personNotBound' }) },
     now: () => Date.now(),
   }
 }

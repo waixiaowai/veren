@@ -148,7 +148,7 @@ function publishInputOf(request: PublishRequest): Parameters<PublishService["pub
 function publishedFactsOf(request: PublishRequest, outcome: { readonly topicId: unknown, readonly status: string }) {
   return {
     topicId: String(outcome.topicId),
-    authorId: String(request.principal.memberId),
+    authorId: String(request.principal.authorId),
     kind: request.kind,
     title: request.title ?? "",
     content: request.content,

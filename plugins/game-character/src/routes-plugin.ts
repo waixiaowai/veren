@@ -142,7 +142,16 @@ export const PLUGIN_ROUTES: readonly Route[] = [
     const result = await service.plugins.purchase(personOf(req), text(req.body, 'offer'), text(req.body, 'version'), requestId(req.body))
     return { ...result, reused: result.alreadyOwned }
   } },
+  { method: 'GET', pattern: '/feedback', access: 'public', handle: async (service, req) => {
+    const offer = (req.query.get('offer') ?? '').trim()
+    if (offer === '') throw refuse('GAME_INVALID_INPUT', 'the public feedback list needs an offer name', { field: 'offer' })
+    return await service.plugins.publicFeedback(offer)
+  } },
+  { method: 'GET', pattern: '/feedback/:id', access: 'private', handle: async (service, req) => await service.plugins.feedbackFor(
+    { personId: req.principal.personId, canActForAny: req.principal.canActForAny }, req.params['id'] ?? '',
+  ) },
   { method: 'POST', pattern: '/feedback', access: 'private', handle: async (service, req) => await service.plugins.reportFeedback(personOf(req), feedbackInputOf(req.body), requestId(req.body)) },
+  { method: 'POST', pattern: '/feedback/:id/share', access: 'private', handle: async (service, req) => await service.plugins.shareFeedback(personOf(req), req.params['id'] ?? '', requestId(req.body)) },
   { method: 'POST', pattern: '/feedback/:id/ack', access: 'private', handle: async (service, req) => await service.plugins.actOnFeedback(personOf(req), req.params['id'] ?? '', 'ack', requestId(req.body), optionalText(req.body, 'resolution')) },
   { method: 'POST', pattern: '/feedback/:id/resolve', access: 'private', handle: async (service, req) => await service.plugins.actOnFeedback(personOf(req), req.params['id'] ?? '', 'resolve', requestId(req.body), optionalText(req.body, 'resolution')) },
   { method: 'POST', pattern: '/feedback/:id/close', access: 'private', handle: async (service, req) => await service.plugins.actOnFeedback(personOf(req), req.params['id'] ?? '', 'close', requestId(req.body), optionalText(req.body, 'resolution')) },

@@ -1,23 +1,28 @@
 /**
  * Test cases: a reproducible case that proves a fix. The offer author or the reporter of the
- * related feedback may write one; only the verified author may start its run, and the run is
- * started through the real runner port (503 without it) in an isolated workspace. The status is
- * written only from the runner's terminal callback: completed -> pass, failed -> fail, stopped
- * -> back to draft. A buyer or a model can therefore neither start a case run nor fake a result.
+ * related feedback may write one, and every case names the exact offer version it runs against;
+ * only the verified author may start that run, through the real runner port (503 without it) in
+ * an isolated workspace. A case created without executable assertions lands as `needs-review`
+ * with `manual=1`: it can neither run nor prove a fix until a human writes real assertions. The
+ * status is written only from the runner's terminal callback: completed -> pass, failed -> fail,
+ * stopped -> back to draft, needs-review -> manual review.
  *
- * 测试案例：证明修复的可复现案例。商品作者或相关反馈的报告者可以编写；只有已认证作者可以启动运行，运行经真实
- * 运行器端口在隔离工作区启动（未接即 503）。状态只由运行器终局回调写入：completed→pass、failed→fail、
- * stopped→回到 draft。因此买方或模型既不能启动案例运行，也不能伪造结果。
+ * 测试案例：证明修复的可复现案例。商品作者或相关反馈的报告者可编写，每个案例点名它运行的确切商品版本；只有已认证
+ * 作者能经真实运行器端口启动该运行（未接即 503），并在隔离工作区执行。未带可执行断言的案例落为 `needs-review`
+ * 且 `manual=1`：在人工补上真实断言前既不可运行也不可证明修复。状态只由运行器终局回调写入：completed→pass、
+ * failed→fail、stopped→回 draft、needs-review→人工复核。
  *
  * @module @veren/game-character/plugin-testcases
  */
 
 import type { EntityManager } from '@veren/orm'
+import {
+  assertionsAreMachineCheckable, parseAssertions, type TestCaseAssertion,
+} from '@veren/game-domain'
 import { PluginTestCaseSchema, type PluginTestCaseEntity } from './entities.ts'
 import { refuse, requireText } from './errors.ts'
 import { readOffer } from './plugin-drafts.ts'
 import { requireVerifiedAuthor } from './plugin-claims.ts'
-import { currentVersionWithin } from './plugin-publishing.ts'
 import { feedbackOf } from './plugin-feedback.ts'
 import { runnerInputOf, type TrialRunnerPort } from './plugin-run-port.ts'
 import type { AtomicWriter } from './tx.ts'
@@ -37,23 +42,24 @@ export interface TestCaseInput {
   readonly feedbackId?: string
   readonly steps: string
   readonly expected: string
+  /** Executable assertions as an array or a JSON string; absent means a manual needs-review case. 可执行断言（数组或 JSON 字符串）；缺失即人工复核案例。 */
+  readonly assertions?: unknown
 }
 
 /**
  * What the runner reports when a test-case run reaches a terminal state. The frozen runner
  * seam sends the terminal `status`; the earlier runner build sends only `passed`, so both are
- * accepted here: `completed`/`passed:true` maps to pass, `failed`/`passed:false` to fail, and
- * `stopped` back to draft so the case can be rerun. Accepting both is what keeps a real
- * completed test case from staying `draft` when the runner only sends its boolean verdict.
- * 运行器回报测试案例终局的内容。冻结接缝发送终局 `status`；早期运行器构建只发 `passed`，因此这里两者都接受：
- * `completed`/`passed:true` 映射 pass，`failed`/`passed:false` 映射 fail，`stopped` 回到 draft 以便重跑。
- * 两者都接受，正是为了避免真实已完成的测试案例在运行器只发布尔结论时停留在 `draft`。
+ * accepted here: `completed`/`passed:true` maps to pass, `failed`/`passed:false` to fail,
+ * `stopped` back to draft, and `needs-review` to the manual review status.
+ * 运行器回报测试案例终局的内容。冻结接缝发送终局 `status`；早期运行器构建只发 `passed`，因此两者都接受：
+ * `completed`/`passed:true` 映射 pass，`failed`/`passed:false` 映射 fail，`stopped` 回到 draft，
+ * `needs-review` 映射到人工复核状态。
  */
 export interface TestCaseOutcome {
   readonly testCaseId: string
   readonly runId: string
   /** The frozen terminal status; preferred when present. 冻结终局状态；存在时优先。 */
-  readonly status?: 'completed' | 'failed' | 'stopped'
+  readonly status?: 'completed' | 'failed' | 'stopped' | 'needs-review'
   /** The earlier runner's boolean verdict; used when `status` is absent. 早期运行器的布尔结论；`status` 缺失时使用。 */
   readonly passed?: boolean
   readonly actual?: string
@@ -71,18 +77,30 @@ export interface TestCaseView {
   readonly steps: string
   readonly expected: string
   readonly actual: string
+  readonly assertions: readonly TestCaseAssertion[]
+  readonly manual: boolean
   readonly status: string
   readonly runId: string
   readonly goalId: string
   readonly createTime: number
 }
 
-/** Map one case row onto its view. 把案例行映射为视图。 */
+/** Map one case row onto its view; stored assertions are re-parsed and a broken row reads as none. 把案例行映射为视图；存储断言重新解析，坏行读作无断言。 */
 export function testCaseViewOf(row: PluginTestCaseEntity): TestCaseView {
   return {
     id: row.id, offerName: row.offer_name, version: row.version, feedbackId: row.feedback_id,
     authorPerson: row.author_person, steps: row.steps, expected: row.expected, actual: row.actual,
+    assertions: storedAssertionsOf(row.assertions_json), manual: Number(row.manual) === 1,
     status: row.status, runId: row.run_id, goalId: row.goal_id, createTime: Number(row.create_time),
+  }
+}
+
+/** Parse stored assertion JSON, reading a broken row as no assertions. 解析存储断言 JSON，坏行读作无断言。 */
+function storedAssertionsOf(text: string): readonly TestCaseAssertion[] {
+  try {
+    return parseAssertions(JSON.parse(text) as unknown)
+  } catch {
+    return []
   }
 }
 
@@ -108,9 +126,52 @@ async function mayWriteCase(manager: EntityManager, actor: string, input: TestCa
   }
 }
 
+/** The stored shape of one case's assertions plus whether it is a manual case. 一个案例断言的存储形状以及它是否为人工案例。 */
+interface ParsedCaseAssertions {
+  readonly assertions: readonly TestCaseAssertion[]
+  readonly assertionsJson: string
+  readonly status: 'draft' | 'needs-review'
+  readonly manual: number
+}
+
+/** Parse the declared assertions: absent means needs-review, malformed means 422. 解析声明的断言：缺失即 needs-review，非法即 422。 */
+function parsedAssertionsOf(input: TestCaseInput): ParsedCaseAssertions {
+  if (input.assertions === undefined) {
+    return { assertions: [], assertionsJson: '[]', status: 'needs-review', manual: 1 }
+  }
+  const declared = input.assertions
+  let value: unknown = declared
+  if (typeof declared === 'string') {
+    try {
+      value = JSON.parse(declared) as unknown
+    } catch {
+      throw refuse('GAME_INVALID_INPUT', 'assertions must be a JSON array when sent as a string', { field: 'assertions' })
+    }
+  }
+  let assertions: readonly TestCaseAssertion[]
+  try {
+    assertions = parseAssertions(value)
+  } catch (error: unknown) {
+    throw refuse('GAME_INVALID_INPUT', error instanceof Error ? error.message : 'invalid assertions', { field: 'assertions' })
+  }
+  if (!assertionsAreMachineCheckable(assertions)) {
+    throw refuse('GAME_INVALID_INPUT', 'a test case needs at least one machine-checkable assertion', { field: 'assertions' })
+  }
+  return { assertions, assertionsJson: JSON.stringify(assertions), status: 'draft', manual: 0 }
+}
+
+/** Refuse a second case for the same feedback and version; the unique index backs this too. 拒绝同一反馈同一版本的第二案例；唯一索引同样兜底。 */
+async function assertUniqueCase(manager: EntityManager, feedbackId: string, version: string): Promise<void> {
+  if (feedbackId === '') return
+  const rows = await manager.getRepository(PluginTestCaseSchema).findBy({ feedback_id: feedbackId, version })
+  if (rows.length > 0) {
+    throw refuse('GAME_CONFLICT', `feedback ${feedbackId} already has a ${version} test case`, { feedbackId, version })
+  }
+}
+
 /**
- * Write one draft test case for a public offer version.
- * 为一个公开商品版本写一个草稿测试案例。
+ * Write one test case for an exact offer version; the author or the feedback reporter may write it.
+ * 为一个确切商品版本写测试案例；商品作者或反馈报告者可以编写。
  * @param deps - the writer, clock and id factory.
  * @param actor - the offer author or the feedback reporter.
  * @param input - the case.
@@ -134,11 +195,15 @@ async function createCore(
   deps: PluginTestCaseDeps, manager: EntityManager, actor: string, input: TestCaseInput,
 ): Promise<TestCaseView> {
   await mayWriteCase(manager, actor, input)
+  const parsed = parsedAssertionsOf(input)
+  const feedbackId = input.feedbackId ?? ''
+  await assertUniqueCase(manager, feedbackId, input.version)
   const now = deps.now()
   const row: PluginTestCaseEntity = {
     id: deps.newId('testcase'), offer_name: input.offerName, version: input.version,
-    feedback_id: input.feedbackId ?? '', author_person: actor, steps: input.steps, expected: input.expected,
-    actual: '', status: 'draft', run_id: '', goal_id: '', create_time: now, update_time: now,
+    feedback_id: feedbackId, author_person: actor, steps: input.steps, expected: input.expected,
+    actual: '', assertions_json: parsed.assertionsJson, manual: parsed.manual,
+    status: parsed.status, run_id: '', goal_id: '', create_time: now, update_time: now,
   }
   await manager.getRepository(PluginTestCaseSchema).insert({ ...row })
   return testCaseViewOf(row)
@@ -147,10 +212,10 @@ async function createCore(
 /**
  * Start one real run for one case as its verified author; a repeated request replays the run
  * already bound to the case, a live/pass/fail case is not restarted, and a draft case (including
- * one whose previous run was stopped or whose outcome never landed) starts a fresh run. No port
- * means 503.
- * 作为已认证作者为一个案例启动一次真实运行；重复请求重放已绑定的运行，running/pass/fail 案例不重开，
- * draft 案例（上一轮被停止或结果未落库）开新运行。端口缺失即 503。
+ * one whose previous run was stopped or whose outcome never landed) starts a fresh run at the
+ * case's own exact version. A needs-review case cannot run. No port means 503.
+ * 作为已认证作者为一个案例启动一次真实运行；重复请求重放已绑定的运行，running/pass/fail 案例不重开，draft 案例
+ * （上一轮被停止或结果未落库）以案例自己的确切版本开新运行。needs-review 案例不可运行。端口缺失即 503。
  * @param deps - the writer, clock, id factory and runner port.
  * @param actor - the verified author.
  * @param testCaseId - the case.
@@ -186,15 +251,18 @@ async function startRunCore(
   return testCaseViewOf(row)
 }
 
-/** Ask the runner for the case run, then bind its real ids; a case run starts at most once until it is stopped. 向运行器请求案例运行再绑定真实 id；案例停止前最多启动一次。 */
+/** Ask the runner for the case run at the case's own version, then bind its real ids. 以案例自己的版本向运行器请求运行，再绑定真实 id。 */
 async function startOnRunner(deps: PluginTestCaseDeps, testCase: TestCaseView): Promise<TestCaseView> {
   const runner = deps.runner
   if (runner === undefined) throw refuse('GAME_TRIAL_UNAVAILABLE', 'no real runner is wired, so a test-case run cannot start', { testCaseId: testCase.id })
+  if (testCase.status === 'needs-review' || testCase.manual) {
+    throw refuse('GAME_RULE_REFUSED', `test case ${testCase.id} needs human review before it can run`, { testCaseId: testCase.id })
+  }
   const manager = deps.writer.source.manager
-  const resolved = await currentVersionWithin(manager, testCase.offerName, testCase.version)
   const input = await runnerInputOf(manager, {
     kind: 'testcase', testCaseId: testCase.id, personId: testCase.authorPerson, offerName: testCase.offerName,
-    version: resolved.version, workspace: `testcases/${testCase.authorPerson}/${testCase.id}`,
+    version: testCase.version, workspace: `testcases/${testCase.authorPerson}/${testCase.id}`,
+    assertions: testCase.assertions,
   })
   const started = await runner.startTrial(input)
   if (typeof started.runId !== 'string' || started.runId.trim() === '') {
@@ -202,18 +270,17 @@ async function startOnRunner(deps: PluginTestCaseDeps, testCase: TestCaseView): 
   }
   const row = await testCaseOf(manager, testCase.id)
   if (row === undefined) throw refuse('GAME_NOT_FOUND', `no test case ${testCase.id}`, { testCaseId: testCase.id })
-  const running: PluginTestCaseEntity = { ...row, version: resolved.version, run_id: started.runId, goal_id: started.goalId, status: 'running', update_time: deps.now() }
+  const running: PluginTestCaseEntity = { ...row, run_id: started.runId, goal_id: started.goalId, status: 'running', update_time: deps.now() }
   await manager.getRepository(PluginTestCaseSchema).save(running)
   return testCaseViewOf(running)
 }
 
 /**
  * Record one terminal case outcome the runner observed; only this writes pass/fail, and a
- * repeated callback is a no-op after the first terminal write. Both the frozen `status` shape
- * and the earlier runner's `passed` boolean are accepted, so a completed real run always lands
- * as `pass` instead of silently staying `draft`.
- * 记录运行器观察到的一次案例终局结果；只有它写入 pass/fail，重复回调在第一次终局写入后不再生效。冻结的
- * `status` 形状与早期运行器的 `passed` 布尔都接受，因此真实完成的运行一定会落成 `pass`，不会静默停在 `draft`。
+ * repeated callback is a no-op after the first terminal write. `needs-review` stays a manual
+ * case (`manual=1`) and may later be replaced by a real verdict.
+ * 记录运行器观察到的一次案例终局结果；只有它写入 pass/fail，重复回调在第一次终局写入后不再生效。`needs-review`
+ * 保持人工案例（`manual=1`），之后可被真实结论取代。
  * @param deps - the writer and clock.
  * @param outcome - the case, run id, terminal status or boolean verdict, actual result, evidence and failure log.
  */
@@ -227,8 +294,10 @@ export async function reportTestCaseOutcome(
     throw refuse('GAME_CONFLICT', `test case ${outcome.testCaseId} belongs to run ${row.run_id}, not ${outcome.runId}`, { testCaseId: outcome.testCaseId })
   }
   if (row.status === 'pass' || row.status === 'fail') return
+  const status = caseStatusOf(outcome)
   const next: PluginTestCaseEntity = {
-    ...row, status: caseStatusOf(outcome), run_id: outcome.runId === '' ? row.run_id : outcome.runId,
+    ...row, status, run_id: outcome.runId === '' ? row.run_id : outcome.runId,
+    manual: status === 'needs-review' ? 1 : row.manual,
     actual: JSON.stringify({ actual: outcome.actual ?? '', evidence: outcome.evidence, failureLog: outcome.failureLog ?? '' }),
     update_time: deps.now(),
   }
@@ -240,6 +309,7 @@ function caseStatusOf(outcome: TestCaseOutcome): string {
   if (outcome.status !== undefined) {
     if (outcome.status === 'completed') return 'pass'
     if (outcome.status === 'failed') return 'fail'
+    if (outcome.status === 'needs-review') return 'needs-review'
     return 'draft'
   }
   if (outcome.passed !== undefined) return outcome.passed ? 'pass' : 'fail'

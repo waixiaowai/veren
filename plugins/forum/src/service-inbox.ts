@@ -15,7 +15,8 @@
  */
 
 import type { DataSource } from '@veren/orm'
-import { domainError, type MemberId } from '@veren/forum-domain'
+import type { Principal } from '@veren/forum-access'
+import { domainError, type ActorId } from '@veren/forum-domain'
 
 /** The messages table as the store registers it. 存储注册的消息表名。 */
 const TABLE = 'Message'
@@ -97,7 +98,7 @@ export const INBOX_HANDLERS: Readonly<Record<string, (
   input: { readonly principal: { readonly memberId: string } | null, readonly params: Readonly<Record<string, string>> },
   service: { inboxWrite: (action: 'all' | 'one', memberId: string, id?: string) => Promise<unknown> },
 ) => Promise<unknown>>> = {
-  'user.markAllRead': async (input, service) => await service.inboxWrite('all', String(input.principal?.memberId ?? '')),
+  'user.markAllRead': async (input, service) => await service.inboxWrite('all', String(input.principal?.authorId ?? '')),
   'user.markRead': async (input, service) =>
-    await service.inboxWrite('one', String(input.principal?.memberId ?? ''), input.params.id),
+    await service.inboxWrite('one', String(input.principal?.authorId ?? ''), input.params.id),
 }

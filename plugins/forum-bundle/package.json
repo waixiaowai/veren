@@ -29,8 +29,9 @@
   "scripts": {
     "test": "vitest run --no-fsModuleCache"
   },
-  "_comment_dependencies": "Member packages use workspace ranges, which is what a published bundle needs. The bundle also depends on @veren/app-host-bundle: that bundle owns every application-framework loader row, so the reconciliation installs the framework layer from this dependency instead of this patch re-inserting those rows (G1 dedup contract). The host service reaches the sixteen @veren/forum-* domain packages transitively through its own dependencies, so the bundle names only the three rows it inserts.",
+  "_comment_dependencies": "Member packages use workspace ranges, which is what a published bundle needs. The bundle depends on @veren/app-host-bundle (framework loader rows stay owned by that single bundle, G1 dedup contract) and on @veren/agent-person-bundle: reconciliation installs the agent-person rows before this patch's rows, so the forum's author identity is active before ForumService.init. The host service reaches the sixteen @veren/forum-* domain packages transitively through its own dependencies, so the bundle names only the four rows it inserts.",
   "dependencies": {
+    "@veren/agent-person-bundle": "workspace:^",
     "@veren/app-host-bundle": "workspace:^",
     "@veren/forum": "workspace:^",
     "@veren/forum-app": "workspace:^",

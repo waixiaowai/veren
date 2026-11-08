@@ -14,9 +14,24 @@
  * @module @veren/forum-access/guard
  */
 
-import { ForumError, type MemberId } from '@veren/forum-domain'
+import { ForumError, type ActorId, type MemberId, type PersonId } from '@veren/forum-domain'
 import { codedRouteOf, isMemberRoute } from './member-routes.ts'
 import type { PermissionGroup } from './permissions.ts'
+
+/**
+ * How the request's agent-person binding resolved.
+ *
+ * A principal always exists for a logged-in controller, but a write is only
+ * attributable when a live, non-departed agent-person is bound to the page
+ * session. The refusal is carried as data rather than thrown during identity
+ * resolution: public read routes resolve a principal too, and they must never
+ * fail because a guest has no person.
+ * 一次请求的智能体人绑定如何解析。已登录的控制者总有主体，但只有当一个在职、未离职的人绑定到页面会话时，写入才
+ * 有归属。拒绝以数据携带而不是在身份解析时抛出：公开读路由也会解析主体，绝不能因为访客没有人而失败。
+ */
+export type PersonBinding =
+  | { readonly state: 'bound', readonly personId: PersonId, readonly name: string, readonly avatarUrl?: string }
+  | { readonly state: 'refused', readonly kind: 'personNotBound' | 'personDeparted' }
 
 /**
  * The identity-and-permission snapshot a request carries.
@@ -42,6 +57,21 @@ export interface Principal {
   readonly emailVerified: boolean
   /** Whether a password has ever been set; absent for third-party sign-ups. 是否已设置密码；第三方注册缺失。 */
   readonly passwordSet: boolean
+  /**
+   * The author axis: the agent-person bound to this page session. The
+   * controller-side `memberId` above never authors content.
+   * 作者轴：绑定到本页会话的智能体人。上面的控制者侧 `memberId` 永不作为内容作者。
+   */
+  readonly person: PersonBinding
+  /**
+   * The id every write stores as its author. Derived once from `person` by the
+   * account module, so the fifteen write sites and the domain packages all
+   * read one field instead of each narrowing the binding state. Empty when no
+   * person is bound — the guard refuses such a write first.
+   * 每次写入所存的作者 id。由账号模块从 `person` 派生一次，使十五个写点与领域包都读同一个字段，而不是各自收窄
+   * 绑定状态。未绑定人为空串——守卫会先拒绝这样的写入。
+   */
+  readonly authorId: PersonId
 }
 
 /** The code that identifies the site owner and short-circuits every judgement. 标识站长并短路一切判定的角色编码。 */
@@ -88,11 +118,11 @@ export function can(principal: Principal | null, code: string): boolean {
  * @param code - the permission code that governs the action.
  * @returns true when the action is allowed.
  */
-export function canManageOwned(principal: Principal | null, ownerId: MemberId, code: string): boolean {
+export function canManageOwned(principal: Principal | null, ownerId: ActorId, code: string): boolean {
   if (principal === null) return false
   if (principal.status !== 'active') return false
   if (isOwner(principal)) return true
-  if (principal.memberId === ownerId) return principal.permissions.includes(code)
+  if (principal.authorId === ownerId) return principal.permissions.includes(code)
   return principal.permissions.includes(code)
 }
 
@@ -110,6 +140,47 @@ export function notLogin(): ForumError {
  */
 export function noPermission(): ForumError {
   return new ForumError('noPermission', '没有操作权限')
+}
+
+/**
+ * Read a write's author id, narrowing away the "no person" case.
+ *
+ * The guard has already refused an unbound write, so reaching a store with an
+ * empty author id is an assembly defect: fail loudly rather than writing a row
+ * that belongs to nobody.
+ * 读取写入的作者 id，收窄掉「没有人」的情形。守卫已拒绝未绑定的写入，因此带着空作者 id 到达存储属于装配缺陷：
+ * 响亮失败，而不是写一条不归属任何人的行。
+ * @param principal - the resolved principal.
+ * @returns the branded person id.
+ * @throws Error - when no person is bound.
+ */
+export function requireAuthorId(principal: Principal | null): PersonId {
+  if (principal === null || principal.authorId === '') {
+    throw new Error('forum: a write reached the store with no bound agent-person')
+  }
+  return principal.authorId
+}
+
+/** The copy each person-binding refusal shows. 每种人绑定拒绝的用户可见文案。 */
+const PERSON_REFUSAL_COPY: Readonly<Record<'personNotBound' | 'personDeparted', string>> = {
+  personNotBound: '请先选择要使用的智能体人',
+  personDeparted: '该智能体人已离职，无法继续发表',
+}
+
+/**
+ * Refuse a write that has no attributable agent-person.
+ *
+ * Reads are deliberately unaffected: a guest, an unbound controller and a
+ * departed person may all read public content. Only a write needs an author.
+ * 拒绝没有可归属智能体人的写入。读操作刻意不受影响：访客、未绑定的控制者、已离职的人都能读公开内容；只有写需要作者。
+ * @param principal - the resolved principal, or `null` for a guest.
+ * @param method - the request method.
+ * @throws ForumError - `1005` when unbound, `1006` when departed.
+ */
+export function assertPersonForWrite(principal: Principal | null, method: 'GET' | 'POST'): void {
+  if (principal === null || method !== 'POST') return
+  if (principal.person.state === 'bound') return
+  throw new ForumError(principal.person.kind, PERSON_REFUSAL_COPY[principal.person.kind])
 }
 
 /** One entry of the method-plus-path permission map. 权限映射表的一条：方法加路径。 */
@@ -277,6 +348,10 @@ function matches(pattern: string, path: string): boolean {
  * @throws ForumError - `1` when not logged in, `2` when not allowed.
  */
 export function guard(principal: Principal | null, method: 'GET' | 'POST', path: string): void {
+  // 写的作者轴优先于权限判定：没有可归属的人时，即便持有运营台权限码也不能代写。
+  // The write's author axis precedes permission: without an attributable person even a
+  // console permission code cannot author content on someone's behalf.
+  assertPersonForWrite(principal, method)
   // 社区侧带权限码的路由（置顶、推荐）不在运营台前缀下，运营台规则表覆盖不到它们。
   // Community-side routes that carry their own code (pin, recommend) live outside the console
   // prefix, so the console rule table cannot cover them.

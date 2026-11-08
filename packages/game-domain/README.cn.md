@@ -26,6 +26,9 @@
 | `plugin-economy` | 商品词汇（`ToolRef`、`SkillSpec`、`PermissionSpec`、`OfferVersionSpec`、`OfferPolicy`、`PluginOffer`、`LicenseGrant`、`TrialLimits`）、`validateOffer`、`trialLimits`，以及出生工具表 `baseTools` / `HOST_BASE_TOOLS` |
 | `plugin-plan` | `planFor` → `ExecutionPlanV2`：出生工具 ∪ 已授权工具、职业步骤 ∪ 技能步骤、验收 ∪ 技能检查、累加的预算加成、`risk:<skillId>` 与顺序无关的指纹；另含职业基线 `PROFESSION_STEPS` / `baseSteps` 与 `TOKENS_PER_FOCUS` |
 | `plugin-upgrade` | `upgradeOptions`：授权持有者可迁移到哪个更新版本、依据是什么，以及下架绝不收回授权 |
+| `plugin-snapshot` | `PackageSnapshot` / `PackageFileFact`、`contentHashOf` 与 `snapshotMatches`：已授权运行在加载前校验的不可变内容身份 |
+| `plugin-testcase` | `AssertionExpect` / `TestCaseAssertion`（`tool-result` / `file` / `host-fact`）、`parseAssertions`、`assertionsAreMachineCheckable` 与 `evaluateExpect` |
+| `plugin-studio` | `StudioLicenseGrant` / `StudioMembership` 与 `effectiveStudioGrants`：成员可用的、仍生效的共享授权及其来源 |
 
 需要知道的语义：
 
@@ -36,6 +39,10 @@
   `声明工具 − TRIAL_DENIED_TOOLS`。
 - `upgradeOptions(licenses, versions)` 遵循 SemVer：同主版本迁移免费、跨主版本需新购、下架绝不收回授权。
 - `SkillSpec.budgetBonusBp` 是累加到基础预算上的加成基点。
+- 快照哈希按路径顺序覆盖 `${path}\0${sha256}\n`，因此文件顺序无关，任何内容变化都会改变哈希。
+- `parseAssertions` 是严格的：未知 kind、缺字段、非法正则或空期望都会以稳定前缀 `invalid-assertions` 拒绝；
+  什么都不检查的 `file` 断言不算机器可检。
+- 工作室授权只在授权仍 active 且此人当前仍是成员时生效；它带 `sharedFrom` 来源，绝不会变成个人授权。
 
 ```ts
 import { planFor, validateOffer, type PlanInputV2 } from '@veren/game-domain'

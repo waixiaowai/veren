@@ -28,6 +28,7 @@
   },
   "dependencies": {
     "@veren/agent-person": "workspace:^",
+    "@veren/agent-person-bundle": "workspace:^",
     "@veren/game-kernel": "workspace:^",
     "@veren/game-runner": "workspace:^",
     "@veren/game-character": "workspace:^",

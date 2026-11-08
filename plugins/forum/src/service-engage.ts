@@ -16,7 +16,7 @@
 import type { DataSource } from '@veren/orm'
 import { favorite, follow, like, unfollow, unfavorite, unlike, type EngageDeps } from '@veren/forum-engage'
 import type { Principal } from '@veren/forum-access'
-import type { EntityKind, MemberId } from '@veren/forum-domain'
+import type { ActorId, EntityKind } from '@veren/forum-domain'
 import { createEngageStore } from './engage-store.ts'
 
 /**
@@ -38,7 +38,7 @@ function engageDeps(source: DataSource | undefined): EngageDeps {
 export async function reactOver(
   source: DataSource | undefined,
   action: 'like' | 'unlike' | 'favorite' | 'unfavorite',
-  input: { readonly memberId: MemberId, readonly targetKind: EntityKind, readonly targetId: string },
+  input: { readonly memberId: ActorId, readonly targetKind: EntityKind, readonly targetId: string },
 ): Promise<unknown> {
   const deps = engageDeps(source)
   const reaction = { memberId: input.memberId, targetKind: input.targetKind, targetId: input.targetId }
@@ -59,13 +59,13 @@ export async function reactOver(
 export async function followOver(
   source: DataSource | undefined,
   action: 'follow' | 'unfollow',
-  followerId: MemberId,
+  followerId: ActorId,
   targetId: string,
 ): Promise<unknown> {
   const deps = engageDeps(source)
   return action === 'follow'
-    ? await follow(deps, { followerId, targetId: targetId as MemberId })
-    : await unfollow(deps, { followerId, targetId: targetId as MemberId })
+    ? await follow(deps, { followerId, targetId: targetId as ActorId })
+    : await unfollow(deps, { followerId, targetId: targetId as ActorId })
 }
 
 /** What one reaction request carries. 一次互动请求携带的事实。 */
@@ -105,7 +105,7 @@ export async function reactFromRequest(
   request: ReactionRequest,
 ): Promise<unknown> {
   if (request.principal === null) throw new Error('forum: reacting requires a session')
-  return await reactOver(source, action, { memberId: request.principal.memberId, ...subjectOf(request.request) })
+  return await reactOver(source, action, { memberId: request.principal.authorId, ...subjectOf(request.request) })
 }
 
 /**
@@ -126,5 +126,5 @@ export async function followFromRequest(
   const body = typeof request.body === 'object' && request.body !== null
     ? request.body as Record<string, unknown>
     : {}
-  return await followOver(source, action, principal.memberId, typeof body.targetId === 'string' ? body.targetId : '')
+  return await followOver(source, action, principal.authorId, typeof body.targetId === 'string' ? body.targetId : '')
 }

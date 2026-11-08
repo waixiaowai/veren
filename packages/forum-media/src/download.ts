@@ -19,7 +19,7 @@
 import type { ConfigService } from '@veren/forum-config'
 import {
   asAttachmentId, asTopicId, domainError,
-  type AttachmentId, type MemberId, type Timestamp, type TopicId,
+  type ActorId, type AttachmentId, type Timestamp, type TopicId,
 } from '@veren/forum-domain'
 import type { AttachmentRow, AttachmentStore } from './ports.ts'
 
@@ -55,7 +55,7 @@ export interface DownloadGrant {
  */
 export async function downloadAttachment(
   deps: DownloadDeps,
-  input: { readonly memberId: MemberId; readonly attachmentId: AttachmentId },
+  input: { readonly memberId: ActorId; readonly attachmentId: AttachmentId },
 ): Promise<DownloadGrant> {
   const attachment = await readableAttachment(deps, input.attachmentId)
   const now = deps.now()
@@ -131,6 +131,6 @@ async function readableAttachment(deps: DownloadDeps, attachmentId: AttachmentId
  * @param memberId - the member.
  * @returns true when the uploader downloads their own file, or the price is zero.
  */
-function isFreeFor(attachment: AttachmentRow, memberId: MemberId): boolean {
+function isFreeFor(attachment: AttachmentRow, memberId: ActorId): boolean {
   return attachment.uploaderId === memberId || attachment.downloadScore <= 0
 }

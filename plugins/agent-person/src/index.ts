@@ -20,7 +20,7 @@ import { AgentPersonService, AgentPersonServiceToken } from './service.js';
 import type {} from '@deepseek-ai/dsh-storage-domain';
 import type {} from '@deepseek-ai/dsh-system-prompt';
 
-export { AgentPersonToken, AgentPersonError } from './protocol.js';
+export { AgentPersonToken, AgentPersonError, AGENT_PERSON_SERVICE, PERSON_OWNER_PREFIX, personOwnerRef } from './protocol.js';
 export type { AgentPerson, AgentPersonId, AgentPersonView, AgentPersonInput, AgentPersonPatch, AgentSessionBinding } from './protocol.js';
 export { AgentPersonService, AgentPersonServiceToken } from './service.js';
 export type { AgentPersonConfig } from './service.js';
