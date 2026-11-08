@@ -15,7 +15,7 @@
  * @module @veren/game-character/legacy-cleanup
  */
 
-import type { DataSource } from '@veren/orm'
+import type { DataSource, EntityManager } from '@veren/orm'
 import { PluginOfferSchema, PluginVersionSchema } from './entities.ts'
 import { compareSemver } from './plugin-rules.ts'
 import type { AtomicWriter } from './tx.ts'
@@ -58,6 +58,7 @@ export interface OfferVersionRepair {
  */
 export async function closeLegacyMarket(writer: AtomicWriter): Promise<CloseMarketReport> {
   return await writer.source.manager.transaction(async manager => {
+    if (!await tableExists(manager, 'game_listings')) return { closed: [], raced: [] }
     const open = await manager.query('SELECT id, seller, item_key, quantity FROM game_listings WHERE status = ?', ['open'])
     const closed: ClosedListing[] = []
     const raced: string[] = []
@@ -97,6 +98,7 @@ function listingOf(row: Readonly<Record<string, unknown>>): ClosedListing {
  */
 export async function backfillLegacySkills(source: DataSource, now: () => number = Date.now): Promise<BackfillSkillsReport> {
   return await source.manager.transaction(async manager => {
+    if (!await tableExists(manager, 'game_skills')) return { copied: [], alreadyPresent: [] }
     const oldRows = await manager.query('SELECT person_id, skill_id, level FROM game_skills')
     const copied: { personId: string; skillId: string; level: number }[] = []
     const alreadyPresent: string[] = []
@@ -162,4 +164,9 @@ export async function repairOfferCurrentVersions(source: DataSource, now: () => 
     await offers.save({ ...row, current_version: repair.toVersion, update_time: now() })
   }
   return repairs
+}
+/** Whether one archived table still exists in this database. 本库中是否仍存在某张归档表。 */
+async function tableExists(manager: EntityManager, table: string): Promise<boolean> {
+  const result = await manager.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", [table])
+  return result.rows.length > 0
 }

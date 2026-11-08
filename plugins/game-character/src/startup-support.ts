@@ -1,12 +1,12 @@
 /**
  * Startup support: everything the character service needs while it activates — the
- * connection choice, the profile-root install lookup, content-profession checks,
- * legacy metric attribution and the browser-secret watch. These are helpers over a
- * host context and the service configuration, so they live outside the service class
- * and keep it within the file-size rule.
+ * connection choice, content-profession checks, legacy metric attribution and the
+ * browser-secret watch. These are helpers over a host context and the service
+ * configuration, so they live outside the service class and keep it within the
+ * file-size rule.
  *
- * 启动支持：角色服务激活期间需要的一切——连接选择、profile 根目录的安装查询、内容职业校验、历史指标归属与
- * 浏览器密钥监听。它们是对宿主 context 与配置的辅助函数，因此放在服务类之外，使服务类不超文件行数规则。
+ * 启动支持：角色服务激活期间需要的一切——连接选择、内容职业校验、历史指标归属与浏览器密钥监听。它们是对宿主
+ * context 与配置的辅助函数，因此放在服务类之外，使服务类不超文件行数规则。
  *
  * @module @veren/game-character/startup-support
  */

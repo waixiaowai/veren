@@ -14,6 +14,7 @@ import {
   CHARACTER_ENTITIES, CharacterSchema, ProficiencySchema, ProjectSchema, QuestStateSchema, SettlementSchema,
 } from '../src/entities.ts'
 import { SettlementBook } from '../src/settle.ts'
+import { SETTLE_RULE_VERSION } from '../src/settlement.ts'
 import { escrowAccount, StudioBook } from '../src/studio.ts'
 import { AtomicWriter } from '../src/tx.ts'
 import { GameWallet } from '../src/wallet.ts'
@@ -127,7 +128,7 @@ describe('quest settlement', () => {
       expect(ledger).toHaveLength(1)
       expect(ledger[0]).toMatchObject({
         kind: 'quest', business_id: `${QUEST}@worker-a`, run_id: 'run-1', goal_id: 'goal-1', worker: 'worker-a',
-        rule_version: 'settle-rules:1',
+        rule_version: SETTLE_RULE_VERSION,
       })
       expect(Number(ledger[0]?.passed)).toBe(1)
       expect(ledger[0]?.evidence_hash).toHaveLength(32)

@@ -1,20 +1,26 @@
 /**
- * The raw-SQL table contract must match the entity metadata: renaming the inventory
- * table or its columns (or the journal's composite index) turns this test red instead
- * of breaking the conditional stock statements in production. The SQL builders are
- * asserted too, so the contract stays the single source of those physical names.
+ * The raw-SQL table contract must match the entity metadata: renaming the journal table, its
+ * composite index or the wallet-account table turns this test red instead of breaking the schema
+ * repair in production. The retired inventory statements are gone in Phase C2, and this file also
+ * proves the archived tables are no longer entities while their names stay reserved for history.
  *
- * 裸 SQL 表契约必须与实体 metadata 一致：库存表或其列（以及日志复合索引）改名时本测试先红，
- * 而不是生产里的条件库存语句坏掉。SQL 构建器同样被断言，使契约保持这些物理名的唯一来源。
+ * 裸 SQL 表契约必须与实体 metadata 一致：日志表、其复合索引或钱包账户表改名时本测试先红，而不是生产里的
+ * schema 修复坏掉。库存语句已在 Phase C2 退役；本文件同时证明归档表不再是实体，但其表名仍作为历史保留。
+ *
+ * @module @veren/game-character/tests/table-contract
  */
 import { describe, expect, it } from 'vitest'
 import { DataSource } from '@veren/orm'
 import '../../../packages/orm/src/driver/sqlite.ts'
-import { CHARACTER_ENTITIES, InventorySchema, JournalSchema, WalletAccountSchema } from '../src/entities.ts'
+import { CHARACTER_ENTITIES, JournalSchema, WalletAccountSchema } from '../src/entities.ts'
 import {
-  INVENTORY_COLUMNS, INVENTORY_TABLE, JOURNAL_COLUMNS, JOURNAL_LEGACY_INDEX, JOURNAL_SCOPE_INDEX, JOURNAL_TABLE,
-  WALLET_ACCOUNTS_TABLE, creditStockSql, debitStockSql,
+  JOURNAL_COLUMNS, JOURNAL_LEGACY_INDEX, JOURNAL_SCOPE_INDEX, JOURNAL_TABLE, WALLET_ACCOUNTS_TABLE,
 } from '../src/table-contract.ts'
+
+/** The retired tables that must never return to the synchronised entity list. 绝不能再回到同步实体清单的退役表。 */
+const RETIRED_TABLES = [
+  'game_equipment', 'game_inventory', 'game_listings', 'game_studio_assets', 'game_skills', 'game_craft_cooldowns',
+] as const
 
 /** Open one in-memory source carrying the real character entities. 打开一个带真实角色实体的内存源。 */
 async function openSource(): Promise<DataSource> {
@@ -24,30 +30,6 @@ async function openSource(): Promise<DataSource> {
 }
 
 describe('table contract', () => {
-  it('names the inventory table and columns the entity really declares', async () => {
-    const source = await openSource()
-    try {
-      const metadata = source.getMetadata(InventorySchema)
-      expect(metadata.tableName).toBe(INVENTORY_TABLE)
-      expect(metadata.findColumnByDatabaseName(INVENTORY_COLUMNS.personId)?.propertyName).toBe('person_id')
-      expect(metadata.findColumnByDatabaseName(INVENTORY_COLUMNS.itemKey)?.propertyName).toBe('item_key')
-      expect(metadata.findColumnByDatabaseName(INVENTORY_COLUMNS.amount)?.propertyName).toBe('amount')
-    } finally {
-      await source.destroy()
-    }
-  })
-
-  it('keeps the conditional stock SQL on the contract names', () => {
-    const debit = debitStockSql()
-    expect(debit).toContain(`UPDATE ${INVENTORY_TABLE}`)
-    expect(debit).toContain(`${INVENTORY_COLUMNS.amount} = ${INVENTORY_COLUMNS.amount} - ?`)
-    expect(debit).toContain(`${INVENTORY_COLUMNS.amount} >= ?`)
-    const credit = creditStockSql()
-    expect(credit).toContain(`INSERT INTO ${INVENTORY_TABLE}`)
-    expect(credit).toContain(`ON CONFLICT(${INVENTORY_COLUMNS.personId}, ${INVENTORY_COLUMNS.itemKey})`)
-    expect(credit).toContain(`excluded.${INVENTORY_COLUMNS.amount}`)
-  })
-
   it('names the journal table, columns and composite unique index the entity declares', async () => {
     const source = await openSource()
     try {
@@ -63,5 +45,12 @@ describe('table contract', () => {
     } finally {
       await source.destroy()
     }
+  })
+
+  it('keeps every retired table out of the synchronised entity list', () => {
+    const tableNames = CHARACTER_ENTITIES.map(schema => schema.options.tableName)
+    for (const retired of RETIRED_TABLES) expect(tableNames).not.toContain(retired)
+    expect(JOURNAL_TABLE).toBe('game_write_journal')
+    expect(WALLET_ACCOUNTS_TABLE).toBe('game_wallet_accounts')
   })
 })

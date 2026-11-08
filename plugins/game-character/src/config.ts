@@ -18,7 +18,13 @@ export interface Config {
   readonly databaseFile: string
   /** Whether to synchronise the character tables on activation. 激活时是否同步角色表。 */
   readonly autoSync: boolean
-  /** Profile node_modules used to verify an equipment install reference. 用于校验装备安装引用的 profile node_modules。 */
+  /**
+   * Profile node_modules the old equipment install check read. The equipment economy was retired
+   * in Phase C2, so nothing reads this any more; it stays accepted for old deployment configs.
+   * 旧装备安装校验读取的 profile node_modules。装备经济已在 Phase C2 退役，因此已无人读取此值；它仍被接受，
+   * 以兼容旧部署配置。
+   * @deprecated no install check remains 已无安装校验
+   */
   readonly profileDir: string
   /** Token an operator presents for scripted writes; empty refuses every operator write. 脚本写入使用的操作者令牌；为空则拒绝一切操作者写入。 */
   readonly operatorToken: string

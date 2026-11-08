@@ -1,11 +1,14 @@
 /**
- * B2 cleanup tests: open legacy listings are cancelled exactly once with their stock returned to
- * the seller; non-open listings stay untouched; old learned skills are copied into `game_skill`
- * once and an existing new row is never overwritten; and the license-migration dry run writes
- * nothing while reporting the same plan a real run executes.
+ * Legacy cleanup tests run against retired tables created with raw DDL: open legacy listings are
+ * cancelled exactly once with their stock returned to the seller, non-open listings stay
+ * untouched, old learned skills are copied into `game_skill` once and an existing new row is
+ * never overwritten, the license-migration dry run writes nothing, and the storefront version is
+ * repaired without downgrading. They also prove the archived tables stay readable after they left
+ * `CHARACTER_ENTITIES`.
  *
- * B2 清理测试：开放旧挂单恰好取消一次且库存退回卖方；非开放挂单不被触碰；旧已学技能只复制一次且新表已有行
- * 绝不覆盖；授权迁移试运行不写任何东西，且报告与真实执行一致的计划。
+ * 旧数据清理测试跑在用裸 DDL 创建的退役表上：开放旧挂单恰好取消一次且库存退回卖方，非开放挂单不被触碰，旧已学
+ * 技能只复制一次且新表已有行绝不覆盖，授权迁移试运行不写任何东西，在售版本被修复且不降级。它们同时证明归档表在
+ * 离开 `CHARACTER_ENTITIES` 之后仍然可读。
  *
  * @module @veren/game-character/tests/legacy-cleanup
  */
@@ -14,53 +17,46 @@ import { describe, expect, it } from 'vitest'
 import { DataSource } from '@veren/orm'
 import '../../../packages/orm/src/driver/sqlite.ts'
 import {
-  CHARACTER_ENTITIES, InventorySchema, ListingSchema, PluginLicenseSchema, PluginOfferSchema, PluginSkillSchema,
-  PluginVersionSchema, SkillSchema,
+  CHARACTER_ENTITIES, PluginLicenseSchema, PluginOfferSchema, PluginSkillSchema, PluginVersionSchema,
 } from '../src/entities.ts'
 import { backfillLegacySkills, closeLegacyMarket, planOfferCurrentVersions, repairOfferCurrentVersions } from '../src/legacy-cleanup.ts'
 import { migrateLegacyLicenses, planLegacyLicenseMigration, type LegacyLicenseMapping } from '../src/plugin-migration.ts'
 import { AtomicWriter } from '../src/tx.ts'
 import { GameWallet } from '../src/wallet.ts'
+import {
+  createLegacyTables, legacyRowsOf, legacyStockOf, seedLegacyEquipment, seedLegacyListing, seedLegacySkill,
+} from './legacy-schema.ts'
 
-/** One fresh in-memory store over the real character entities. 一个带真实角色实体的全新内存库。 */
+/** One fresh in-memory store with the live entities plus the archived tables. 带在线实体与归档表的全新内存库。 */
 async function boot(): Promise<{ source: DataSource; writer: AtomicWriter; dispose(): Promise<void> }> {
   const source = new DataSource({ type: 'sqlite', entities: [...CHARACTER_ENTITIES], synchronize: true })
   await source.initialize()
+  await createLegacyTables(source)
   const writer = new AtomicWriter(source, new GameWallet(source))
   return { source, writer, dispose: async () => { await source.destroy() } }
 }
 
-/** Seed one legacy listing. 写入一条旧挂单。 */
-async function seedListing(
-  source: DataSource, id: string, seller: string, status: string, quantity = 2, itemKey = 'wood',
-): Promise<void> {
-  await source.manager.getRepository(ListingSchema).save({
-    id, seller, item_key: itemKey, quantity, price_vc: 10, status, buyer: '', create_time: 1, update_time: 1,
-  })
-}
-
-/** Read one inventory amount. 读一个库存数量。 */
-async function stockOf(source: DataSource, personId: string, itemKey: string): Promise<number> {
-  const row = await source.manager.getRepository(InventorySchema).findOneBy({ person_id: personId, item_key: itemKey })
-  return row === undefined ? 0 : Number(row.amount)
-}
+/** One explicit mapping from a legacy install reference to a real offer version. 一条从旧安装引用到真实商品版本的显式映射。 */
+const MAPPING: readonly LegacyLicenseMapping[] = [
+  { installRef: 'legacy:pdf-pack', offerName: '@acme/pdf-pack', version: '1.0.0' },
+]
 
 describe('legacy market close', () => {
   it('cancels every open listing, returns its stock and stays idempotent', async () => {
     const booted = await boot()
     try {
-      await seedListing(booted.source, 'listing-a', 'seller-a', 'open', 2, 'wood')
-      await seedListing(booted.source, 'listing-b', 'seller-b', 'open', 3, 'paper')
+      await seedLegacyListing(booted.source, 'listing-a', 'seller-a', 'open', 2, 'wood')
+      await seedLegacyListing(booted.source, 'listing-b', 'seller-b', 'open', 3, 'paper')
       const first = await closeLegacyMarket(booted.writer)
       expect(first.closed.map(entry => entry.listingId).sort()).toEqual(['listing-a', 'listing-b'])
-      expect(await stockOf(booted.source, 'seller-a', 'wood')).toBe(2)
-      expect(await stockOf(booted.source, 'seller-b', 'paper')).toBe(3)
+      expect(await legacyStockOf(booted.source, 'seller-a', 'wood')).toBe(2)
+      expect(await legacyStockOf(booted.source, 'seller-b', 'paper')).toBe(3)
       const again = await closeLegacyMarket(booted.writer)
       expect(again.closed).toEqual([])
-      expect(await stockOf(booted.source, 'seller-a', 'wood')).toBe(2)
-      expect(await stockOf(booted.source, 'seller-b', 'paper')).toBe(3)
-      const listings = await booted.source.manager.getRepository(ListingSchema).find()
-      expect(listings.every(row => row.status === 'cancelled')).toBe(true)
+      expect(await legacyStockOf(booted.source, 'seller-a', 'wood')).toBe(2)
+      expect(await legacyStockOf(booted.source, 'seller-b', 'paper')).toBe(3)
+      const listings = await legacyRowsOf(booted.source, 'game_listings')
+      expect(listings.every(row => row['status'] === 'cancelled')).toBe(true)
     } finally {
       await booted.dispose()
     }
@@ -69,11 +65,12 @@ describe('legacy market close', () => {
   it('leaves a sold listing untouched and never returns its stock twice', async () => {
     const booted = await boot()
     try {
-      await seedListing(booted.source, 'listing-sold', 'seller-a', 'sold', 2, 'wood')
+      await seedLegacyListing(booted.source, 'listing-sold', 'seller-a', 'sold', 2, 'wood')
       const report = await closeLegacyMarket(booted.writer)
       expect(report.closed).toEqual([])
-      expect(await stockOf(booted.source, 'seller-a', 'wood')).toBe(0)
-      expect((await booted.source.manager.getRepository(ListingSchema).findOneBy({ id: 'listing-sold' }))?.status).toBe('sold')
+      expect(await legacyStockOf(booted.source, 'seller-a', 'wood')).toBe(0)
+      const rows = await legacyRowsOf(booted.source, 'game_listings')
+      expect(rows[0]?.['status']).toBe('sold')
     } finally {
       await booted.dispose()
     }
@@ -84,14 +81,12 @@ describe('legacy skill backfill', () => {
   it('copies old skill rows into game_skill once with a legacy source', async () => {
     const booted = await boot()
     try {
-      await booted.source.manager.getRepository(SkillSchema).save({ person_id: 'alice', skill_id: 'note-taking', level: 2 })
+      await seedLegacySkill(booted.source, 'alice', 'note-taking', 2)
       const first = await backfillLegacySkills(booted.source, () => 100)
       expect(first.copied).toEqual([{ personId: 'alice', skillId: 'note-taking', level: 2 }])
       const rows = await booted.source.manager.getRepository(PluginSkillSchema).find()
-      expect(rows).toEqual([{
-        person_id: 'alice', skill_id: 'note-taking', level: rows[0]?.level, source_plugin: 'legacy',
-        create_time: rows[0]?.create_time, update_time: rows[0]?.update_time,
-      }])
+      expect(rows).toHaveLength(1)
+      expect(rows[0]).toMatchObject({ person_id: 'alice', skill_id: 'note-taking', source_plugin: 'legacy' })
       expect(Number(rows[0]?.level)).toBe(2)
       expect(Number(rows[0]?.create_time)).toBe(100)
       expect(Number(rows[0]?.update_time)).toBe(100)
@@ -107,7 +102,7 @@ describe('legacy skill backfill', () => {
   it('never overwrites a new skill row that already exists', async () => {
     const booted = await boot()
     try {
-      await booted.source.manager.getRepository(SkillSchema).save({ person_id: 'alice', skill_id: 'note-taking', level: 2 })
+      await seedLegacySkill(booted.source, 'alice', 'note-taking', 2)
       await booted.source.manager.getRepository(PluginSkillSchema).save({
         person_id: 'alice', skill_id: 'note-taking', level: 5, source_plugin: '@acme/pdf-pack@1.0.0',
         create_time: 1, update_time: 1,
@@ -124,18 +119,10 @@ describe('legacy skill backfill', () => {
 })
 
 describe('license migration dry run', () => {
-  /** One explicit mapping from a legacy install reference to a real offer version. 一条从旧安装引用到真实商品版本的显式映射。 */
-  const MAPPING: readonly LegacyLicenseMapping[] = [
-    { installRef: 'legacy:pdf-pack', offerName: '@acme/pdf-pack', version: '1.0.0' },
-  ]
-
   it('writes nothing in a dry run and reports the same plan the real run executes', async () => {
     const booted = await boot()
     try {
-      await booted.source.query(
-        'INSERT INTO game_equipment (id, person_id, slot, label, install_ref, durability, equipped) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        ['eq-1', 'bob', 'tool', 'pdf', 'legacy:pdf-pack', 100, 1],
-      )
+      await seedLegacyEquipment(booted.source, 'eq-1', 'bob', 'legacy:pdf-pack')
       const plan = await planLegacyLicenseMigration(booted.writer, MAPPING)
       expect(plan.wouldGrant).toEqual([{ personId: 'bob', installRef: 'legacy:pdf-pack', offerName: '@acme/pdf-pack', version: '1.0.0' }])
       expect(plan.pending).toEqual([])
@@ -148,6 +135,7 @@ describe('license migration dry run', () => {
     }
   })
 })
+
 /** One offer row for the storefront-version repair. 用于在售版本修复的一行商品。 */
 async function seedOffer(
   source: DataSource, name: string, currentVersion: string, versions: readonly string[],

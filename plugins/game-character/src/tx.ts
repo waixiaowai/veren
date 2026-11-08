@@ -1,6 +1,6 @@
 /**
- * Atomic character writes: every payment, stock change and state change of one
- * business action commits inside a single transaction on the character database.
+ * Atomic character writes: every payment and state change of one business action
+ * commits inside a single transaction on the character database.
  * The transaction manager is handed to the wallet, so a payment that commits and a
  * delivery that fails roll back together instead of leaving half a trade behind.
  * A transient SQLite lock conflict is retried with the whole transaction, so two

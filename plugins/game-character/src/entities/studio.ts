@@ -1,6 +1,7 @@
 /**
- * Studio tables: the studio, its membership, its shared stock, its spending
- * decisions, the capability assets shared into it and its escrowed contracts.
+ * Studio tables: the studio, its membership, its spending decisions, the capability
+ * assets shared into it and its escrowed contracts. The material/equipment shared-stock table
+ * was retired in Phase C2 and stays in existing databases as read-only history.
  *
  * 工作室表：工作室、成员资格、共享库存、公共支出决议、共享进它的能力资产，以及它的托管合同。
  *

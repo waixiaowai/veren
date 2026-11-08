@@ -13,10 +13,11 @@
 import { describe, expect, it } from 'vitest'
 import { DataSource } from '@veren/orm'
 import '../../../packages/orm/src/driver/sqlite.ts'
-import { CHARACTER_ENTITIES, EquipmentSchema, PluginLicenseSchema, WalletAccountSchema, WalletTransactionSchema } from '../src/entities.ts'
+import { CHARACTER_ENTITIES, PluginLicenseSchema, WalletAccountSchema, WalletTransactionSchema } from '../src/entities.ts'
 import { migrateLegacyLicenses, type LegacyLicenseMapping } from '../src/plugin-migration.ts'
 import { AtomicWriter } from '../src/tx.ts'
 import { GameWallet } from '../src/wallet.ts'
+import { createLegacyTables, legacyRowsOf, seedLegacyEquipment } from './legacy-schema.ts'
 
 const PACKAGE = '@acme/pdf-pack'
 
@@ -24,20 +25,19 @@ const PACKAGE = '@acme/pdf-pack'
 async function boot(): Promise<{ source: DataSource; writer: AtomicWriter; wallet: GameWallet; dispose(): Promise<void> }> {
   const source = new DataSource({ type: 'sqlite', entities: [...CHARACTER_ENTITIES], synchronize: true })
   await source.initialize()
+  await createLegacyTables(source)
   const wallet = new GameWallet(source)
   return { source, writer: new AtomicWriter(source, wallet), wallet, dispose: async () => { await source.destroy() } }
 }
 
-/** Seed one legacy equipment row exactly as the archived table stored it. 按归档表原样写入一行旧装备。 */
+/** Seed one legacy equipment row through raw SQL, exactly as the archived table stored it. 通过裸 SQL 按归档表原样写入一行旧装备。 */
 async function seedEquipment(booted: { source: DataSource }, id: string, personId: string, installRef: string): Promise<void> {
-  await booted.source.manager.getRepository(EquipmentSchema).save({
-    id, person_id: personId, slot: 'tool', label: id, install_ref: installRef, durability: 100, equipped: 1,
-  })
+  await seedLegacyEquipment(booted.source, id, personId, installRef)
 }
 
 /** Snapshot the archived table, wallet rows and licenses so a repeated run can be compared byte for byte. 快照归档表、钱包行与授权，供重复运行逐字节比较。 */
 async function snapshotOf(source: DataSource): Promise<string> {
-  const equipment = await source.manager.getRepository(EquipmentSchema).find()
+  const equipment = await legacyRowsOf(source, 'game_equipment')
   const licenses = await source.manager.getRepository(PluginLicenseSchema).find()
   const accounts = await source.manager.getRepository(WalletAccountSchema).find()
   const transactions = await source.manager.getRepository(WalletTransactionSchema).find()
@@ -96,9 +96,9 @@ describe('legacy license migration', () => {
     const booted = await boot()
     try {
       await seedEquipment(booted, 'eq-1', 'bob', 'legacy:pdf-pack')
-      const before = await booted.source.manager.getRepository(EquipmentSchema).find()
+      const before = await legacyRowsOf(booted.source, 'game_equipment')
       await migrateLegacyLicenses(booted.writer, MAPPING)
-      const after = await booted.source.manager.getRepository(EquipmentSchema).find()
+      const after = await legacyRowsOf(booted.source, 'game_equipment')
       expect(after).toEqual(before)
       expect(await booted.wallet.balanceOf('bob')).toMatchObject({ available: 0 })
       expect(await booted.wallet.history('bob')).toHaveLength(0)
