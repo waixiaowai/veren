@@ -992,11 +992,9 @@ agent-person 身份与职业、真实 Agent 会话与持久 Goal/Run、租约与
 
 1. **同一插件双授权导致计划技能重复**：买家同时持有 0.1.0/0.2.0 时 `/plan.skills` 原按每个 license 各列一次（角色页显示两行相同技能）。已修：按 `skill.id` 去重保留最高授权版本、`tools` 按名去重、`licenses` 保留全部（购买历史）；character 153 测试通过。重启后 UI 冒烟复验：角色页签只显示一行 `Demo assembly @ @veren/game-demo-tool (L1/L2/L3)`，商店"我的授权"仍显示 0.2.0 与 0.1.0 两行（`ui-smoke-buyer-角色.png`、`ui-smoke-buyer-插件商店.png`）。
 
-1. **同一插件双授权导致计划技能重复**：买家同时持有 0.1.0/0.2.0 时 `/plan.skills` 按每个 license 各列一次（角色页显示两行相同技能）。修法：按 `skill.id` 去重保留最高授权版本，`tools` 按名去重，`licenses` 保留全部（settle-fix 处理中）。
-
 ### 25.4 仍待完成
 
-1. `docs/economy` 其余章节（architecture/data/api/ui/acceptance 等）仍是装备经济口径，需按插件经济重写；`game-economy.md`/`plugin-economy.md`/`implementation.md` 已是新口径。
+1. `docs/economy` 其余章节已按插件经济重写（2026-11-08：architecture/data/api/ui/acceptance 等，旧 `modules/` 已随装备经济删除）；`game-economy.md`/`plugin-economy.md`/`implementation.md` 保持新口径。
 2. 宿主"新会话预设复用 standard 空白会话"限制（第二身份需 RPC）——记录为已知限制，不改宿主。
 3. 真实库 `license` 迁移 pending 13 行（旧装备 install_ref 全是宿主基础包，无可诚实映射），保持 pending 不发放，需业务裁决是否人工映射。
 4. 仓库里两个由队友创建的提交（`19047ba`、`56bb6b8`）包含本轮改动；其中 `entities-exports-before.txt` 是盘点临时文件，应从仓库删除（待处理）。

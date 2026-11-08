@@ -44,7 +44,7 @@ lastUpdated: 2026-11-08
 
 2026-11-08 改写后运行 `node scripts/check-docs.mjs`（包级 README/domain 声明 → 源码前缀校验），结果以命令输出为准；文档站构建与浏览器实测未在本轮执行。本轮只改 `docs/economy` markdown，未改代码、未重启服务、未提交 git。
 
-设计期 Mermaid 图沿用既有 `assets/diagrams/*.svg`（`states.svg`/`architecture.svg`）引用；本轮新增的 mermaid 代码块是文本规范，未重新导出 SVG。
+设计期 Mermaid 图在本页与[状态模型](./states/)、[架构](./architecture/)以代码块形式给出；旧装备经济的 `assets/diagrams/*.svg` 已随旧口径删除，不再引用。
 
 ## 5. Implementation Status
 

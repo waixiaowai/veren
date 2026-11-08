@@ -10,7 +10,7 @@ lastUpdated: 2026-11-08
 
 ## 1. Offer States
 
-![商品从宿主安装观察到公开、下架或隔离的状态机](./assets/diagrams/states.svg)
+商品状态来自宿主安装事实与作者动作，不由页面文案反推：
 
 <details>
 <summary>图源码</summary>

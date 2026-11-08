@@ -29,6 +29,21 @@ lastUpdated: 2026-11-08
 
 汇总文件：`artifacts/game-browser/ten-acceptance-final.json`（逐条列出上述证据文件名与真实 id）。
 
+### 1.1 复跑命令
+
+以下脚本在稳定测试节点（`DSH_HOME=deepseek\.dsh`，3080）上执行；没有该节点时脚本自行失败，不写正式环境：
+
+```bash
+node scripts/game/plugin-facts-probe.mjs      # 宿主 Loader 安装事实
+node scripts/game/plugin-economy-smoke.mjs    # 商品/订单/授权/装配链路冒烟
+node scripts/game/economy-final-acceptance.mjs # 重启后一致性（生成 economy-final-acceptance.json）
+node scripts/game/economy-ui-smoke.mjs        # 面板七页签（生成 ui-smoke-*.png / economy-ui-smoke.json）
+node scripts/game/collect-ten-acceptance.mjs  # 汇总十条验收（生成 ten-acceptance-final.json）
+node artifacts/game-browser/run-trial-acceptance.mjs # 试用+反馈真机流程
+```
+
+版本演练用 `node scripts/game/demo-tool-version.mjs 0.2.0`（重建演示插件）；迁移审计用 `node scripts/game/migrate-legacy-licenses.mjs`（只发显式映射，其余 pending）。
+
 ## 2. Final Status
 
 | 系统 | 状态 | 说明 |

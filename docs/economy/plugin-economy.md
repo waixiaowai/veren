@@ -99,7 +99,7 @@ export interface PluginOffer {
 | `game_test_case` | id | offer/version、feedback_id、author_person、steps、expected、actual、status(draft/pass/fail)、run_id |
 | `game_skill`（新） | (person, skill_id) | level、source_plugin、create/update（替代旧 equipment 技能槽） |
 
-旧表 `game_equipment`、`game_inventory`、`game_craft_cooldowns` 退出写面，表保留只读归档；`game_skills` 旧表迁移到 `game_skill` 后归档。
+旧表 `game_equipment`、`game_inventory`、`game_listings`、`game_studio_assets`、旧 `game_skills`、`game_craft_cooldowns` 退出写面，表保留只读归档；`game_skills` 旧表迁移到 `game_skill` 后归档。旧实体已移出 `CHARACTER_ENTITIES`，没有任何同步/读取/写入路径。
 
 ## 5. 身份与作者绑定
 
@@ -115,6 +115,7 @@ export interface PluginOffer {
 | `GET /plugins` | 公开可售商品（只 public） |
 | `GET /plugins/drafts` | 私有：自己可管理的草稿（作者/operator） |
 | `GET /plugins/:name` | 商品详情（版本历史、权限、测试、反馈摘要） |
+| `POST /plugins/refresh` | operator：按宿主 Loader 真实事实刷新观察行与草稿；幂等（重复 `draftsCreated=0`） |
 | `POST /plugins/:name/claims` | 人物声明作者（`requestId`+证据） |
 | `POST /plugins/:name/claims/verify` | operator 认证作者（`requestId`） |
 | `POST /plugins/:name/publish` | 作者确认价格/试用/升级政策并公开（`requestId`） |
@@ -128,12 +129,13 @@ export interface PluginOffer {
 | `POST /testcases`、`POST /testcases/:id/run` | 测试案例与其真实运行结果 |
 | `POST /plugins/:name/upgrade` | 选择升级到某版本（生成升级订单或免费升级授权） |
 | `GET /author/workbench` | 作者工作台聚合：插件、销售、试用、待办反馈、测试、发布入口 |
+| `GET /game/api/plugin-facts?package=<pkg>` | operator：Loader 进程内安装事实（入口、baseUrl、版本、模块是否加载）；用于复核 `run.pluginFacts` |
 
 ## 7. 运行装配（license 驱动）
 
 1. 计划：`preset 基础工具 ∪ 已授权插件工具`；技能改步骤/预算/验收。
 2. 装配：按授权**精确版本**在真实宿主安装（正式 Loader/插件管理器接口），再枚举该会话 `tools.schemas()` 验证声明的工具真实注册；记录 `run.pluginScope` 事实（插件名、版本、已注册工具、拒绝项）。
-3. 失败码：`PLUGIN_NOT_INSTALLED`、`PLUGIN_NOT_LICENSED`、`PLUGIN_VERSION_INCOMPATIBLE`、`PLUGIN_PERMISSION_DENIED`、PLUGIN_TOOL_NOT_REGISTERED`；失败逆序清理，Run 完成/失败/停止/卸载都释放。
+3. 失败码：`PLUGIN_NOT_INSTALLED`、`PLUGIN_NOT_LICENSED`、`PLUGIN_VERSION_INCOMPATIBLE`、`PLUGIN_PERMISSION_DENIED`、`PLUGIN_TOOL_NOT_REGISTERED`；失败逆序清理，Run 完成/失败/停止/卸载都释放。
 4. 试用：受限工作区 + token/时长上限 + 工具白名单，绝不自动转正式授权。
 5. 购买后仍需每次运行装配与权限检查。
 
@@ -141,20 +143,20 @@ export interface PluginOffer {
 
 1. 不删除历史账本、委托、合同、人物、Run 证据。
 2. 旧装备/材料/耐久/配方字段不迁移为新概念；表归档只读。
-3. 能确认「插件包名 + 版本」的旧授权，经显式映射表转为 `game_license`（business key 幂等）；无法确认的写入待处理清单，不自动发放。
+3. 能确认「插件包名 + 版本」的旧授权，经显式映射表转为 `game_license`（business key 幂等）；无法确认的写入待处理清单，不自动发放。真实库当前 **13 行 pending**（旧 `install_ref` 全是宿主基础包，无可诚实映射），保持 pending，需业务裁决是否人工映射。
 4. 迁移幂等：重复执行、重启不重复授权/退款（测试钉住）。
 
 ## 9. 验收映射（十条）
 
-| # | 验收 | 证据 |
+| # | 验收 | 证据（真机，`artifacts/game-browser/`） |
 | --- | --- | --- |
-| 1 | 作者 A 装自己的插件 → 草稿自动出现 | 真机 inventory 快照 + 草稿行 |
-| 2 | A 确认价格与试用政策 → 商品公开 | 路由调用 + 商品状态 |
-| 3 | B 在受限环境试用 → 真实工具被调用并生成反馈 | trial Run 证据 + 反馈行 |
-| 4 | B 购买 → A 收一次收入、B 得指定版本授权 | 订单/账本/授权三表一致 |
-| 5 | B 真实装配插件工作 | `run.pluginScope` + tools 枚举 |
-| 6 | B 提交失败反馈与可复现测试案例 | 反馈 + 测试案例 + 失败 Run |
-| 7 | A 修好发新版本，旧购买记录不变 | 版本行 + 订单快照 |
-| 8 | B 升级后下一 Run 用新版本 | pluginScope 版本变化 |
-| 9 | 重启后商品/反馈/订单/授权/运行一致 | 重启后读回 |
-| 10 | 重复安装/订单/通知不重复生成 | 幂等测试 + 真机重复调用 |
+| 1 | 作者 A 装自己的插件 → 草稿自动出现 | `economy-author.json`；`plugin-facts-probe.mjs` 输出 `@veren/game-demo-tool 0.1.0 enabled active`；`refresh` → `{observed:1, pendingOwner:[…]}` |
+| 2 | A 确认价格与试用政策 → 商品公开 | `economy-author.json`、`economy-policy.json`、`economy-01-store-public.png` |
+| 3 | B 在受限环境试用 → 真实工具被调用并生成反馈 | `economy-buyer-trial.json`、`trial-acceptance-03-trial.png`；`trial_23b13c52…` → `run_687188fa…` completed |
+| 4 | B 购买 → A 收一次收入、B 得指定版本授权 | `economy-buyer-acceptance.json`、`ten-acceptance-final.json`（order/license 行） |
+| 5 | B 真实装配插件工作 | `run.pluginScope` + `pluginFacts`（`ten-acceptance-final.json`）；`GET /game/api/plugin-facts` |
+| 6 | B 提交失败反馈与可复现测试案例 | `economy-feedback-close.json`、`trial-acceptance-05-public-feedback.png`（testcase pass/fail 两个 run） |
+| 7 | A 修好发新版本，旧购买记录不变 | `economy-publish-version.json`、`economy-upgrade.json` |
+| 8 | B 选择升级，下一 Run 用新版本 | `economy-upgrade.json`、`ui-smoke-buyer-插件商店.png`；`pluginScope` 版本 0.2.0 |
+| 9 | 重启后商品/反馈/订单/授权/运行一致 | `economy-final-acceptance.json`、`economy-final-store.png` |
+| 10 | 重复安装/订单/通知不重复生成 | `economy-final-acceptance.json`、`economy-ui-smoke.json`（`draftsCreated=0`、`reused:true`） |
