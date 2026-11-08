@@ -168,3 +168,19 @@ export function uiLocaleOf(): 'zh' | 'en' {
     return 'zh'
   }
 }
+
+/**
+ * 本地某天早上 9 点对应的 UTC 瞬时（"在这天新建"的默认时刻）。
+ * The UTC instant of 09:00 local on one local day (the default moment of "create on
+ * this day").
+ * @param day - the local date `YYYY-MM-DD`
+ * @returns `YYYY-MM-DDTHH:mm:ssZ`, or the input unchanged when it does not parse
+ */
+export function morningOfLocalDay(day: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day)
+  if (match === null) return day
+  const [, year, month, date] = match
+  const at = new Date(Number(year), Number(month) - 1, Number(date), 9, 0, 0, 0)
+  if (Number.isNaN(at.getTime())) return day
+  return `${at.toISOString().slice(0, 19)}Z`
+}

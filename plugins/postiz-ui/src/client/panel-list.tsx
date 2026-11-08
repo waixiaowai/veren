@@ -16,11 +16,13 @@
  * @module @veren/postiz-ui/client/panel-list
  */
 
+import { Fragment } from 'react'
 import { StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import { channelNameOf, previewOf } from './derive.ts'
 import { postDot, postStateKey } from './marks.ts'
 import type { PostizTranslate } from './panel-types.ts'
 import { formatRelativeMoment, formatUtcClock, uiLocaleOf } from './time-local.ts'
+import { listGroupsOf, type ListGroupKey } from './list-groups.ts'
 import type { CalendarRow, ChannelView, PostState } from './types.ts'
 
 /** Props of {@link ContentList}. {@link ContentList} 的 props。 */
@@ -104,15 +106,31 @@ function RowButton(props: RowButtonProps) {
  */
 export function ContentList(props: ContentListProps) {
   const { rows, channels, selectedId, activeIndex, onActivate, setRowRef, t, nowMs } = props
+  const groups = listGroupsOf(rows, nowMs)
   return (
     <ul className="pz-list" aria-label={t('listLabel')}>
-      {rows.map((row, index) => (
-        <li key={row.id}>
-          <RowButton row={row} index={index} nowMs={nowMs} channelName={channelNameOf(channels, row.channelId)}
-            selected={row.id === selectedId} active={index === activeIndex}
-            onActivate={onActivate} setRowRef={setRowRef} t={t} />
-        </li>
+      {groups.map((group) => (
+        <Fragment key={group.key}>
+          <li className="pz-list-group" aria-hidden="true">{t(groupLabelOf(group.key))}</li>
+          {group.rows.map((row, offset) => {
+            const index = group.startIndex + offset
+            return (
+              <li key={row.id}>
+                <RowButton row={row} index={index} nowMs={nowMs} channelName={channelNameOf(channels, row.channelId)}
+                  selected={row.id === selectedId} active={index === activeIndex}
+                  onActivate={onActivate} setRowRef={setRowRef} t={t} />
+              </li>
+            )
+          })}
+        </Fragment>
       ))}
     </ul>
   )
+}
+
+/** 分组标题的文案键 / the group heading's copy key */
+function groupLabelOf(key: ListGroupKey): 'listGroupToday' | 'listGroupThisWeek' | 'listGroupEarlier' {
+  if (key === 'today') return 'listGroupToday'
+  if (key === 'thisWeek') return 'listGroupThisWeek'
+  return 'listGroupEarlier'
 }

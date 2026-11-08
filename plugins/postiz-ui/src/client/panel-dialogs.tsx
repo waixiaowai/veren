@@ -39,6 +39,8 @@ export interface PanelDialogsProps {
   readonly onSubmit: (request: ComposeRequest) => Promise<WriteOutcome>
   /** Report a completed write to the page. 向页面报告一次完成的写入。 */
   readonly onNotice: (text: string) => void
+  /** 新建对话框的预填时刻 / the compose dialog's prefilled moment */
+  readonly composeAt?: string | undefined
   /** The bound translator. 绑定的翻译函数。 */
   readonly t: PostizTranslate
 }
@@ -62,7 +64,7 @@ export function PanelDialogs(props: PanelDialogsProps) {
     return <RescheduleDialog row={selected} onClose={onClose} onSubmit={onReschedule} onDone={rescheduled} t={t} />
   }
   if (dialog === 'compose') {
-    return <ComposeDialog channels={channels} nowMs={nowMs} onClose={onClose} onSubmit={onSubmit} onDone={created} t={t} />
+    return <ComposeDialog channels={channels} nowMs={nowMs} initialMoment={props.composeAt} onClose={onClose} onSubmit={onSubmit} onDone={created} t={t} />
   }
   return null
 }

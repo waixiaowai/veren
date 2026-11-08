@@ -53,7 +53,7 @@ export function stringList(): EntitySchemaColumnOptions {
   return { type: 'json', default: '[]' }
 }
 
-/** One named unique constraint over a column set. 一条命名唯一约束。 */
+/** One named unique constraint over a column set; it belongs in an entity's `uniques` list, never `indices`. 一条命名唯一约束；它必须放在实体的 `uniques` 里，绝不能放 `indices`。 */
 export function unique(name: string, columns: readonly string[]): EntitySchemaIndexOptions {
   return { name, columns, unique: true }
 }

@@ -1,0 +1,17 @@
+# The demo author plugin: one loader row, no profile-level code.
+#
+# Installing this package (a bundle with exactly one insert row) puts the demo
+# tool plugin into the profile; the row id is stable so an upgrade replaces the
+# same row instead of appending a second one. The config object is empty on
+# purpose: the plugin's schema declares no tunables, and a future toggle can be
+# added without migrating this file.
+#
+# 示范作者插件：一条 loader 行，无 profile 级代码。
+#
+# 安装本包（只含一条 insert 行的组合包）即把示范工具插件装进 profile；行 id 稳定，
+# 升级时替换同一行而不是追加第二行。config 故意为空：插件 schema 不声明可调项，
+# 未来加开关也无需迁移本文件。
+- insert:
+    - id: game-demo-tool
+      name: '@veren/game-demo-tool'
+      config: {}

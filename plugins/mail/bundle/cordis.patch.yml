@@ -51,6 +51,23 @@
       config:
         enabled: true
         skill: true
+    # Automatic notice on task completion: a task reaching `done` fires the
+    # `station-notice` workflow on its own, so nobody has to remember to report
+    # it. Session closing reports are deliberately NOT automatic — an event
+    # cannot say what the work amounted to, so the skill has the model write
+    # that one. It resolves the mail service at delivery time, so it mounts
+    # after the core and stays silent rather than failing when mail is absent.
+    # 任务完成时自动通知：任务落到 `done` 即触发 `station-notice` 工作流，无需
+    # 任何人记得去报。会话收束的汇报刻意不做自动——事件说不出这轮工作到底做成了
+    # 什么，那一段由 skill 指导模型自己写。它在投递时刻解析邮件服务，因此排在核心
+    # 之后；邮件服务缺席时它静默而不报错。
+    - id: mail-notify
+      name: '@veren/mail-notify'
+      config:
+        notifyOnTaskComplete: true
+        workflow: station-notice
+        recipients:
+          - host
     # The web panel: sidebar entry, the station inbox with its seen/read/
     # archived actions, and the per-step activity view. It injects the mounted
     # `remote.mail` namespace, so it stays last.

@@ -35,6 +35,10 @@ export interface Config {
   readonly databaseFile: string
   /** Whether to synchronise the kernel tables on activation. 激活时同步内核表。 */
   readonly autoSync: boolean
+  /** The first retry backoff in millis. 首次重试退避（毫秒）。 */
+  readonly backoffMs: number
+  /** The cap a retry backoff may reach. 重试退避上限。 */
+  readonly maxBackoffMs: number
 }
 
 /** The schema the Loader validates. Loader 校验的 schema。 */
@@ -43,6 +47,8 @@ export const Config: z<Config> = z.object({
   maxAttempts: z.number().min(1).default(DEFAULT_KERNEL_SETTINGS.maxAttempts),
   databaseFile: z.string().default(DEFAULT_KERNEL_SETTINGS.databaseFile),
   autoSync: z.boolean().default(DEFAULT_KERNEL_SETTINGS.autoSync),
+  backoffMs: z.number().min(0).default(DEFAULT_KERNEL_SETTINGS.backoffMs),
+  maxBackoffMs: z.number().min(0).default(DEFAULT_KERNEL_SETTINGS.maxBackoffMs),
 })
 
 /** The kernel service. 内核服务。 */
@@ -66,6 +72,8 @@ export class GameKernelService extends Service {
       maxAttempts: config.maxAttempts ?? DEFAULT_KERNEL_SETTINGS.maxAttempts,
       databaseFile: config.databaseFile ?? DEFAULT_KERNEL_SETTINGS.databaseFile,
       autoSync: config.autoSync ?? DEFAULT_KERNEL_SETTINGS.autoSync,
+      backoffMs: config.backoffMs ?? DEFAULT_KERNEL_SETTINGS.backoffMs,
+      maxBackoffMs: config.maxBackoffMs ?? DEFAULT_KERNEL_SETTINGS.maxBackoffMs,
     }
   }
 
@@ -86,6 +94,7 @@ export class GameKernelService extends Service {
     const source = await this.connection(shared)
     this.kernelValue = new GameKernel(source, {
       leaseMs: this.settings.leaseMs, maxAttempts: this.settings.maxAttempts,
+      backoffMs: this.settings.backoffMs, maxBackoffMs: this.settings.maxBackoffMs,
     })
   }
 

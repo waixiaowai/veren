@@ -47,6 +47,15 @@
 #      只有部署带 web 服务器时才挂载 HTTP 前缀。
 #   4. game-ui —— 浏览器面板；它读同一批路由，除本行外不需要自己的 loader 行。
 - insert:
+    # agent-person 提供持久身份与会话绑定；游戏角色引用它的 AgentPersonId，而不是自建身份表。
+    # agent-person provides durable identity and session binding; game characters reference
+    # its AgentPersonId instead of inventing an identity table.
+    - id: agent-person
+      name: '@veren/agent-person'
+      config:
+        autoBind: true
+        injectStory: true
+        injectAge: false
     - id: game-kernel
       name: '@veren/game-kernel'
       config:
@@ -54,18 +63,26 @@
         autoSync: true
         leaseMs: 120000
         maxAttempts: 3
+        backoffMs: 15000
+        maxBackoffMs: 300000
     - id: game-character
       name: '@veren/game-character'
       config:
         databaseFile: game-character.sqlite
         autoSync: true
         browserSessionAuth: true
+        # Local stable node only: the operator token for scripted writes lives in the
+        # profile patch (never committed). Empty means scripted writes are refused.
+        # 仅本机稳定节点：脚本写入的操作者令牌在 profile patch 中（不入库）。为空则拒绝脚本写入。
+        operatorToken: ''
     - id: game-runner
       name: '@veren/game-runner'
       config:
         preset: standard
         provider: deepseek-official
         model: deepseek-flash
+        pumpMs: 15000
         browserSessionAuth: true
+        operatorToken: ''
     - id: game-ui
       name: '@veren/game-ui'

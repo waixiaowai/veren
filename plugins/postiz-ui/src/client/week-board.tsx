@@ -31,6 +31,8 @@ export interface WeekBoardProps {
   readonly nowMs: number
   /** 打开一行的详情 / opens one row's detail */
   readonly onOpen: (rowId: string, index: number) => void
+  /** 在某一列（本地日）新建内容 / creates content on one column's local day */
+  readonly onCreateOnDay: (day: string) => void
   /** 把一行拖到某一天（保留原时刻）；返回失败句子或 undefined / moves one row to a day (keeping its time); answers a failure sentence or undefined */
   readonly onMoveToDay: (row: CalendarRow, targetDay: string) => Promise<string | undefined>
   /** 切换周 / moves by whole weeks */
@@ -57,12 +59,13 @@ export function WeekBoard(props: WeekBoardProps) {
   return (
     <div className="pz-week">
       <WeekBar start={start} onShift={onShift} onToday={onToday} t={t} />
+      <p className="pz-note pz-week-hint">{t('weekDragHintShort')}</p>
       {drag.moveError === undefined ? null : <p className="pz-error" role="alert">{drag.moveError}</p>}
       <div className="pz-week-grid" role="list" ref={gridRef} data-dragging={drag.draggingId !== undefined}>
         {days.map((bucket, dayIndex) => (
           <DayColumn key={bucket.day} bucket={bucket} dayIndex={dayIndex} today={today} channels={channels}
             weekStart={start} draggingId={drag.draggingId} overDay={drag.overDay} onOpen={onOpen}
-            onDragStartCard={drag.start} onDragEndCard={drag.end}
+            onDragStartCard={drag.start} onDragEndCard={drag.end} onCreateAt={() => { props.onCreateOnDay(bucket.day) }}
             menuRowId={menuRowId} onToggleMenu={(rowId) => { setMenuRowId(menuRowId === rowId ? undefined : rowId) }}
             onMove={move} t={t} />
         ))}
@@ -101,6 +104,7 @@ function DayColumn(props: {
   readonly onOpen: (rowId: string, index: number) => void
   readonly onDragStartCard: (id: string) => void
   readonly onDragEndCard: () => void
+  readonly onCreateAt: () => void
   readonly menuRowId: string | undefined
   readonly onToggleMenu: (rowId: string) => void
   readonly onMove: (rowId: string, day: string) => void
@@ -115,7 +119,14 @@ function DayColumn(props: {
         <span className="pz-week-date">{bucket.day.slice(5)}</span>
       </div>
       {bucket.rows.length === 0
-        ? <p className="pz-week-empty">{t('weekEmptyDay')}</p>
+        ? (
+          <div className="pz-week-empty-block">
+            <span className="pz-week-empty-label">{t('weekEmptyIdle')}</span>
+            <button type="button" className="pz-week-empty-create" onClick={props.onCreateAt}>
+              ＋ {t('weekEmptyCreate')}
+            </button>
+          </div>
+        )
         : bucket.rows.map((row, rowIndex) => (
           <WeekCard key={row.id} row={row} channelName={channelNameOf(channels, row.channelId)}
             dragging={draggingId === row.id} menuOpen={menuRowId === row.id}

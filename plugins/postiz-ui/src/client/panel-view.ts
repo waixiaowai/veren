@@ -51,6 +51,10 @@ export interface PanelView extends RowFocus {
   readonly openRescheduleFor: (index: number, rowId: string) => void
   /** Open the new-content dialog. 打开新建内容对话框。 */
   readonly openCompose: () => void
+  /** 打开新建对话框并预填某一时刻（周视图"在这天新建"用）/ opens the compose dialog prefilled with one moment (the week view's "create on this day") */
+  readonly openComposeAt: (moment: string) => void
+  /** 新建对话框的预填时刻（无则为 undefined）/ the compose dialog's prefilled moment (undefined when none) */
+  readonly composeAt: string | undefined
   /** Close whichever overlay is up. 关闭当前浮层。 */
   readonly closeOverlay: () => void
   /** Translate one key press into view movement. 把一次按键翻译成视图移动。 */
@@ -116,13 +120,14 @@ export function useRowFocus(rows: readonly CalendarRow[], onSelect: (rowId: stri
 export function usePanelView(rows: readonly CalendarRow[]): PanelView {
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined)
   const [dialog, setDialog] = useState<DialogName | undefined>(undefined)
+  const [composeAt, setComposeAt] = useState<string | undefined>(undefined)
   const focus = useRowFocus(rows, setSelectedId)
   const actions: ViewActions = {
     move: focus.move,
     open: focus.open,
     close: () => { setDialog(undefined); setSelectedId(undefined) },
     reschedule: () => { if (selectedId !== undefined) setDialog('reschedule') },
-    compose: () => { setDialog('compose') },
+    compose: () => { setComposeAt(undefined); setDialog('compose') },
   }
   const handleKey = (event: KeyboardEvent<HTMLElement>): void => {
     const intent = intentOfKey({ key: event.key, tagName: tagNameOf(event.target) })
@@ -139,6 +144,8 @@ export function usePanelView(rows: readonly CalendarRow[]): PanelView {
     closeDetail: () => { setSelectedId(undefined) },
     openReschedule: actions.reschedule,
     openCompose: actions.compose,
+    openComposeAt: (moment) => { setComposeAt(moment); setDialog('compose') },
+    composeAt,
     closeOverlay: actions.close,
   }
 }

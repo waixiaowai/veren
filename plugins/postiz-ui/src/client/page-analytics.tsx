@@ -13,6 +13,8 @@ import type { AnalyticsAnswer, MetricSeriesView } from './types-extra.ts'
 import type { ChannelView } from './types.ts'
 import type { PostizTranslate } from './panel-types.ts'
 import { ANALYTICS_RANGES, type PanelViewState } from './view-state.ts'
+import { SkeletonCards } from './skeleton.tsx'
+import { localClockOf } from './time-local.ts'
 
 /** Props of {@link AnalyticsPage}. {@link AnalyticsPage} 的 props。 */
 export interface AnalyticsPageProps {
@@ -32,12 +34,15 @@ export function AnalyticsPage({ t, fetchImpl, channels, state, onFilter }: Analy
     <div className="pz-page-body">
       <p className="pz-section-hint">{t('analyticsHint')}</p>
       <Selectors t={t} channels={channels} channelId={channelId} range={state.range} onFilter={onFilter} />
-      {answer.loading ? <p className="pz-note">{t('loading')}</p> : null}
+      {answer.loading ? <SkeletonCards cards={2} /> : null}
       {answer.error === undefined ? null : <p className="pz-error" role="alert">{answer.error}</p>}
       {answer.answer === undefined || answer.answer.series.length === 0
-        ? (answer.loading || answer.error !== undefined ? null : <p className="pz-note">{t('analyticsEmpty')}</p>)
+        ? (answer.loading || answer.error !== undefined ? null : <AnalyticsEmpty t={t} />)
         : <>
           <KpiRow t={t} answer={answer.answer} days={state.range} />
+          {answer.loadedAt === undefined ? null : (
+            <p className="pz-note pz-analytics-updated">{t('analyticsUpdatedAt', { time: localClockOf(answer.loadedAt) })}</p>
+          )}
         </>}
     </div>
   )
@@ -63,6 +68,17 @@ function Selectors({ t, channels, channelId, range, onFilter }: {
           {ANALYTICS_RANGES.map((days) => <option key={days} value={String(days)}>{String(days)}</option>)}
         </select>
       </label>
+    </div>
+  )
+}
+
+/** 空序列的空态：说清"这不是失败、以及为什么可能没有数" / the empty-series state: say this is not a failure and why numbers may be missing */
+function AnalyticsEmpty({ t }: { readonly t: PostizTranslate }) {
+  return (
+    <div className="pz-state pz-empty-compact">
+      <h3 className="pz-state-title">{t('analyticsEmptyTitle')}</h3>
+      <p className="pz-state-body">{t('analyticsEmpty')}</p>
+      <p className="pz-state-body pz-empty-steps">{t('analyticsEmptySteps')}</p>
     </div>
   )
 }
@@ -126,16 +142,20 @@ function useSeries(fetchImpl: typeof fetch, channelId: string, range: number, t:
   const [answer, setAnswer] = useState<AnalyticsAnswer | undefined>(undefined)
   const [error, setError] = useState<string | undefined>(undefined)
   const [loading, setLoading] = useState(false)
+  const [loadedAt, setLoadedAt] = useState<string | undefined>(undefined)
   const load = useCallback(async () => {
     if (channelId.length === 0) return
     setLoading(true)
     setError(undefined)
     const result = await readAnalytics(fetchImpl, channelId, range)
     setLoading(false)
-    if (result.ok) setAnswer(result.value)
+    if (result.ok) {
+      setAnswer(result.value)
+      setLoadedAt(new Date().toISOString())
+    }
     /** 网络层失败给可读的一句话，其余保留网关原句 / a network failure gets a readable sentence; otherwise the gateway's own sentence stays */
     else setError(result.error.code === 'NETWORK' ? t('loadFailed') : (result.error.message.length > 0 ? result.error.message : result.error.code))
   }, [fetchImpl, channelId, range, t])
   useEffect(() => { void load() }, [load])
-  return { answer, error, loading }
+  return { answer, error, loading, loadedAt }
 }

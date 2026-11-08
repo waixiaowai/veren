@@ -296,6 +296,45 @@ body[data-ds-dark-theme] .pz-page {
   background: transparent; font-weight: 600; }
 .pz-danger:disabled { opacity: .5; cursor: not-allowed; }
 
+/* ---- Loading skeletons: the shape of what is coming, not a sentence ---- */
+.pz-skeleton { display: flex; flex-direction: column; gap: var(--pz-gap-2); }
+.pz-skeleton-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--pz-gap-3); }
+.pz-skeleton-row, .pz-skeleton-card { display: flex; flex-direction: column; gap: 6px; padding: var(--pz-gap-3);
+  border: 1px solid var(--pz-line); border-radius: var(--pz-radius-card); background: var(--pz-raised); }
+.pz-skeleton-line { display: block; height: 10px; border-radius: var(--pz-radius-pill);
+  background: color-mix(in srgb, var(--pz-text-3) 28%, transparent);
+  animation: pz-shimmer 1.2s ease-in-out infinite; }
+.pz-skeleton-line-wide { width: 68%; }
+.pz-skeleton-line-narrow { width: 42%; }
+.pz-skeleton-line-block { width: 100%; height: 26px; }
+@keyframes pz-shimmer { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .pz-skeleton-line { animation: none; } }
+.pz-state-loading { gap: var(--pz-gap-3); }
+
+/* ---- List groups: today / this week / earlier, so the eye can jump ---- */
+.pz-list-group { position: sticky; top: 0; z-index: 1; padding: var(--pz-gap-2) 0 4px 2px;
+  font-size: 12px; font-weight: 600; letter-spacing: .02em; color: var(--pz-text-3);
+  background: var(--pz-surface); }
+
+/* ---- Week: an empty column offers the next action, and the board says how to drag ---- */
+.pz-week-hint { margin: 0; }
+.pz-week-empty-block { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.pz-week-empty-label { font-size: 12px; color: var(--pz-text-3); }
+.pz-week-empty-create { padding: 4px 8px; border: 1px dashed var(--pz-line-strong); border-radius: 8px;
+  background: transparent; color: var(--pz-text-2); font: inherit; font-size: 12px; cursor: pointer;
+  transition: color var(--pz-motion-fast), border-color var(--pz-motion-fast); }
+.pz-week-empty-create:hover { color: var(--pz-accent); border-color: var(--pz-accent); }
+
+/* ---- Media: the delete icon sits in the corner; the card keeps the reading line ---- */
+.pz-media-head { gap: var(--pz-gap-2); }
+.pz-media-remove { width: 22px; height: 22px; padding: 0; border: 1px solid var(--pz-line);
+  border-radius: var(--pz-radius-pill); background: var(--pz-raised); color: var(--pz-text-3);
+  font: inherit; font-size: 11px; line-height: 1; cursor: pointer; }
+.pz-media-remove:hover { color: var(--pz-error); border-color: var(--pz-error); }
+.pz-ingest { display: flex; flex-direction: column; gap: 6px; }
+.pz-ingest .pz-actions { flex-wrap: wrap; }
+.pz-empty-compact { align-items: flex-start; padding: var(--pz-gap-4); }
+
 /* ---- Settings: one card per section, so four blocks never smear together ---- */
 .pz-settings-card { display: flex; flex-direction: column; gap: var(--pz-gap-2);
   padding: var(--pz-gap-3); border: 1px solid var(--pz-line); border-radius: var(--pz-radius-card);

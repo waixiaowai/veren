@@ -28,6 +28,8 @@ export interface ComposeDialogProps {
   readonly channels: readonly ChannelView[]
   /** The current instant, for the default moment. 当前瞬时，用于默认时刻。 */
   readonly nowMs: number
+  /** 预填时刻（周视图"在这天新建"用）/ a prefilled moment (from the week view's "create on this day") */
+  readonly initialMoment?: string | undefined
   /** Close the dialog without submitting. 不提交直接关闭。 */
   readonly onClose: () => void
   /** Submit the content to the gateway. 向网关提交内容。 */
@@ -91,7 +93,7 @@ function IntentField({ intent, onChange, t }: {
  */
 export function ComposeDialog(props: ComposeDialogProps) {
   const { channels, nowMs, onClose, onSubmit, onDone, t } = props
-  const form = useComposeForm({ nowMs, onSubmit, onDone, t })
+  const form = useComposeForm({ nowMs, initialMoment: props.initialMoment, onSubmit, onDone, t })
   return (
     <Dialog title={t('composeTitle')} onClose={onClose} t={t}>
       <label className="pz-field">

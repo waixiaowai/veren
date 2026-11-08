@@ -71,10 +71,12 @@ describe('mail bundle metadata', () => {
     expect(bundleManifest().engines?.dsh).toBe('>=0.2.1-rc.2 <0.3.0')
   })
 
-  it('inserts exactly the three member rows, in dependency order', () => {
+  it('inserts exactly the four member rows, in dependency order', () => {
     const rows = insertedRows()
-    expect(rows.map(row => row.id)).toEqual(['mail', 'mail-tool', 'mail-ui'])
-    expect(rows.map(row => row.name)).toEqual(['@veren/mail', '@veren/mail-tool', '@veren/mail-ui'])
+    expect(rows.map(row => row.id)).toEqual(['mail', 'mail-tool', 'mail-notify', 'mail-ui'])
+    expect(rows.map(row => row.name)).toEqual([
+      '@veren/mail', '@veren/mail-tool', '@veren/mail-notify', '@veren/mail-ui',
+    ])
   })
 
   it('depends on every member it inserts', () => {

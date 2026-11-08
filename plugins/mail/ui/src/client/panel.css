@@ -279,6 +279,34 @@
   gap: var(--mail-gap-sm);
 }
 
+/* 批量操作栏：与筛选芯片同层，左边选择、右边动作，中间弹性留白。 */
+/* The bulk bar sits on the filter's row: selection left, actions right, elastic gap between. */
+.mail-bulk {
+  display: flex;
+  align-items: center;
+  gap: var(--mail-gap-sm);
+  padding: var(--mail-gap-xs) 0;
+  border-bottom: 1px solid var(--dsw-alias-border-l1, transparent);
+}
+
+.mail-bulk-select {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mail-gap-xs);
+  font-size: 0.85em;
+  color: var(--dsw-alias-text-secondary, inherit);
+  cursor: pointer;
+}
+
+.mail-bulk-select input {
+  accent-color: var(--dsw-alias-brand-primary, currentColor);
+  cursor: pointer;
+}
+
+.mail-bulk-spacer {
+  flex: 1;
+}
+
 .mail-filter-tab {
   display: inline-flex;
   align-items: center;
@@ -330,9 +358,27 @@
 
 .mail-item {
   display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: var(--mail-gap-sm);
+  padding: var(--mail-gap) 0;
+}
+
+/* 选择框只在行的左缘占位：它属于读者，不属于消息。 */
+/* The checkbox owns the row's left edge: it belongs to the reader, not the message. */
+.mail-item-check {
+  flex: none;
+  margin-top: 0.35em;
+  accent-color: var(--dsw-alias-brand-primary, currentColor);
+  cursor: pointer;
+}
+
+.mail-item-body {
+  display: flex;
+  flex: 1;
   flex-direction: column;
   gap: var(--mail-gap-xs);
-  padding: var(--mail-gap) 0;
+  min-width: 0;
 }
 
 .mail-item + .mail-item {
@@ -469,6 +515,15 @@
 .mail-action:focus-visible {
   outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, currentColor);
   outline-offset: 2px;
+}
+
+/* 置灰而非隐藏：无对象可操作的批量按钮留在原位，读者下次仍找得到它。 */
+/* Dimmed rather than hidden: a bulk action with nothing to act on keeps its place. */
+.mail-action:disabled {
+  color: var(--dsw-alias-label-tertiary, inherit);
+  cursor: default;
+  opacity: 0.5;
+  text-decoration: none;
 }
 
 /* ---- Empty states: one main line, one quiet sub line. ---- */

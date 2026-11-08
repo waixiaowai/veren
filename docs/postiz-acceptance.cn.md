@@ -6,6 +6,8 @@
 > 最近一次运行：2026-11-06（第 2 轮），80 条单测/验收 spec 全绿；已装进稳定测试节点
 > `deepseek/.dsh` 并在启动记录里观察到 `state: 'active'`。
 
+> 界面各屏现状与截图（含评审结论）：[postiz-ui-review.cn.md](postiz-ui-review.cn.md)
+
 ## 已自动验证（spec 证据）
 
 | 项 | 断言内容 | spec |
@@ -126,6 +128,8 @@ page-mirror 警告（forum、task-workbench、notebook、zhihu-ops 与 postiz �
 | UI-排版与层级 | 24/32 标题、16/24 区块、14/20 正文、12/18 辅助；4px 网格；卡片 12 圆角 + 一层抬升阴影、输入 8、胶囊 999；状态=色点+文字+底（不只靠颜色）；焦点环 2px/偏移 2px；reduced-motion 全降级 | 走查截图（亮/暗）、`tests/rules.spec.ts` |
 | UI-周视图（第 18 轮） | 日历新增「列表 / 周视图」切换：7 列 = 7 天（UTC 周一为一周之始），列内按发布时刻排卡，卡片带左色条（状态）与时刻，点击打开同一条详情；支持上一周/下一周/本周，今天列高亮；`mode` 与 `week` 写进 URL | `docs/evidence/postiz-week.png`、`tests/week.spec.ts`（6 条） |
 | UI-拖拽改期（第 19 轮，PG5） | 周视图卡片可拖到另一列改期：保留原时分秒、网关真实改期、卡片落到目标列；拦截改期接口时失败句子就地显示且卡片留在原列（回弹）；900px 窄屏仍可拖；已发布内容拖拽改为打开改期对话框（重发必须显式勾选），绝不让一次拖拽悄悄重投 | `verify-week-drag.mjs` 8/8、`docs/evidence/postiz-week-drag.png` |
+| UI-指标空态与评审闭环（第 28 轮） | ① 指标页空序列渲染为「标题 + 原因 + 排查步骤」的空态，并在数据加载后显示「数据读于 08:05（本机时间）」；② 新增双语文档 `docs/postiz-ui-review.md` / `.cn.md`：九张评审截图 + 每屏"评审发现与改动" + 断言脚本索引，并从验收表反向链接，形成「设计 → 截图 → 验收」闭环 | `verify-ui-polish.mjs` 19/19、`docs/postiz-ui-review.cn.md` || UI-列表分组与周视图空列（第 27 轮） | ① 列表按**今天 / 本周（接下来 7 天）/ 更早**分段（纯函数 `listGroupsOf` 有单测，行仍持有原下标，方向键语义不变）；② 周视图空列显示「空闲 + ＋在这天新建」，点击打开新建弹窗且**预填该天本地 09:00**（实测 `2026-11-02T09:00`）；③ 棋盘上方常驻拖拽提示「把卡片拖到另一天即可改期；键盘可用 ⋯ → 移动到此日」 | `verify-ui-polish.mjs` 18/18、`tests/list-groups.spec.ts`、`docs/evidence/ui-review/{01,03}*.png` |
+| UI-媒体页与加载骨架（第 26 轮） | ① 媒体卡：删除改为右上角图标（实测在卡片右缘、且位于中线以上，带 `aria-label`），大小用人类可读单位（1024 → `1.0 KB`，`formatBytes` 有单测），入库表单下方明说"只登记素材信息（名称/类型/大小）"；② 空态升级为「标题 + 一句话 + 步骤」；③ 列表/指标/媒体的加载态改成**骨架块**（慢网拦截 `/media` 时实测出现 3 张骨架卡） | `verify-media.mjs` 10/10、`tests/format-bytes.spec.ts`、`docs/evidence/postiz-media.png` |
 | UI-设置卡片与深色分层（第 25 轮） | ① 设置页四个分区各自一张卡（标题 + 一句用途 + 内容），密钥行显示完整 hint 并有「复制 / 已复制」按钮（实测剪贴板内容与 hint 一致），Webhook 占位符改成 `https://example.com/hook`（不再整句被截断）；② 深色主题：卡片升一层（`layer-2`）、细线加强、三级文本提亮，实测卡片 `rgb(44,44,46)` 与页面 `rgb(21,21,23)` 亮度差 Δ23 | `verify-settings.mjs` 8/8、`docs/evidence/postiz-settings.png`、`postiz-settings-dark.png`、`ui-review/07-settings.png`、`08-calendar-dark.png` |
 | UI-密度与动作分层（第 24 轮） | ① 三步上手可折叠（默认展开给新人，收起状态记在本地存储、刷新后仍记得），熟手不再每天滚过教学；② 列表行改为**正文优先**（14px/600，时间与状态降到次行）；③ 详情动作分区：改期独占主操作行，删除在分隔线下方、危险色（`rgb(236,19,19)`）、仍需二次确认；④ 指标页换成**真折线 SVG**（7 点）+ 环比方向符号（↑/↓/→，不只靠颜色）+ "对比上 N 天"，删掉与 KPI 复读的表格 | `verify-ui-polish.mjs` 14/14、`docs/evidence/postiz-polish.png`、`ui-review/{01,02,05}*.png` |
 | UI-本地时间与新建弹窗（第 23 轮） | ① 列表/详情/周卡一律用**本地时间**：相对说法（今天 18:42 / 明天 09:00 / 周五 09:00），UTC 作次行（详情还标时区名）；周视图按**本地日**分组、拖拽保留本地时分；② 新建弹窗正文 178px、发布时间换成本地 `datetime-local` 选择器 + 快捷项（一小时后/明天 9:00/下周一 9:00），备注行同时说明本地时区与网关收到的 UTC，不再要求手打 ISO | `verify-compose.mjs` 10/10、`tests/time-local.spec.ts`（7 条）、`tests/week.spec.ts`、`docs/evidence/ui-review/{01,02,04}*.png` |

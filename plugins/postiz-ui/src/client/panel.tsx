@@ -27,6 +27,7 @@ import { withFilter } from './view-state.ts'
 import type { CalendarSnapshot } from './catalog.ts'
 import type { CalendarRow } from './types.ts'
 import { makeMoveToDay } from './week-drag.ts'
+import { morningOfLocalDay } from './time-local.ts'
 import { makeDeleteRow } from './detail-delete.ts'
 import type { ChannelView } from './types.ts'
 import { rowOf, hasRows, rowsInScheduleOrder } from './derive.ts'
@@ -154,6 +155,7 @@ function CalendarBody(h: CalendarBodyProps) {
                 <WeekBoard rows={rows} channels={channels} offset={week} nowMs={Date.now()}
                   onOpen={(rowId, index) => { view.activate(index, rowId) }}
                   onMoveToDay={h.moveToDay}
+                  onCreateOnDay={(day) => { view.openComposeAt(morningOfLocalDay(day)) }}
                   onShift={h.onShiftWeek} onToday={h.onTodayWeek} t={t} />
               </div>
               {selected === undefined
@@ -164,7 +166,7 @@ function CalendarBody(h: CalendarBodyProps) {
           : <PanelBody rows={rows} channels={channels} view={view} selected={selected} t={t} onDeleteRow={h.deleteRow} />}
       </PageState>
       <PanelChannels channels={channels} quota={snapshot.view?.quota} write={write} t={t} />
-      <PanelDialogs dialog={view.dialog} selected={selected} channels={channels} nowMs={Date.now()}
+      <PanelDialogs dialog={view.dialog} selected={selected} channels={channels} nowMs={Date.now()} composeAt={view.composeAt}
         onClose={view.closeOverlay} onReschedule={onReschedule} onSubmit={onSubmit} onNotice={setNotice} t={t} />
     </>
   )

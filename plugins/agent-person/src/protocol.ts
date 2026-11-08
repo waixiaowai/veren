@@ -17,7 +17,7 @@ export abstract class AgentPerson {
   /** Every person, departed ones included and visibly marked. 全部人；离职者带可见标记。 */
   abstract list(): Promise<readonly AgentPersonView[]>;
   /** One person by id; rejects with {@link AgentPersonError} `not-found` when absent. 按 id 取一人；不存在抛 `not-found`。 */
-  abstract read(id: AgentPersonId): Promise<AgentPersonView>;
+  abstract read(request: { readonly id: AgentPersonId }): Promise<AgentPersonView>;
   /**
    * Create one person; professions are validated against the preset roster.
    * 创建一人；职业集合对照 preset 名册校验。
@@ -27,11 +27,11 @@ export abstract class AgentPerson {
    * Patch the editable fields of one person. Edits change future renders only.
    * 修改一人的可编辑字段。修改只影响之后的渲染。
    */
-  abstract update(id: AgentPersonId, patch: AgentPersonPatch): Promise<AgentPersonView>;
+  abstract update(request: { readonly id: AgentPersonId } & AgentPersonPatch): Promise<AgentPersonView>;
   /** Mark one person departed; data is retained and new bindings are refused. 标记离职；数据保留，新绑定拒绝。 */
-  abstract depart(id: AgentPersonId): Promise<AgentPersonView>;
+  abstract depart(request: { readonly id: AgentPersonId }): Promise<AgentPersonView>;
   /** Clear the departed mark of one person. 撤销离职标记。 */
-  abstract restore(id: AgentPersonId): Promise<AgentPersonView>;
+  abstract restore(request: { readonly id: AgentPersonId }): Promise<AgentPersonView>;
   /**
    * Bind one session to one person before its first turn; refuses a session
    * that already started. 在首回合前把会话绑到人；已开跑的会话拒绝。

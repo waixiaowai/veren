@@ -14,6 +14,48 @@ Before sending anything, ask whether it should be a notification at all. A
 notification reaches someone who may not be waiting for it, and one that
 arrives without a reason teaches the reader to ignore the next one.
 
+## Two moments that warrant a notice
+
+**A task reached `done`.** A task in the task center is a work item somebody
+handed to an agent and is now waiting on. When you finish it — `task_complete`
+returning, the task status reading `done` — say so with a notification. The
+summary you wrote is the completion evidence; put it in the notice so the
+reader learns the outcome without opening the task.
+
+If the host runs the `mail-notify` plugin, that notice fires on its own when
+the task completes, so **do not send a second one for the same task**. Send one
+yourself only when the task finished by a path that plugin does not watch, or
+when it could not look the task up. The transaction identifier
+`mail-notify:task:<taskId>` already belongs to that automatic notice; reusing
+it is refused rather than delivered twice.
+
+**The session's work is wrapping up.** When the user says the work is done, or
+asks you to wrap up, send a closing report. Nothing sends this automatically,
+and nothing can: only you know what the session actually did, so this notice is
+yours to write.
+
+A closing report is not a status line. "Session ended" tells the reader nothing
+they did not already suspect; it is noise, and a few of them train the reader to
+ignore the next notice. A closing report answers, in a few lines:
+
+- **What got done** — the outcome, not the activity. "Login retry now backs off
+  after three attempts" beats "worked on login".
+- **How it went** — what worked on the first try, what needed a second attempt,
+  and anything that surprised you.
+- **What is left** — decisions still open, work parked, known gaps. Say "nothing
+  outstanding" when that is the truth; leave it out when you genuinely do not
+  know, rather than writing "TBD".
+
+Write it for someone who will not read the transcript. Two short paragraphs is
+usually right; a wall of detail is a reason not to send anything at all.
+
+Send one report per session, at the end. Do not send progress updates — that is
+what the conversation is for.
+
+Neither moment is a reason to notify the person you are already talking to in
+this conversation — they are looking at the transcript. Notify the people who
+are not.
+
 ## One workflow per kind of notice
 
 A workflow is a notice type: its trigger identifier, its payload shape, its

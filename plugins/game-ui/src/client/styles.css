@@ -118,3 +118,67 @@
   font: inherit;
   font-size: 12px;
 }
+
+.game-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* A prompt the panel cannot act on yet, such as a missing host session. 面板暂时无法行动的提示，例如缺少宿主会话。 */
+.game-notice {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line, #d8dce6);
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--muted, #667);
+}
+
+/* A refusal line: the server's own code, never a fabricated success. 拒绝行：服务端自己的错误码，绝不是伪造的成功。 */
+.game-status-failed {
+  color: var(--game-danger, #d64545);
+}
+
+.game-section {
+  margin: 10px 0;
+}
+
+.game-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.game-field-label {
+  color: var(--muted, #667);
+}
+
+.game-field input,
+.game-field select {
+  border: 1px solid var(--line, #d8dce6);
+  border-radius: 6px;
+  padding: 2px 6px;
+  background: var(--bg, #fff);
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+}
+
+.game-fact {
+  display: inline-flex;
+  gap: 6px;
+  margin: 2px 12px 2px 0;
+  font-size: 12px;
+}
+
+/* A plain list of rows inside one section, such as works or running goals. 一个区块内的普通行列表，例如作品或进行中的目标。 */
+.game-list {
+  list-style: none;
+  margin: 4px 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+}

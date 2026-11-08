@@ -48,9 +48,18 @@ const FILTER_LABELS: Record<InboxFilter, MailKey> = {
 }
 
 /**
- * The inbox: filter chips, then the matching rows, then the right empty state.
+ * The inbox: filter chips and bulk actions, then the matching rows, then the
+ * right empty state.
  *
- * 收件箱：筛选芯片、匹配的行、以及正确的空态。
+ * Selection is view state and lives here, keyed by message id so it survives a
+ * poll that repaints the list. It is pruned against the current filter: a row
+ * the filter hides is not really "selected" from the reader's point of view,
+ * and acting on an invisible selection is a surprise.
+ *
+ * 收件箱：筛选芯片与批量操作、匹配的行、以及正确的空态。
+ *
+ * 选择是视图状态，住在这一层，按消息 id 记，因此轮询重绘后仍在。它会按当前筛选收窄：
+ * 被筛选藏起来的行在读者眼里并不算"选中"，对看不见的选择动手是个惊吓。
  *
  * @param props - the view's props / 视图属性
  * @returns the view / 视图
@@ -58,23 +67,125 @@ const FILTER_LABELS: Record<InboxFilter, MailKey> = {
 export function InboxView(props: InboxViewProps): React.JSX.Element {
   const { messages, t, actions } = props
   const [filter, setFilter] = useState<InboxFilter>('all')
+  const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set())
   const counts = inboxCounts(messages)
   const shown = messages.filter((message) => matchesFilter(message, filter))
   if (messages.length === 0) {
     return <EmptyState title={t('inboxEmpty')} sub={t('inboxEmptySub')} />
   }
+  const selected = shown.filter((message) => chosen.has(message.messageId))
+  const unread = messages.filter((message) => !message.read)
   return (
     <div className="mail-inbox">
       <FilterTabs counts={counts} filter={filter} t={t} onPick={setFilter} />
+      <BulkBar
+        t={t}
+        shownCount={shown.length}
+        selectedCount={selected.length}
+        unreadCount={unread.length}
+        allShownChosen={shown.length > 0 && selected.length === shown.length}
+        onToggleAll={() => {
+          setChosen(shown.every((message) => chosen.has(message.messageId))
+            ? new Set()
+            : new Set(shown.map((message) => message.messageId)))
+        }}
+        onMarkSelected={() => {
+          actions.onMarkRead(selected.map((message) => message.messageId))
+          setChosen(new Set())
+        }}
+        onMarkAll={() => {
+          actions.onMarkRead()
+          setChosen(new Set())
+        }}
+      />
       {shown.length === 0
         ? <EmptyState title={t('filterEmpty')} sub={t('filterEmptySub')} />
         : (
             <ul className="mail-list">
               {shown.map((message) => (
-                <MessageRow key={message.messageId} message={message} t={t} onMark={actions.onMark} onOpenSession={actions.onOpenSession} now={Date.now()} />
+                <MessageRow
+                  key={message.messageId}
+                  message={message}
+                  t={t}
+                  onMark={actions.onMark}
+                  onOpenSession={actions.onOpenSession}
+                  chosen={chosen.has(message.messageId)}
+                  onToggle={() => { setChosen((current) => toggleIn(current, message.messageId)) }}
+                  now={Date.now()}
+                />
               ))}
             </ul>
           )}
+    </div>
+  )
+}
+
+/**
+ * Add or remove one id, returning a new set so React sees the change.
+ *
+ * 加入或移除一个 id，返回新集合，好让 React 看到变化。
+ *
+ * @param current - the current selection / 当前选择
+ * @param id - the id to flip / 要翻转的 id
+ * @returns the next selection / 下一个选择
+ */
+function toggleIn(current: ReadonlySet<string>, id: string): ReadonlySet<string> {
+  const next = new Set(current)
+  if (!next.delete(id)) next.add(id)
+  return next
+}
+
+/**
+ * The bulk action bar: select-everything-visible on the left, the two bulk
+ * reads on the right. A bulk action that would touch nothing is disabled
+ * rather than hidden — a control that vanishes teaches nobody where it went.
+ *
+ * 批量操作栏：左边全选可见项，右边两个批量已读。什么都动不了的操作置灰而不是消失——
+ * 会凭空消失的控件教不会人它去哪了。
+ *
+ * @param props - the bar's props / 栏属性
+ * @returns the bar / 栏
+ */
+function BulkBar(props: {
+  readonly t: (key: MailKey) => string
+  readonly shownCount: number
+  readonly selectedCount: number
+  readonly unreadCount: number
+  readonly allShownChosen: boolean
+  readonly onToggleAll: () => void
+  readonly onMarkSelected: () => void
+  readonly onMarkAll: () => void
+}): React.JSX.Element {
+  const { t, shownCount, selectedCount, unreadCount, allShownChosen, onToggleAll, onMarkSelected, onMarkAll } = props
+  return (
+    <div className="mail-bulk">
+      <label className="mail-bulk-select">
+        <input
+          type="checkbox"
+          checked={allShownChosen}
+          disabled={shownCount === 0}
+          onChange={onToggleAll}
+          aria-label={t('selectAll')}
+        />
+        <span>{t('selectAll')}</span>
+      </label>
+      <span className="mail-bulk-spacer" />
+      <button
+        type="button"
+        className="mail-action"
+        disabled={selectedCount === 0}
+        onClick={onMarkSelected}
+      >
+        {selectedCount === 0 ? t('bulkMarkRead') : fillCount(t('bulkMarkReadCount'), selectedCount)}
+      </button>
+      <button
+        type="button"
+        className="mail-action"
+        disabled={unreadCount === 0}
+        onClick={onMarkAll}
+      >
+        {t('markAllRead')}
+      </button>
     </div>
   )
 }
@@ -126,15 +237,26 @@ function MessageRow(props: {
   readonly t: (key: MailKey) => string
   readonly onMark: MailPanelInjected['onMark']
   readonly onOpenSession: MailPanelInjected['onOpenSession']
+  /** Whether the reader has picked this row. / 读者是否选中了这一行。 */
+  readonly chosen: boolean
+  /** Flip this row's selection. / 翻转这一行的选中状态。 */
+  readonly onToggle: () => void
   /** Rendering time, injected so the relative label stays pure. / 渲染时刻，注入以保持相对时间标签纯净。 */
   readonly now: number
 }): React.JSX.Element {
-  const { message, t, onMark, onOpenSession, now } = props
+  const { message, t, onMark, onOpenSession, chosen, onToggle, now } = props
   const time = relativeTimeLabel(message.createdAt, now)
   const unread = !message.read && !message.archived
   const delivery = deliveryBadgeOf(message)
   return (
     <li className={unread ? 'mail-item mail-item-unread' : 'mail-item'}>
+      <input
+        type="checkbox"
+        className="mail-item-check"
+        checked={chosen}
+        onChange={onToggle}
+        aria-label={t('selectRow')}
+      />
       <div className="mail-item-body">
         <div className="mail-item-top">
           {unread && <span className="mail-unread-dot" aria-hidden="true" />}

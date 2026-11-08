@@ -44,6 +44,11 @@ export type MailKey =
   | 'archived'
   | 'markRead'
   | 'markUnread'
+  | 'selectAll'
+  | 'selectRow'
+  | 'bulkMarkRead'
+  | 'bulkMarkReadCount'
+  | 'markAllRead'
   | 'archive'
   | 'unarchive'
   | 'openSession'
@@ -118,6 +123,11 @@ export const zh: Record<MailKey, string> = {
   archived: '已归档',
   markRead: '标记为已读',
   markUnread: '标记为未读',
+  selectAll: '全选',
+  selectRow: '选择这条通知',
+  bulkMarkRead: '标为已读',
+  bulkMarkReadCount: '标为已读（{n}）',
+  markAllRead: '全部已读',
   archive: '归档',
   unarchive: '取消归档',
   openSession: '打开会话',
@@ -193,6 +203,11 @@ export const en: Record<MailKey, string> = {
   archived: 'Archived',
   markRead: 'Mark as read',
   markUnread: 'Mark as unread',
+  selectAll: 'Select all',
+  selectRow: 'Select this notice',
+  bulkMarkRead: 'Mark read',
+  bulkMarkReadCount: 'Mark read ({n})',
+  markAllRead: 'Mark all read',
   archive: 'Archive',
   unarchive: 'Unarchive',
   openSession: 'Open session',

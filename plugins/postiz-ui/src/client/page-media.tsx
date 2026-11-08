@@ -1,15 +1,24 @@
 /**
- * 媒体页（media 档，面板内）：素材名册、处理状态、入库与软删。
- * 处理失败的素材照样列出并写原因——草稿仍可保存，只有投递被阻止。
- * The media page (the media archetype, inside the panel): the roster, the
- * processing states, ingest and soft delete. A failed asset still lists with its
- * reason — drafts stay saveable, only delivery is blocked.
+ * 媒体页（media 档，面板内）：素材卡片、处理状态、入库与软删。
+ *
+ * 一张卡回答"这是什么、多大、能不能用、在哪删"：名称与状态在首行，类型/大小/日期在次行，
+ * 删除是卡片右上角的图标（危险动作不占主视线），大小用人类可读单位。入库表单明确写"只登记
+ * 素材信息"，因为本地部署没有上传通道，含糊其辞会让读者以为文件也传上去了。
+ * The media page (the media archive, inside the panel): asset cards, processing
+ * states, ingest and soft delete. One card answers "what is this, how big, is it
+ * usable, where do I delete it": name and state on the first line, type/size/date on
+ * the second, delete as a corner icon (a destructive action should not own the
+ * reading line), and sizes in a human unit. The ingest form says plainly that it
+ * records metadata only, because a local deployment has no upload channel and vague
+ * copy would suggest the file itself went up.
  * @module @veren/postiz-ui/client/page-media
  */
 import { useCallback, useEffect, useState } from 'react'
 import { deleteMediaOf, ingestMediaOf, readMedia } from './api-extra.ts'
+import { formatBytes } from './format-bytes.ts'
 import type { MediaView } from './types-extra.ts'
 import type { PostizTranslate } from './panel-types.ts'
+import { SkeletonCards } from './skeleton.tsx'
 
 /** Props of {@link MediaPage}. {@link MediaPage} 的 props。 */
 export interface MediaPageProps {
@@ -25,10 +34,21 @@ export function MediaPage({ t, fetchImpl }: MediaPageProps) {
       <p className="pz-section-hint">{t('mediaHint')}</p>
       <IngestForm t={t} fetchImpl={fetchImpl} onDone={library.reload} />
       {library.error === undefined ? null : <p className="pz-error" role="alert">{library.error}</p>}
-      {library.loading ? <p className="pz-note">{t('loading')}</p> : null}
+      {library.loading ? <SkeletonCards cards={3} /> : null}
       {library.assets === undefined ? null : library.assets.length === 0
-        ? <p className="pz-note">{t('mediaEmpty')}</p>
-        : <MediaTable t={t} fetchImpl={fetchImpl} assets={library.assets} onChanged={library.reload} />}
+        ? <MediaEmpty t={t} />
+        : <MediaGrid t={t} fetchImpl={fetchImpl} assets={library.assets} onChanged={library.reload} />}
+    </div>
+  )
+}
+
+/** 空态：说清楚这里会有什么、以及下一步做什么 / the empty state: what will land here and what to do next */
+function MediaEmpty({ t }: { readonly t: PostizTranslate }) {
+  return (
+    <div className="pz-state pz-empty-compact">
+      <h3 className="pz-state-title">{t('mediaEmptyTitle')}</h3>
+      <p className="pz-state-body">{t('mediaEmptyBody')}</p>
+      <p className="pz-state-body pz-empty-steps">{t('mediaEmptySteps')}</p>
     </div>
   )
 }
@@ -50,7 +70,7 @@ function useLibrary(fetchImpl: typeof fetch) {
   return { assets, error, loading, reload }
 }
 
-/** 入库表单 / the ingest form */
+/** 入库表单（明确"只登记元数据"）/ the ingest form (metadata only, said plainly) */
 function IngestForm({ t, fetchImpl, onDone }: {
   readonly t: PostizTranslate
   readonly fetchImpl: typeof fetch
@@ -68,21 +88,24 @@ function IngestForm({ t, fetchImpl, onDone }: {
     await onDone()
   }
   return (
-    <div className="pz-actions">
-      <input className="pz-input" placeholder={t('mediaName')} value={name} onChange={(event) => { setName(event.target.value) }} />
-      <select className="pz-input" value={type} onChange={(event) => { setType(event.target.value === 'video' ? 'video' : 'image') }}>
-        <option value="image">image</option>
-        <option value="video">video</option>
-      </select>
-      <input className="pz-input" placeholder={t('mediaSize')} value={fileSize} onChange={(event) => { setFileSize(event.target.value) }} />
-      <button type="button" className="pz-primary" onClick={() => { void submit() }}>{t('mediaIngest')}</button>
-      {failure === undefined ? null : <span className="pz-error" role="alert">{failure}</span>}
+    <div className="pz-ingest">
+      <div className="pz-actions">
+        <input className="pz-input" placeholder={t('mediaName')} value={name} onChange={(event) => { setName(event.target.value) }} />
+        <select className="pz-input" value={type} onChange={(event) => { setType(event.target.value === 'video' ? 'video' : 'image') }}>
+          <option value="image">{t('mediaCardImage')}</option>
+          <option value="video">{t('mediaCardVideo')}</option>
+        </select>
+        <input className="pz-input" inputMode="numeric" placeholder={t('mediaSize')} value={fileSize} onChange={(event) => { setFileSize(event.target.value) }} />
+        <button type="button" className="pz-primary" onClick={() => { void submit() }}>{t('mediaIngest')}</button>
+      </div>
+      <p className="pz-note">{t('mediaIngestNote')}</p>
+      {failure === undefined ? null : <p className="pz-error" role="alert">{failure}</p>}
     </div>
   )
 }
 
-/** 素材卡网格（图片/视频/大小 + 状态 + 删除）/ the asset card grid (type, size, state, delete) */
-function MediaTable({ t, fetchImpl, assets, onChanged }: {
+/** 素材卡网格（名称/状态、类型/大小/日期、右上角删除）/ the asset grid (name/state, type/size/date, corner delete) */
+function MediaGrid({ t, fetchImpl, assets, onChanged }: {
   readonly t: PostizTranslate
   readonly fetchImpl: typeof fetch
   readonly assets: readonly MediaView[]
@@ -100,18 +123,32 @@ function MediaTable({ t, fetchImpl, assets, onChanged }: {
       {failure === undefined ? null : <p className="pz-error" role="alert">{failure}</p>}
       <div className="pz-media-grid">
         {assets.map((asset) => (
-          <div key={asset.id} className="pz-media-card">
-            <div className="pz-media-head">
-              <span className="pz-media-name">{asset.name}</span>
-              <span className="pz-badge" data-state={asset.status}>{statusLabel(t, asset)}</span>
-            </div>
-            <span className="pz-media-meta">{t(asset.type === 'video' ? 'mediaCardVideo' : 'mediaCardImage')}
-              {' · '}{String(asset.fileSize)} B{' · '}{asset.createdAt.slice(0, 10)}</span>
-            {asset.alt === undefined || asset.alt.trim() === '' || asset.alt.trim() === '??' ? null : <span className="pz-media-meta">{asset.alt}</span>}
-            <button type="button" className="pz-row-action" onClick={() => { void remove(asset.id) }}>{t('mediaDelete')}</button>
-          </div>
+          <MediaCard key={asset.id} t={t} asset={asset} onRemove={() => { void remove(asset.id) }} />
         ))}
       </div>
+    </div>
+  )
+}
+
+/** 一张素材卡 / one asset card */
+function MediaCard({ t, asset, onRemove }: {
+  readonly t: PostizTranslate
+  readonly asset: MediaView
+  readonly onRemove: () => void
+}) {
+  return (
+    <div className="pz-media-card">
+      <div className="pz-media-head">
+        <span className="pz-media-name" title={asset.name}>{asset.name}</span>
+        <span className="pz-badge" data-state={asset.status}>{statusLabel(t, asset)}</span>
+        <button type="button" className="pz-media-remove" aria-label={t('mediaDelete')} title={t('mediaDelete')} onClick={onRemove}>✕</button>
+      </div>
+      <span className="pz-media-meta">
+        {t(asset.type === 'video' ? 'mediaCardVideo' : 'mediaCardImage')}
+        {' · '}{formatBytes(asset.fileSize)}
+        {' · '}{asset.createdAt.slice(0, 10)}
+      </span>
+      {asset.alt === undefined || asset.alt.trim() === '' || asset.alt.trim() === '??' ? null : <span className="pz-media-meta">{asset.alt}</span>}
     </div>
   )
 }

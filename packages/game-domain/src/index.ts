@@ -44,3 +44,31 @@ export {
   canPay, canTakeWork, resolveWork,
   type WorkCheck, type WorkOutcome, type WorkRefusal,
 } from './work.ts'
+export {
+  BASE_CHECKS, BASELINE_RISKS, MIN_PLAN_TOKENS,
+  executionPlan, planSkills, skillIsEffective,
+  type ExecutionPlan, type PlanAsset, type PlanInput, type PlanRefusal, type PlanSkill,
+} from './plan.ts'
+export {
+  BASE_BUDGET_BP, SKILL_CHECKS, SKILL_RULES, rulesOf, skillAcceptanceOf, skillCheckOf, skillChecksOf, skillEffects,
+  type SkillCheck, type SkillCheckKind, type SkillEffects, type SkillRule,
+} from './skills.ts'
+export {
+  BASE_TOOLS, DSH_TOOL_RANGE, TOOL_PLUGINS, toolPluginOf, toolPluginsOf,
+  type ToolPluginBinding,
+} from './plugins.ts'
+export { fingerprintOf, stableMap } from './hash.ts'
+export {
+  BASE_TOOLS_BY_PRESET, HOST_BASE_TOOLS, TRIAL_CREDENTIAL_TOOLS, TRIAL_DENIED_TOOLS,
+  TRIAL_EXTERNAL_WRITE_TOOLS, TRIAL_PUBLISH_TOOLS,
+  baseTools, isBaseTool, trialLimits, validateOffer,
+  type CompatibilitySpec, type FeedbackKind, type FeedbackStatus, type LicenseGrant,
+  type OfferPolicy, type OfferStatus, type OfferVersionSpec, type PermissionSpec,
+  type PluginOffer, type SkillSpec, type TestCaseStatus, type ToolRef, type TrialLimits,
+  type UpgradeOption,
+} from './plugin-economy.ts'
+export { upgradeOptions } from './plugin-upgrade.ts'
+export {
+  PROFESSION_STEPS, TOKENS_PER_FOCUS, baseSteps, planFor,
+  type EffectiveSkill, type ExecutionPlanV2, type LicensedPlugin, type PlanInputV2,
+} from './plugin-plan.ts'

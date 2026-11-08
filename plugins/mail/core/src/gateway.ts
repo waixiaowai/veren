@@ -86,6 +86,23 @@ export class MailGatewayService extends TypertRemoteService {
     return { message: await this.mail.markMessage(request.messageId, request.action) }
   }
 
+  /**
+   * Mark messages read in bulk: the listed ids, or every unread message when
+   * no list is given. Returns the refreshed inbox so the panel can repaint from
+   * one answer instead of re-reading.
+   *
+   * 批量标为已读：给出 id 列表时只标这些，不给时标全部未读。返回刷新后的收件箱，
+   * 面板据此一次重绘，不必再读一遍。
+   */
+  @Remote('markRead')
+  async markRead(request: {
+    readonly messageIds?: readonly string[]
+  }): Promise<{ readonly marked: number; readonly messages: MessageView[] }> {
+    return this.mail.markRead({
+      ...(request?.messageIds === undefined ? {} : { messageIds: request.messageIds }),
+    })
+  }
+
   /** Cancel one execution chain. */
   @Remote('cancelRun')
   async cancelRun(request: { readonly transactionId: string }): Promise<{ readonly canceledJobs: number }> {

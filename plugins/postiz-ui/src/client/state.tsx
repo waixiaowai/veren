@@ -17,7 +17,8 @@
  */
 
 import type { ReactNode } from 'react'
-import { Button, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import { SkeletonRows } from './skeleton.tsx'
 import type { PostizTranslate } from './panel-types.ts'
 import type { ApiFailure } from './types.ts'
 
@@ -48,9 +49,8 @@ export interface PageStateProps {
  */
 function LoadingState({ t }: { readonly t: PostizTranslate }) {
   return (
-    <div className="pz-state" role="progressbar" aria-busy="true" aria-label={t('loading')}>
-      <StateDot state="ongoing" size={16} />
-      <p className="pz-state-body">{t('loading')}</p>
+    <div className="pz-state pz-state-loading" role="progressbar" aria-busy="true" aria-label={t('loading')}>
+      <SkeletonRows rows={3} />
     </div>
   )
 }

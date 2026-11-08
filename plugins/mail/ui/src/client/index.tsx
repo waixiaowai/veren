@@ -106,6 +106,7 @@ function registerMainSlot(
       hooks: { mail: mail.source },
       onRefresh: mail.refresh,
       onMark: mail.mark,
+      onMarkRead: mail.markRead,
       onOpenSession: (sessionId) => { void openSourceSession(deps.sessions, deps.navigate, sessionId) },
     }),
   }, MailPanel))

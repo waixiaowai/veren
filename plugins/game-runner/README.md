@@ -18,13 +18,19 @@ kernel's tables or its vocabulary are needed — that is
 | Unit | Responsibility |
 | --- | --- |
 | `GameRunnerService` | one `ctx.gameRunner`: owns the worker and the verifier, starts and dispatches goals |
-| `HostWorker` | creates or resumes a restricted Agent session, delivers one work message, flushes it |
-| `FileVerifier` | judges a run against its acceptance items: every named file must exist and be non-empty |
+| `HostWorker` | creates or resumes a restricted Agent session, installs the run's equipment, delivers one work message, flushes it |
+| `tool-scope` | derives the run's tool surface, installs each equipped capability's real DSH tool plugin into the agent scope, proves the declared tools and restricts the rest |
+| `tool-plugins` | maps each bound package name to the real plugin module this deployment ships |
+| `planner` | turns a goal into the persisted acceptance and run plan, including the skill-unlocked content checks |
+| `FileVerifier` | judges a run against its acceptance items: every named file must exist, be non-empty, and satisfy its declared `contains:` / `json-field:` rules |
 | `mountRunnerHttp` | the `/game/api` routes, mounted only when the deployment has a web server |
 
 The worker never declares success: observation and verification are separate
 steps, and an acceptance item that is not a file claim fails with an explicit
-"needs human" evidence line instead of a guess.
+"needs human" evidence line instead of a guess. A run whose tool surface cannot be
+made real — a missing equipped capability, an unloadable package, a plugin that
+registers different tools, a refused restriction — fails before any work is
+delivered, so an unknown capability is never silently granted.
 
 ## The JSON surface
 

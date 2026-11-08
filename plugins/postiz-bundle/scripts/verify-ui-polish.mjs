@@ -43,6 +43,10 @@ async function main() {
   check('the row leads with the body', rowOrder !== null && rowOrder.hasBody && rowOrder.first.includes('pz-row-body'), JSON.stringify(rowOrder))
   check('the body is emphasised', rowOrder !== null && Number(rowOrder.weight) >= 600, rowOrder?.weight ?? '')
 
+  /** 列表分组：今天 / 本周 / 更早 / the list groups: today, the coming week, earlier */
+  const groups = await page.evaluate(() => [...document.querySelectorAll('.pz-list-group')].map((node) => node.textContent ?? ''))
+  check('the list splits into time groups', groups.length >= 1 && groups.every((text) => /今天|本周|更早|Today|week|Earlier/.test(text)), groups.join(' | '))
+
   /** 三步上手：可折叠并被记住 / the three-step guide folds and is remembered */
   check('the guide starts open for a new reader', (await page.locator('.pz-guide-step').count()) === 3)
   await page.locator('.pz-guide-toggle').click()
@@ -98,6 +102,26 @@ async function main() {
   check('each KPI draws a real line', chart.hasSvg && chart.points >= 2, `${chart.points} points`)
   check('the change carries a direction sign', /[↑↓→]/.test(chart.delta), chart.delta)
   check('the duplicate table is gone', chart.tables === 0)
+  const updated = await page.locator('.pz-analytics-updated').innerText().catch(() => '')
+  check('the metrics say when they were read', /\d{2}:\d{2}/.test(updated), updated)
+
+  /** 周视图：空列可"在这天新建"，棋盘上有拖拽提示 / the week view: an empty column can create, and the board explains dragging */
+  await page.getByRole('button', { name: '日历', exact: true }).click()
+  await page.waitForTimeout(500)
+  await page.getByRole('button', { name: '周视图', exact: true }).click()
+  await page.waitForTimeout(900)
+  const hint = await page.locator('.pz-week-hint').innerText().catch(() => '')
+  check('the week board explains how to reschedule', hint.includes('拖') || hint.toLowerCase().includes('drag'), hint.slice(0, 40))
+  const emptyCreate = page.locator('.pz-week-empty-create').first()
+  check('an empty day offers "create on this day"', (await emptyCreate.count()) === 1)
+  if ((await emptyCreate.count()) === 1) {
+    await emptyCreate.click()
+    await page.locator('.pz-dialog').waitFor({ state: 'visible', timeout: 10_000 })
+    const prefilled = await page.locator('input[type="datetime-local"]').inputValue()
+    check('the prefilled moment is 09:00 on that day', /T09:00$/.test(prefilled), prefilled)
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(400)
+  }
 
   await page.screenshot({ path: SHOT })
   console.log(`SHOT ${SHOT}`)

@@ -1,0 +1,58 @@
+{
+  "name": "@veren/mail-notify",
+  "displayName": "Veren Mail Auto Notify",
+  "version": "2.7.0",
+  "description": "Use when a DSH host must tell somebody that work finished without an agent remembering to say so: it listens to the host lifecycle and fires the notification workflow automatically when a task reaches `done` and when a session is disposed. Every notice is a `mailService.trigger()` call on the seeded `station-notice` workflow, so it needs @veren/mail present and does nothing when that service is absent. Skip it for hosts where notifications should stay fully agent-initiated.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist/**/*.js",
+    "src/**/*.ts",
+    "README.md",
+    "README.cn.md"
+  ],
+  "engines": {
+    "dsh": ">=0.2.1-rc.2 <0.3.0"
+  },
+  "dsh": {},
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "pnpm run build",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@deepseek-ai/schemastery": "^3.18.4",
+    "@veren/core": "workspace:*"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.5",
+    "@deepseek-ai/dsh-session": ">=0.2.1-rc.2 <0.3.0",
+    "@veren/mail": ">=2.7.0 <3.0.0",
+    "@veren/task-center": ">=2.3.0 <3.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@veren/task-center": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "^4.0.5",
+    "@deepseek-ai/dsh-session": "0.2.1-rc.2",
+    "@veren/mail": "workspace:*",
+    "@veren/task-center": "workspace:*",
+    "@veren/core": "workspace:*",
+    "@types/node": "^26.6.5",
+    "typescript": "^5.9.3",
+    "vitest": "^5.0.4"
+  },
+  "license": "MIT"
+}

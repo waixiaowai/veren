@@ -48,13 +48,16 @@ const INVOCATION = { modelInvocable: true, userInvocable: true } as const
  */
 const DESCRIPTION = 'Use when a request is about reaching people through notifications rather than '
   + 'about talking to the user directly: sending an order receipt, an alert, a report, or a '
-  + 'reminder to a customer or a teammate; checking whether a notification was delivered; managing '
-  + 'who can be notified and in which groups; or reading the station inbox. Carries the discipline '
-  + 'that matters: one workflow per kind of notice, the trigger identifier read from mail_workflows '
-  + 'rather than guessed, the difference between an accepted trigger and a delivered message, and '
-  + 'the preference and quiet-hour rules that can skip a send. Skip it for sending to the user in '
-  + 'this conversation, for email over the host\'s own mail facility, and for anything that is a '
-  + 'one-off message with no workflow behind it.'
+  + 'reminder to a customer or a teammate; reporting that a task reached done or writing the '
+  + 'closing report when a session\'s work wraps up; checking whether a notification was delivered; '
+  + 'managing who can be notified and in which groups; or reading the station inbox. Carries the '
+  + 'discipline that matters: one workflow per kind of notice, the trigger identifier read from '
+  + 'mail_workflows rather than guessed, the difference between an accepted trigger and a '
+  + 'delivered message, the preference and quiet-hour rules that can skip a send, what a closing '
+  + 'report must say instead of a bare status line, and how to avoid duplicating the task '
+  + 'notices the host already sends. Skip it for sending to the user in this conversation, for '
+  + 'email over the host\'s own mail facility, and for anything that is a one-off message with '
+  + 'no workflow behind it.'
 
 /** The one fixed candidate. / 唯一的固定候选。 */
 const CANDIDATE: SkillCandidate = {

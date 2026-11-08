@@ -401,3 +401,564 @@ M2 余下：角色服务 HTTP 面、精力/熟练度接入真实运行（完成�
   挂单会凭空多出货；库存锁后只有一单成功。（5）并发购买可突破库存容量；库存锁后只有一单成功（wood 15、
   余额 55）。（6）同一决议并发批准会重复付款；锁后只付一次（成员 10、工作室余额 10）。此外，已实现但无界面
   入口的 `owned-equipment` 补上控制台/面板"查看装备"（显示 slot 与耐久）。角色包用例 40 条，累计 313 条。
+
+## 12. 职业即 preset 与身份复用（2026-11-07 纠偏）
+
+职业不再由游戏自建，身份不再由游戏复制。
+
+| 环节 | 事实 |
+| --- | --- |
+| 职业名单 | `@veren/game-bundle` 的 `presets.patch.yml` 经 `@deepseek-ai/dsh-agent-preset` 注册 `engineer`/`researcher`/`artisan`/`operator`；`game-character` 的 `ProfessionRoster` 读宿主 `agentPresets` 注册表，游戏内不再有职业表 |
+| 职业校验 | 创建角色、接委托前都要求该 id 是宿主已注册且未 broken 的 preset；未知职业返回 `422 GAME_RULE_REFUSED` |
+| 身份来源 | 角色行只存游戏态；姓名与职业每次读自 `agent-person`，`game-character` 把 `agent-person` 写成 `inject` 硬依赖，缺它不激活 |
+| 在岗校验 | 读取/写入前 `agent-person.read({ id })`；不存在 `404 GAME_NOT_FOUND`，已离职 `403 GAME_FORBIDDEN` |
+| 第二职业 | 经 `agent-person.update` 追加职业集合，不写本地列 |
+| 执行面 | worker 用该 person 的 `primaryProfession` 作为 `agentPreset` 启动会话，并按该人绑定，绑到别人即拒绝 |
+
+写操作身份仍按「运算符令牌 → 宿主浏览器会话 Cookie → 拒绝 401」解析，请求体里的 `personId/owner/seller/buyer/worker/reviewer` 不参与授权。
+
+### 本轮踩到并修掉的真实问题
+
+1. **服务键取不到**：`ctx.get('agentPerson')` 返回 undefined；契约 token 实际为 `agent-person`，且必须声明为 `inject` 才能在激活前就绪（软依赖会先激活后缺失）。
+2. **线上形态不匹配**：`agent-person.read` 收取 `{ id }` 而非裸 id，裸 id 会伪装成「没有这个人」。
+3. **preset 被判 broken**：`tool-fs-search` 与 `tool-todo` 有必填配置，缺项会让整个 preset 不可用；补齐后八个 preset 全部健康。
+4. **职业判定不一致**：接委托走的 `stateWithin` 未接身份，读回 `standard`，与角色读到的 `researcher` 矛盾；统一后 researcher 可接 researcher 委托、engineer 委托被拒。
+
+### 真实运行证据
+
+- 真实 person `Game Tester`（primaryProfession=researcher）→ 创建游戏角色，姓名与职业读自宿主，计划 `read→outline→write→cite`；
+- 真实运行 completed，证据 `changed this run: summary.md (85 bytes)`，钱包 70、作品 2；
+- 接 `quest-plank-order` 被拒：`profession-mismatch (researcher != engineer)`；接 `quest-first-summary` 成功；
+- 职业名单端点回读四个游戏 preset 均 `broken: false`。
+
+### 用例
+
+域 13、auth 5、kernel 15、runner 13、character 25（新增身份 3 条 + 职业名单 3 条）、ui 1，合计 **75 条**。仍属数据库/规则级证明，不等于整机验收。
+
+### 仍未验证
+
+1. 浏览器 Cookie 路径未做端到端 UI 写入演示（本轮走运算符令牌 + `x-game-person`）。
+2. 装备/技能尚未真正削减或追加 Agent 工具白名单；计划已按 preset 生成，工具作用域仍未接线。
+3. 装备只校验包存在，未比对 `versionRange`。
+4. `check:function-length` 仍报 8 个既有超长函数，全在 `agent-person-ui`、`im`、`app-host` 等无关插件内。
+
+## 13. 工具作用域、版本闸门与浏览器路径（2026-11-07 第二轮）
+
+### 落地的三件事
+
+| 事项 | 事实 |
+| --- | --- |
+| 计划进入工具作用域 | 新增 `tool-scope.ts`：把计划步骤映射成工具清单（read/write/cite/…），未命名的同域工具进入 `deny`，经 `agent.ctx.tools.restrict({ deny })` 施加在**该 agent 自己的作用域**上；会话结束时释放 |
+| 装备版本闸门 | `satisfiesRange`/`compareVersions` 支持 `>= > <= < =` 与预发布段（`0.2.1-rc.2 > 0.2.1-rc.1`）；购买按目录绑定的 `versionRange` 校验，装备时再校验一次；拼错的范围一律拒绝 |
+| 浏览器写路径 | 端到端验证：打开外壳入口铸出 `dsh-auth-…` Cookie 后，同一浏览器上下文**不带令牌**写入成功（精力 66→68），冒用他人身份 403 `GAME_NOT_OWNER` |
+
+### 上一轮遗留项的复核
+
+- **人物域“不落盘”是我的观察错误**：它并非 per-record 目录，而是单文件 `storages/agent_person.json`，三个 person（含本轮创建的 `Game Tester`）都在其中；重启后角色与身份仍可读。
+- **preset 判 broken** 已在上轮修好，本轮名单回读四个游戏 preset 全部 `broken: false`。
+
+### 本轮的运行证据
+
+- `Game Tester`（researcher）计划 `read→outline→write→cite`，按该计划施加工具限制后真实运行仍 `completed`，证据 `written this run: summary.md (1135 bytes)`；
+- 同一 person 再次运行后钱包与作品继续累积，说明限制没有把必要工具裁掉。
+
+### 本轮的用例
+
+域 13、auth 5、kernel 15、runner 18（新增工具作用域 5 条）、character 28（新增版本 3 条）、ui 1，合计 **80 条**。
+
+### 本轮仍未验证
+
+1. **工具清单的运行时回读**：宿主的会话查询接口没有取到工具名列表（`sessionProbe` 为空），因此「限制生效」的证据目前是“限制后真实运行仍能完成 + 单测覆盖 deny 集合”，不是直接读到被裁掉的工具名。
+2. 装备/技能的**追加**能力（把资产插件真正挂进会话工具集）仍未做，目前只有裁剪。
+3. 面板（`game-ui`）尚未展示 `/plan` 与工具限制结果。
+
+## 14. 工具作用域可观测与资产追加（第三轮）
+
+### 这次的落地
+
+| 事项 | 事实 |
+| --- | --- |
+| 作用域可观测 | 执行者把每次运行的计划作用域记成 `ToolScopeRecord`（allowed/denied/granted/refused/visibleBefore/visibleAfter/note），运行器缓存到服务层并新增 `GET /game/api/runs/:id/tool-scope` |
+| 拒绝清单按真实工具名 | `tools.restrict` 拒绝未知名字，因此先读该作用域真实可见的工具；首回合前读不到时，从拒绝信息里学到全部真实名字再重试 |
+| 资产追加工具 | 计划资产带 `capability`（来自服务端目录绑定），`write-files`/`shell-access`/`web-access`/`read-only` 各自把对应工具追加进允许集，其余工具仍被拒 |
+| 失败不伪装 | 限制被拒或被二次拒时写进 `note` 并如实暴露，绝不当作已施加 |
+
+### 第三轮运行证据
+
+`Game Tester`（researcher，计划 `read→outline→write→cite`）一次真实运行返回：
+
+- `allowed`：apply_patch、edit、fs_read、fs_search、glob、grep、read、todo_write、web_fetch、web_search、write
+- `denied`：bash、jobs、pwsh
+- `note`：`denied 1 real tool(s)`（真实生效的是 `pwsh`，另两个名字本部署没有，被跳过而不是谎报）
+- 该运行仍 `completed`，证据 `changed this run: summary.md (1215 bytes)`
+
+### 这一轮踩到并修掉的坑
+
+1. 计划里的工具名是虚构的（`bash`/`jobs` 在本部署不存在）→ 改为先取真实可见工具名，再求交集；
+2. 首回合前 `definitions()` 为空 → 从 `tools.restrict` 的拒绝文本里学真实名单并重试；
+3. 记录在 worker 内存里，跨重建丢失 → 升到 service 层缓存；
+4. `agent.ctx` 在测试桩里不存在导致崩溃 → 读取时做防御。
+
+### 第三轮用例
+
+域 13、auth 5、kernel 15、runner 19、character 28、ui 1，合计 **81 条**。
+
+### 第三轮仍未验证
+
+1. 首回合之前无法直接枚举工具，只能靠「拒绝文本学习 + 事后回读」证明，`visibleAfter` 仍为空（宿主在派发时尚未挂载工具面）。
+2. 资产追加目前只影响允许集，没有把资产插件真正挂进会话；`granted` 在无资产的计划下恒为空。
+3. 面板仍未展示工具作用域结果。
+
+## 15. 装备真正改变工具作用域（第四轮）
+
+### 为什么这一轮有说服力
+
+上一轮只能证明「计划算出允许集」，装备是否真的改变运行能力仍未被验证。这一轮补了一件**真授予 Shell 的工具**，并修掉暴露出来的三个缺口。
+
+| 缺口 | 现象 | 修复 |
+| --- | --- | --- |
+| 能力按包名索引 | 装的是 `Shell workbench`，计划里却是 `web-access` | 三个装备共用 `@deepseek-ai/dsh-fs`，映射被后写覆盖；改为按物品标签优先、包名兜底 |
+| 计划落库丢资产 | `RunPlan` 只存 steps，资产与技能在持久化时丢失 | `RunPlan` 增加 `assets`/`skills`/`refused`，planner 写入、worker 重建 |
+| 工具名每次靠失败学习 | 每次首派发都要先被拒绝一次 | `KnownToolCache` 记住真实工具名，跨派发复用；并删掉目录里不存在的 `jobs` |
+
+### 真机证据（同一角色，装与不装对比）
+
+装备 `Shell workbench`（capability `shell-access`）后：
+
+- 计划资产：`Shell workbench:shell-access`
+- 工具作用域变化：`pwsh` 从 **denied** 变为 **allowed**（允许集从 11 项扩到 12 项）
+- 两次运行均 `completed`，说明扩展后的作用域仍是可执行的真实环境
+
+### 第四轮用例
+
+域 13、auth 5、kernel 15、runner 20、character 28、ui 1，合计 **82 条**。
+
+### 第四轮仍未验证
+
+1. 重启后首次派发仍拿不到工具清单（`the scope exposes no tool list yet`），要等一次学习；`visibleAfter` 依旧为空。
+2. 资产追加仍只影响允许集，没有把资产插件挂进会话本身。
+3. 面板未展示计划与作用域。
+
+## 16. 工具目录可读与面板展示（第五轮）
+
+### 落地的两件事
+
+| 事项 | 事实 |
+| --- | --- |
+| 工具目录在派发时可读 | 改读 `tools.definitions()` 的全局视图，首次派发就拿到 **38 个真实工具名**（`visibleBefore` 非空），不再只靠拒绝文本学习 |
+| 面板新增「计划与工具」页签 | 显示计划步骤、计划资产（含 capability）、允许/装备追加/被拒三组工具与说明；读不到作用域时如实写「重启后未记录」而不是空白 |
+
+### 这一轮抓到的真 bug
+
+1. **读作用域键需要注入**：直接 `agent.ctx.scope` 抛 `cannot get property "scope" without inject`，改为读全局视图；
+2. **取错运行**：指标接口按创建时间升序，面板取 `data[0]` 拿到的是最旧那次，作用域早被清空——改为取最后一行；
+3. **effect 依赖不稳定**：依赖 `data.metrics` 数组引用导致每次刷新重取、页面一直「加载中」——改为依赖长度；
+4. **空值未判**：`scopeBody.data` 为 `null` 时仍读 `.note` 抛错，被我的「失败必须可见」改动抓出来，已修；
+5. 工程门禁反噬自己：本轮一度让 `applyPlanScope`（42 行）与 `GamePanel`（32 行）超长，已按职责拆成 `restrictTo`/`tryRestrict`/`useScopeOf`/`actorValue`/`actionsOf`。
+
+### 真机证据
+
+- 页签列表：角色、委托、商店、市场、指标、工作室、**计划与工具**（7 个，无 JS 错误）；
+- 页签内容：`read → outline → write → cite · token 1000000`，资产 `Shell workbench:shell-access`；
+- 宿主侧同一角色运行返回 `granted: [bash, pwsh]`，运行 `completed`。
+
+### 第五轮用例
+
+域 13、auth 5、kernel 15、runner 20、character 28、ui 1，合计 **82 条**；游戏各包无超长函数。
+
+### 第五轮仍未验证
+
+1. `visibleAfter` 仍与 `visibleBefore` 相同：全局视图不含作用域过滤后的结果，真正的「裁剪后清单」尚未读到；
+2. 面板的三组工具在重启后为空（运行器作用域是内存态），需要把作用域持久化才能长期展示；
+3. 资产追加仍只影响允许集，未把资产插件挂进会话。
+
+## 17. 工具作用域持久化（第六轮）
+
+### 做了什么
+
+上一轮面板在重启后必然是空的，因为作用域只存在内存里。这一轮把它变成**只追加的运行事实**。
+
+| 事项 | 事实 |
+| --- | --- |
+| 内核新增事实接口 | `recordFact(runId, kind, payload)` 与 `lastFact(runId, kind)`，复用已有的 `game_run_events` 只追加表，不新增表 |
+| 派发即落盘 | runner 在 `kind === 'dispatched'` 时把 `ToolScopeRecord` 以 `run.toolScope` 写入；写失败只告警，不影响运行 |
+| 查询先内存后落盘 | `toolScopeOf` 先看本进程记录，没有再读持久事实，因此重启后仍能回答 |
+| 面板按「最近一次有记录的运行」渲染 | 指标接口按时间升序且历史运行没有该事实，改为从后向前找第一条有作用域的运行 |
+
+### 第六轮真机证据
+
+1. 运行 `run_cec338fb-3f95-4dfb-a4ea-13817c8099a6` 派发后落盘；
+2. **杀掉宿主并重启**，再查同一次运行：`visibleBefore/After` 各 38 个工具、`granted: [bash, pwsh]`、`allowed` 12 项，内容与重启前一致；
+3. 面板「计划与工具」重启后完整显示：计划步骤、`Shell workbench:shell-access`、允许 12 项、装备追加 `bash, pwsh`、说明 `no visible tool is outside the plan`。
+
+### 本轮修掉的问题
+
+- 面板取「最新运行」时命中的是旧运行（无事实）→ 改为扫描最近一条带作用域的运行；
+- 事实接口的读法（`lastFact`）本身要能区分「没有记录」与「记录为空」，用 undefined 与空对象分开。
+
+### 第六轮用例
+
+域 13、auth 5、kernel 16（新增事实持久化 1 条）、runner 20、character 28、ui 1，合计 **83 条**；游戏各包无超长函数。
+
+### 第六轮仍未验证
+
+1. `visibleAfter` 与 `visibleBefore` 仍相同：全局视图不含作用域过滤结果，真正「裁剪后清单」还没读到；
+2. 资产追加仍只影响允许集，未把资产插件挂进会话；
+3. 历史运行（本轮之前）没有作用域事实，面板对它们只能显示说明行。
+
+## 18. 身份、结算与并发（第七轮：P0 一至三）
+
+### 18.1 本轮只认三件事
+
+1. **身份只能来自宿主**：浏览器 Cookie（宿主签名）证明浏览器被本宿主放行；`x-game-session` 指明页面代表的宿主 agent 会话；人↔会话绑定归 agent-person，人从宿主读出。`x-game-person` 降级为一致性声明：与绑定不一致直接 403。没有可验证身份时一律 401，绝不回退成任何伪造身份。
+2. **结算只认业务关系**：委托必须已被该角色接取（`QuestState.status='taken'`）、同一业务只允许一次终局与一次奖励（账本唯一键 `(kind,business_id)`，与 runId 数量无关）；合同校验 `accepted` 且金额只来自合同行并复用托管分账/退款；项目校验 owner 与 `open`。失败运行写失败结算事实，重放仍是失败。
+3. **并发靠数据库条件更新**：市场买卖/取消共用一条状态谓词（`affected===0` → 冲突），钱包余额带 `version` CAS 与有限重试，写入日志唯一键改 `(scope,business_key)`。
+
+### 18.2 真机证据（稳定节点 3080，2026-11-08）
+
+用真机 `storages/agent_person_binding/bindings/session-faed1353-0758-4b69-a31f-ef87b37d5a70.json`（宿主在 `agent/created` 时按策略写入的真实绑定：该会话 → `agent_b2913013…`）与宿主真实签名密钥铸造的 `dsh-auth-*` Cookie，逐条验证：
+
+| 请求 | 结果 |
+| --- | --- |
+| `GET /game/character/api/session`（无 Cookie） | 401 `GAME_AUTH_REQUIRED` "the host browser session is not authenticated" |
+| 有 Cookie、无会话头 | 401 "the request does not name the host session it acts for"（证明 Cookie 已通过校验，才走到会话头） |
+| 真 Cookie + 真实绑定会话 | 200 `{source:'browser', personId:'agent_b2913013…', canActForAny:false}` |
+| 同上但 `x-game-person: agent_forged` | 403 `GAME_NOT_OWNER` "…cannot act for the claimed agent_forged" |
+| 同上去读他人钱包 | 403 `GAME_NOT_OWNER` |
+| 伪造签名密钥的 Cookie | 401 "not authenticated" |
+| 真 Cookie + 未被绑定的会话 | 401 "no agent-person is bound to host session …" |
+| 浏览器写 `POST /characters`（真 Cookie + 绑定会话） | 200，创建的角色属于被绑定的人；随后 `GET /characters` 只返回这一条、钱包 200 |
+| 操作者令牌 + `x-game-operator-target` | 200 `{source:'operator', canActForAny:true}`（显式管理面） |
+
+同一轮真机还验证了「接取并派发」是**一条持久命令**：`POST /game/api/quests/quest-auto-summary/run` 一次返回 goal + run（`state=dispatched`，真实 agent 会话 `session-faed1353…`，宿主写入的绑定见上）。杀掉宿主后该运行按"会话消失且租约过期"转重试（`attempt=2`，新会话），即恢复路径按设计工作；结算账本在下一次真实验收前为空，故本轮**不**宣称真机结算已跑通。
+
+### 18.3 测试与门禁（全部为实际命令输出）
+
+- `plugins/game-character`：7 文件 / **56 通过**（含新增 `settlement.spec.ts` 9 条、`concurrency.spec.ts` 7 条、`identity-http.spec.ts` 6 条真实 HTTP 身份用例、重写的 `principal.spec.ts` 12 条）；
+- `plugins/game-runner`：3 文件 / **21 通过**；`plugins/game-kernel`：1 文件 / **16 通过**；
+- `pnpm --dir plugins/game-character typecheck`、`build` 通过；三包 `dist` 已重建并被真机加载；
+- `node scripts/check-function-length.mjs`：游戏包 0 命中（全仓 11 处既有超长函数在 agent-person-ui/im/mail，非本轮引入）。
+
+### 18.4 本轮修掉的真实缺陷（逐条对得上证据）
+
+| 缺陷 | 修法 |
+| --- | --- |
+| 浏览器身份来自 `x-game-person` 头，可任意伪造 | 身份改为 宿主 Cookie + `x-game-session` → agent-person 绑定；`x-game-person` 只做一致性校验，冲突 403 |
+| 读接口对所有人开放，私有数据无隔离 | 路由表改成 `public` / `private` 两级；私有读按主体校验（他人钱包/作品/合同/运行一律 403），只有目录、市场挂单、公开委托列表开放 |
+| `Goal.createdBy` 取自请求体 | runner 与 character 共用同一 `resolvePrincipal`；`createdBy` 只能等于认证主体（操作者除外），否则 403 |
+| 结算只信 payload 的 worker/passed/questId | 委托校验 `taken`+归属、合同校验 `accepted`+当事人、项目校验 owner+`open`；业务键唯一，换 runId 不能再领 |
+| 合同"结算"只改状态、不付钱 | 复用 StudioBook 托管分账/退款（新增事务内入口 `settleContractWithin`/`ContractBook.settleWithin`） |
+| 失败运行不写结算事实、重放可能变成功 | `kernel.verify` 的 delivery 改为按真实 verdict 构造；失败分支在同一事务写 outbox `passed=false`；`verifyRun` 删除"先 settle 再 replay"双路径 |
+| 市场 findOneBy+整行 save，可双卖 | 条件更新 `{id,status:'open'}` → `affected===1` 才算成交，否则 409 |
+| 钱包 read-modify-save，无版本保护 | `wallet_accounts.version` + CAS 更新 + 有限重试；余额非负在事务内判断 |
+| 幂等键全库唯一、可被他人抢占 | journal 唯一键改 `(scope, business_key)`；市场族已按主体传 scope |
+| 资源 id 由可预测 requestId 拼出 | listing/item/studio/decision/contract id 全部改服务端随机 id，requestId 只作幂等键 |
+| 旧库缺列/留旧索引 | 启动时 `repairLegacySchema`：补 `journal.scope`、`wallet.version`，删旧全局唯一索引并建复合索引 |
+
+### 18.5 仍未关闭（下一轮必须做，不能宣称完整验收通过）
+
+1. **P0-4 UI 契约**：面板仍在用旧契约（`metadata.questId`、手填 actor/token、`installRef`、`checkWorkspace`、两个请求拼"接取+派发"）。已交给专人按新路由表重建，并接 `x-game-session`（会话 id 只能来自框架 session 作用域绑定）。
+2. **P0-5 技能与装备不改变真实能力**：技能仍未参与工具面/预算/验收；装备仍只改 allow/deny，没有装配真实插件；`visibleAfter` 仍等于 `visibleBefore`；多个装备共用同一个 `@deepseek-ai/dsh-fs` 却声称不同能力。
+3. **P1 resume/泵/生命周期**：`HostWorker` 重启后仍偏向新建会话、pump 无 busy guard、`complete` 未校验 lease/attempt/session 所有权、`releaseAll` 无调用者。
+4. **P1 验收安全**：快照/验收未处理 symlink/reparse point；"文件变化"仍被当作验收通过的唯一依据；起步包按 personId 的一次性约束尚未用数据库唯一键表达。
+5. **并发残余**：journal 作用域只接入市场族，其余写仍是全局 scope（跨主体同键会误拒，不会重复扣款）；生产 DataSource 未开 WAL/busy_timeout；库存扣减使用裸 SQL 固定物理表名。
+6. **真机结算**：本轮真机只跑到"派发 + 重启重试"，没有一次完整"验收→结算"的真机记录（包级 11 条结算用例已覆盖，但真机记录留待下一轮）。
+
+## 19. UI 契约重建与服务端补齐（第七轮后半）
+
+### 19.1 面板按新契约重写（`plugins/game-ui`）
+
+| 事项 | 落地 |
+| --- | --- |
+| 身份 | 面板根壳（main/keyed/root）在同一 `slots.inject('main')` 里先声明 `game.panel`（`single`/`session-maybe`）再注册主体；主体只从框架标准 prop `sessionId` 取宿主会话 id，每请求带 `x-game-session`。全文件已无 token/localStorage/手填身份 |
+| 我是谁 | `GET /session` 决定「主体 + 有没有角色」；删除 actor 下拉与手填 token |
+| 无会话 | 只渲染"请先打开一个会话"，没有页签、没有写入口，也不发任何请求 |
+| 委托 | `POST /game/api/quests/:id/run` 一条持久命令完成"接取 + 派发"，不再由 UI 拼两个请求 |
+| 入口完整 | 建角色/休息/学习/制作/买材料/买装备/装备/卸下/维护/委托/市场挂单·购买·取消/工作室创建·合同 create·fund·accept·settle·决议审批 |
+| 不填内部 id | 商店按目录 `equipment` 渲染（不填 `installRef`）；合同 worker/reviewer 从新路由 `GET /persons` 下拉选，离职者不出现，没有可输入 id 的输入框 |
+| requestId | 一处 `newRequestId()` 用 `crypto.randomUUID()`，不再用时间戳，也不参与资源 id |
+
+### 19.2 服务端补齐
+
+| 缺口 | 修法 |
+| --- | --- |
+| 初始委托没有实例 | 新增 `seed.ts` 的 `seedQuests(source)`，启动时幂等播种 `SERVER_CATALOG.quests`（已存在的行跳过） |
+| 委托个人状态不可达 | `/quests` 改 private，带 `?personId=` 时校验主体后返回该角色的真实 status |
+| 合同要手填他人 id | 新增 private `GET /persons`：只暴露 `{id,name,profession,professions,departed}` 目录数据，不含任何私有游戏态 |
+| 旧库结构落后 | 启动 `repairLegacySchema`：补 `game_write_journal.scope`、`game_wallet_accounts.version`，删旧全局唯一索引、建 `(scope,business_key)` 复合索引 |
+| 过期 verifying 无恢复路径（真机抓到） | 泵新增 `verifyStalled`：`verifying` 且租约过期的运行由泵验收一次；验收拿不到结论才转重试。同时 `reapDeadSessions` 不再给 `verifying` 续租 |
+| `@veren/game-character` 只是 peer 却被运行时 import | 移到 `game-runner` 的 `dependencies`，`check:src-artifacts` 转 clean |
+
+### 19.3 真机证据（稳定节点 3080，2026-11-08 15:2x）
+
+- `GET /quests`（真 Cookie + 真实绑定会话）返回 **8 条种子委托**（`quest-artisan-order:open, quest-auto-summary:open, …`）；
+- `GET /persons` 返回 3 位在职人员（Ada / Game Tester / Grace），无私有游戏态；
+- `GET /characters` 只返回主体自己的角色；`GET /session` 同时返回主体与角色；
+- **过期 verifying 恢复真的发生了**：`run_48f82831…` 从 `verifying` 转 `dispatched`（attempt 3），`last_error = "a stalled verification could not reach a verdict"`，说明泵按租约主动验收并转重试，不再无限续租；
+- 旧库结构修复经 `PRAGMA` 核对：`game_write_journal` 已有 `scope`、`game_wallet_accounts` 已有 `version`、旧 `game_write_journal_key_uq` 已消失、`game_settlement_business_uq (kind,business_id)` 已建。
+
+### 19.4 测试（实际命令输出）
+
+| 包 | 结果 |
+| --- | --- |
+| `plugins/game-character` | 7 文件 / **56 通过** |
+| `plugins/game-runner` | 3 文件 / **21 通过** |
+| `plugins/game-kernel` | 1 文件 / **16 通过** |
+| `plugins/game-ui` | 2 文件 / **17 通过**（面板行为 16 + locales 1） |
+| `packages/game-domain` | **13 通过**；`packages/game-auth` **5 通过** |
+| 合计 | **128 条** |
+
+门禁：`check:plugins` 95 manifests 通过；`check:locales` 87=87；`check:hardcoded-labels` 0；`check:four-states`、`check:src-artifacts`、`check:docs`（268 篇/26 条声明）通过；`check:function-length` 游戏各包 **0 命中**（全仓 11 处为 agent-person-ui/im/mail 既有问题）。
+
+### 19.5 仍未关闭（不得宣称完整验收通过）
+
+1. **P0-5 技能与装备仍未改变真实能力**：技能不参与工具面/预算/验收，装备仍只改 allow/deny 而未装配真实插件，`visibleAfter` 仍等于 `visibleBefore`；多个装备仍共用同一个 `@deepseek-ai/dsh-fs` 却声称不同能力。
+2. **P1 运行与生命周期**：`HostWorker` 仍偏向"会话不在就新建"而非经正式路径恢复；pump 没有全局串行 guard（`verifyOnce` 只防同 run 重入）；`complete` 仍未校验 lease/attempt/session 所有权；`releaseAll` 仍无调用者。
+3. **P1 验收安全**：快照/验收未处理 symlink/reparse point；"文件变化"仍被当作验收通过的唯一依据；起步包的一次性约束仍只靠 journal 键，未用数据库唯一键表达。
+4. **并发残余**：journal 主体作用域只接入市场族，其余写仍用全局 scope（跨主体同键会误拒，不会重复扣款）；生产 DataSource 未开 WAL/busy_timeout；库存扣减是裸 SQL 固定物理表名。
+5. **真机端到端只到"派发 + 恢复 + 读取"**：还没有一次真机上"验收 → outbox → 结算 → 钱包增加"的完整记录；包级 9 条结算用例覆盖了该路径，但真机记录留待下一轮。
+6. 浏览器侧没有自动化 e2e（本工作区无 playwright/test:web 目标），面板正确性目前由 17 条行为测试 + 真机接口证据支撑，最终仍需人工在浏览器里点一遍。
+
+## 20. 能力真实化、运行恢复与验收安全（第八轮：P0-5 与 P1 两部分）
+
+> 本节取代 §18.5 与 §19.5 中被它明确覆盖的条目；未被提到的条目仍然有效。
+
+### 20.1 P0-5：技能与装备真实改变 Agent 能力
+
+| 事项 | 落地 |
+| --- | --- |
+| 装备绑定真实包 | 新 `packages/game-domain/src/plugins.ts` 的 `TOOL_PLUGINS`：hammer→`@deepseek-ai/dsh-tool-fs`(read/write/edit)、desk→`dsh-tool-fs-search`(glob/grep)、workbench→`dsh-tool-pwsh`(pwsh)、notebook→`dsh-tool-web`(web_search/web_fetch)、shelf→`dsh-tool-jobs`(job_output/list/kill)，五件互不相同，版本区间 `>=0.2.1-rc.2 <0.3.0`；目录加载期缺绑定即抛 |
+| 装配走宿主机制 | `tool-scope.ts#applyPlanScope` 用 `agent.ctx.plugin(真插件模块, config)` 装进该 agent 的 cordis 作用域，`await` fiber 后重新枚举 `ctx.get('tools').schemas(...)`，声明的工具名不在即抛 `tool-not-registered` |
+| 失败即停 | 8 种结构化 `ToolScopeError`（tool-unavailable / step-unknown / plugin-unavailable / install-failed / tool-not-registered / enumeration-unavailable / scope-unavailable / restrict-failed）；`dispatch` 在 `followup` 前 `await applyPlan`，抛错由内核记 retry/failed，不再带病执行 |
+| 技能真实规则 | 新 `packages/game-domain/src/skills.ts`：L1 加方法步骤、L2 提 token 预算（基点）、L3 解锁内容检查；删掉 `plan.ts` 里永不命中的 `skill:<id>:N` 比较 |
+| 技能改变验收 | planner 把技能检查按验收文法追加进持久 acceptance（`file:<path> | contains:<要求>`），由 `FileVerifier` 做内容级检查 |
+| 对比证据 | `game-runner/tests/capability.spec.ts` 7 条：无装备 `allowed=['todo_write']` vs 有装备 `['edit','read','todo_write','web_fetch','web_search','write']`；技能三档 steps/tokenBudget 不同；同一文件验收 true/false 不同 |
+
+**真机证据（3080，2026-11-08）**：新角色（researcher，起步 30 VC）买 Basic hammer(10) + Field notebook(18)、装备后执行 `quest-first-summary`（工作区 `artifacts/game-e2e-2`）：
+
+- `/characters/:id/plan`：steps `read → outline → write → cite`，assets 含两件装备及其 capability；
+- 该运行的 `toolScope` 记录：`plugins: ["@deepseek-ai/dsh-tool-fs","@deepseek-ai/dsh-tool-web"]`，`granted: [edit, read, web_fetch, web_search, write]`，`denied: [glob, grep, job_kill, job_list, job_output, pwsh]` —— 真实工具面由装备决定，不是只改白名单；
+- 运行 `completed`，证据 `written this run: summary.md (239 bytes)`，outbox `delivered`，结算行 `business_id = quest-first-summary@agent_cd92cd44…`，钱包 30−28+20 = **22**（与实测一致）。
+
+经济后果（有意保留，属数值平衡而非缺陷）：研究员的入门任务装备成本 28 VC ≤ 起步 30 VC；工程师类任务需 shell 等装备（≈55 VC），必须先用其它职业攒钱——"能力真实"的必然结果，价格与起步 VC 本轮未改。
+
+### 20.2 P1：运行恢复、泵串行与生命周期释放
+
+| 事项 | 落地 |
+| --- | --- |
+| 恢复走正式路径 | `recovery.ts`：活 agent → `sessionController.resolveAgent`（持久化重载）→ `agents.resume`；**只有 `session/not-found` 才新建**，其它错误抛 `SessionRecoveryError` 并转 retry/fail；每次派发写 `run.session` 事实（kind: live/resumed/created/created-after-missing） |
+| 泵串行合并 | `pump.ts` 的 `SerialPass`（in-flight 合并 + 预约一轮）；`dispatch`/`replayOutbox`/`verifyRun` 各自 in-flight 合并；测试证明 4 个并发 pump 只派发一次（`peakTicks===1`） |
+| 所有权围栏 | `fencing.ts`：`RunFence{attempt, sessionId}`；complete/fail/mark*/move/tick 确认全量校验；终局写额外要求有效租约（否则泵无法接管停机后的验收，该分工写在 kernel JSDoc）；新错误码 `GAME_FENCE_STALE`/`GAME_LEASE_EXPIRED` |
+| 恢复矩阵 | `pump.ts` 的中英表格 JSDoc + `matrix.spec.ts` 15 条：leased/dispatched/observing/verifying/retryable × 会话在/不在 × 租约过期/未过期 |
+| 逆序释放 | `host-worker.ts` 每 run 资源栈（限制、监听器、插件）逆序释放；完成/失败/停止/卸载都释放；`releaseAll` 由泵与 Service 卸载调用，并有"释放后 scope 不再生效"测试 |
+| 停止语义 | `RUN_TRANSITIONS` 增加 `dispatched/observing → stopped`；停止不写结算行（产品语义，已如实标注） |
+
+**真机证据（重启组合）**：派发真实运行 `run_d0b08ff9…`（session `session-ffa7d9c7…`）后**杀掉宿主并重启**：
+
+- 重启后同一次运行以**同一个 session id**、attempt 仍为 1 完成并验收（`run.session` 事实 + `run.toolScope` 落盘 + `run.completed` 证据 `summary.md 177 bytes`）；没有新建孤立会话、没有重复派发；
+- 结算与 outbox 各一次（`delivered`），钱包只增加一次。
+- 说明：这次杀进程时 agent 回合已结束，所以走的是"重启后验收已完成的会话"；"回合仍在进行时恢复 agent"由 `recovery.spec.ts`（6 条）+ `restart.spec.ts`（5 条）覆盖，不是本真机记录。
+
+### 20.3 P1：验收安全与初始资产
+
+| 事项 | 落地 |
+| --- | --- |
+| symlink/reparse point | `snapshot.ts` 逐级 `lstat`（路径任一祖先是链接即拒），快照跳过链接；`isInsideReal` 用 realpath 复核；`verifier.ts` 命中链接即 `refused (symlink)`；测试覆盖 junction（真实执行）、`..`、绝对路径、UNC；file symlink 用例因当前 Windows 账户无权限 `it.skip`（原因写进测试名） |
+| 内容规则 | 验收文法 `file:<path>` / `contains:<文本>` / `json-field:<a.b>` / `absent:<path>` / `human:<理由>`，未知或自由文本一律 fail-closed 人工项；"文件变了但内容不合规则"必须失败 |
+| 委托真正用上内容规则 | 两条 summary 委托的 acceptance 改为 `file:summary.md \| contains:notes.md`；真机运行真实通过（agent 写出的 239 字节 summary 引用了 notes.md） |
+| 起步包一次性 | 新 `game_starter_grants(person_id PRIMARY KEY)`；换 requestId 第二次 `GAME_CONFLICT` 且钱包/材料不变 |
+| 旧库迁移 | 启动 `backfillStarterGrants`：为早于授予表的角色行**只补记授予、不付钱**（否则恢复路径会把旧行当"创建中断"再付一份） |
+| 配方耗时 | `craftWithin` 让 `recipe.inputs.timeMs` 生效：返回 `readyAt`，`game_craft_cooldowns(person_id PK)` 记录冷却，提前制作 `GAME_RULE_REFUSED` |
+| 工作室参与方 | 建合同/加成员时校验 person 存在、未离职、且是工作室成员（`StudioBook` 可选 `IdentityBook`） |
+| 清理 | 删除 23KB 旧 HTML 控制台 `ui.ts`、死代码 `character.ts`（585 行，第二套实现）与 `lock.ts`；`check-dead-exports` 通过 |
+
+**真机抓到的缺陷（本轮修复）**：真机探针触发了旧角色的二次起步包（权限查询探针 → `POST /characters` 命中 legacy 行的恢复路径，钱包 30→60、材料各 +2）。根因是"早于授予表的角色行"与"创建中断"不可区分。修法：启动迁移先为 legacy 行补记授予（不付钱），恢复路径只对真正的中途崩溃补发。已回滚测试节点上的双份资产（钱包 60→30、paper/wood 4→2，version 递增），并加 `tests/starter-backfill.spec.ts`（2 条）钉住；重启后再调 `POST /characters` 真机验证：**钱包仍为 30、材料仍为 2/2**。
+
+### 20.4 结算业务键按角色（本轮修正）
+
+委托结算的业务键原为 `quest:<questId>`，导致**同一委托只能被一个角色结算一次**（第二个角色会撞 `GAME_SETTLE_CONFLICT`），与世界委托可重复的设计冲突。现改为 `quest:<questId>@<worker>`（合同/项目本身唯一、按自身 id，无业务运行按 runId）。真机验证：两个不同角色分别完成 `quest-first-summary`，账本两行 `…@agent_cd92cd44…` 与 `…@agent_ecd5b0dc…`，各 +20 VC。
+
+### 20.5 测试与门禁（实际命令输出）
+
+| 包 | 结果 |
+| --- | --- |
+| `packages/game-domain` | **20 passed** |
+| `packages/game-auth` | **5 passed** |
+| `plugins/game-kernel` | **29 passed / 1 skipped** |
+| `plugins/game-runner` | **80 passed / 1 skipped** |
+| `plugins/game-character` | **76 passed** |
+| `plugins/game-ui` | **17 passed** |
+| 合计 | **227 passed / 2 skipped** |
+
+门禁：`check:plugins` 95 manifests 通过；`check:entries` 152 entries 可加载；`check:src-artifacts` clean；`check:dead-exports` 无未用导出；`check:docs` 268 篇/26 条声明；`check:locales` 87=87；`check:hardcoded-labels` 0；游戏各包 `check:function-length` **0 命中**。本次所有改动文件均 ≤300 行（kernel/runner 拆分见 §20.2，character 拆分：`service.ts` 282、`account-surface.ts` 193、`startup-support.ts` 154、`config.ts` 37、`entities/` 9 个文件最大 159）。
+
+### 20.6 本轮后仍未关闭（如实）
+
+1. **`AssetBook.revise` 不校验作者，且整个 `asset.ts` 从未被构造/导出**（死代码）：要么删除该模块，要么接线并补 owner 校验——需产品决定是否存在"资产修订"玩法。
+2. **停止（stopped）不写结算事实**：目前停止不退款、不扣精力；若产品要"中途停止=失败结算/退款"，需改状态机与结算语义。
+3. **浏览器端到端仍靠人工**：本工作区无 playwright/test:web 目标，面板由 17 条行为测试 + 真机接口证据支撑；浏览器里点一遍（登录 3080 → 打开会话 → 侧栏游戏图标）仍是交付前的最后一道人工验收。
+4. **journal 主体作用域只接入市场族**；其余写仍是全局 scope（跨主体同键会误拒，不会重复扣款）。
+5. **生产 DataSource 未开 WAL/busy_timeout**，高竞争下合法写可能返回 `GAME_CONFLICT`（安全但需客户端重试）；库存扣减使用裸 SQL 固定物理表名。
+6. **两个 `it.skip`**：当前 Windows 账户无创建 file symlink 权限（junction 用例真实执行，symlink 用例跳过并写明原因）。
+7. **经济数值**：入门装备成本与起步 VC 的平衡未调（研究员 28/30 可玩；工程师 55 需先攒钱），属设计选择，不是缺陷修复项。
+
+## 21. 真实玩家闭环与最终收尾（第九轮）
+
+> 本节是最终交付证据：一个玩家只通过正式 UI 出生、工作、成长、装备、制作、交易、合作、休息，重启后继续；取消可恢复，钱货一致，无重复奖励。所有数字均为本轮实测，不写"全部通过"的笼统结论。
+
+### 21.1 真实浏览器闭环（Edge + playwright-core，只用 `deepseek\.dsh` 稳定节点）
+
+脚本：`scripts/game/loop-stage1.mjs` … `loop-stage10.mjs`（每步截图在 `artifacts/game-browser/`，结构化证据在同名 `.json`）；面板侦察 `panel-recon.mjs`、退出复核 `browser-e2e.mjs`。**没有一条结论来自直接调接口**——接口请求只作为网络日志被记录。
+
+| 验收步骤 | UI 操作 | 实测结果 |
+| --- | --- | --- |
+| 1 身份来自宿主 | 打开会话 → 侧栏"游戏" | 面板显示"当前身份: agent_b2913013…"，请求全部带宿主 `x-game-session: 6e60782a…`；玩家无法编辑身份；伪造 id 403（`GAME_NOT_OWNER`）、未绑定会话 401、伪造 cookie 401（`identity-probe.mjs`） |
+| 2 出生一次 | 角色页 → 职业选 researcher → 创建 | 钱包 30 VC、paper×2/wood×2、熟练度 researcher 0；刷新/重进不再发放；旧库迁移 `backfillStarterGrants` 只补记不付钱（重启后再点创建，钱包仍 30） |
+| 3 接委托→真实 Agent 完成 | 委托页 → "接取并运行" | 运行 `run_783b93a7…` **attempt 1 completed**，证据 `written this run: summary.md (4907 bytes)`，工作区 `deepseek\deepseek-harness`，指标：1 次、成功 1、158854 ms、160959 tokens |
+| 4 结算一致 | 刷新面板 | 精力 80→70、专注 500、信用 100→108、心情 63、钱包 2→22（+20）、熟练度 researcher 0→2、交付作品 1 条（goal id + 工作区 + 证据） |
+| 5 装备/技能改变真实能力 | 商店买 hammer(10)+notebook(18)、装备；学 note-taking | 运行 `toolScope`：`plugins ["dsh-tool-fs","dsh-tool-web"]`、`granted [edit,read,web_fetch,web_search,write]`、`denied [glob,grep,job_*,pwsh]`；学技能后 `计划.消除的风险: unsupported-claims`（此前为空），材料 paper 2→1 |
+| 5b 制作与冷却 | 商店 → 制作 recipe-summary，再点一次 | 第一次成功（精力 70→65、paper→0、summary×1）；第二次 `GAME_RULE_REFUSED — cannot craft recipe-summary before <ts>`（配方 cooldown 真实生效） |
+| 6 工作室与托管 | 工作室 → 创建 → 加执行者 Game Tester、验收人 Econ Probe → 出资 20 → 建 2 VC 合同 → 注资 → 取消合同 | 成员显示 owner/reviewer/worker；注资后钱包 **2→0**（进托管）；取消后提示"合同已取消，托管资金已退回"、钱包 **0→2**；对 10 VC 合同的注资被 `GAME_INSUFFICIENT_FUNDS` 拒绝且余额不变 |
+| 7 市场钱货一致 | 市场 → 挂出 paper 1@5 → 取消 | 挂单出现（state open），取消后 state cancelled；钱包不变、库存回滚（策略真机复核） |
+| 8 重启恢复 | 杀掉宿主进程并重启 → 重开面板 | 角色（精力 65/信用 108/钱包 2/熟练度 2/库存 paper×0 summary×1/技能 L1/装备两件）、委托 completed、指标、工作室成员、计划（含风险消除）全部仍在；控制台 0 错误 |
+| 取消可恢复 | 委托页 → 已接取行"取消委托" → 重新接取 | 提示"委托已释放回开放状态"，同一角色重新接取并跑完（即步骤 3） |
+| 休息 | 角色页 → 开始休息 | 精力 80→88（`03-rest.png`） |
+
+### 21.2 闭环抓到的真实缺陷（都是接口测试没抓到、浏览器点出来的）
+
+1. **按职业建角色必失败**：`IdentityBook.grantProfession` 调宿主 `update` 时传裸 id，而宿主面收 `{ id, ...patch }` → `no person undefined`（500）。同时修正 `agent-person` 协议类型（`read/update/depart/restore` 与实现一致）、`host-worker` 的 `read` 调用与测试桩。浏览器复测：researcher 角色创建成功。
+2. **角色职业被宿主主 preset 覆盖**：`stateWithin` 取的是 `facts.profession`（主 preset），于是 researcher 角色显示 standard、接不了本职委托，且保存时会把角色行职业改回 standard。改为取角色行职业并校验其在本人的职业集合内（不在则 `GAME_RULE_REFUSED`），新增 `character-profession.spec.ts`（2 条）。
+3. **默认职业没有入门委托**：默认 person 是 standard，而目录里只有 researcher/engineer/artisan/operator 委托，新玩家出生即无活可干。新增 `quest-first-shift`（standard）与 `PROFESSION_STEPS.standard = [read, outline, write]`（只需基础锤，起步 VC 买得起）。
+4. **入门技能的熟练度门槛不可达**：第一份工作只 +2 熟练度，而入门技能门槛是 5。改为 2（第一份工作后即可学第一项技能），`note-taking` 实测可学。
+5. **内容验收可被"复述验收项"骗过**：`contains:notes.md` 在没有任何 notes.md 的世界里，agent 把验收项原文抄进 summary.md 就过。改为 `contains:# `（必须有标题的内容检查），不再靠文件名复述。
+6. **加成员路由参数错位**：`POST /studios/:id/members` 把 actor 和 studioId 传反 → `GAME_FORBIDDEN — studio … does not hold owner`。修正后浏览器加成员成功。
+7. **余额不足返回 500**：钱包 `assertFunded` 抛裸 `Error('insufficient funds')` → `GAME_INTERNAL`。改为结构化 `GAME_INSUFFICIENT_FUNDS`（带 available/amount），浏览器注资超余额时如实显示该码。
+8. **验收悬空导致无限重派**（settle-fix 修）：`recordPlan` 对无快照写 `'null'`，读回成 `null` 而非 undefined → 验收器读 `snapshot.files` 抛错 → 被当瞬态错误反复重派，永不出证据；同时"空 workspace"在 worker 与 verifier 两侧解析不一致。修复后：`verifying` 租约到期/验收器抛错都收敛为 `passed=false`（run failed 一次 + outbox 恰好一行 + 结算失败），不再重派。
+
+### 21.3 取消/停止语义（第二节落地）
+
+- 路由（契约与 task-7 完全一致）：`POST /game/api/goals/:id/stop`、`POST /game/character/api/characters/:id/quests/:questId/cancel`、`POST /game/character/api/contracts/:contractId/cancel`、`POST /game/character/api/characters/:id/projects/:projectId/cancel`；body 可带 `{reason}`；重复调用幂等；已交付一律 409 `GAME_CONFLICT`。
+- 语义：取消 ≠ 失败 ≠ 成功。委托回到 `open` 可重接；项目保持 `open`；合同在 `funded|accepted` 且无交付时全额退回组织者并置 `cancelled`；pending outbox 转 `cancelled` 终态、replay 永不投递；不写成功结算、不发奖励、不扣精力/信用/熟练度；新增 append-only `game_cancellations`（kind/business_id/actor/reason/goal_id）。
+- 测试覆盖五种停止时机：queued / dispatched / observing / verifying / outbox pending（kernel 8 条 + runner 7 条 + character 10 条，含"已交付拒绝""重复幂等""重启后保持""取消后可重接""合同退款 escrow 50→0"）。真机：UI 取消委托后立即释放并重接完成（21.1）。
+
+### 21.4 资产玩法死代码清理（第三节）
+
+删除了无法构造也无法导出的 `plugins/game-character/src/asset.ts` 与 `entities/asset.ts`（`Asset/AssetRevision/AssetUsage` 三张从未使用的表），`CHARACTER_ENTITIES`、barrel 与 `check:src-artifacts` 同步干净。最终游戏没有"看起来有资产系统、实际不可用"的模块；技能/装备都走真实插件与配方（§21.1 第 5 步）。文档中旧的"资产修订"声明按删除处理。
+
+### 21.5 幂等作用域统一（第四节）
+
+18 处 `writer.run` 全部带 `scope: person:<actor>`（市场 3 + 材料/制作/起步包 3 + 装备/技能/维护/休息 4 + 工作室 5 + 合同 3 等）；钱包分录业务键也按主体隔离（`buy:<person>:<requestId>` 等）。新增 `journal-scope.spec.ts` 4 条：两人同 requestId 各买/各建工作室互不占用、同人同键不同参仍 `GAME_IDEMPOTENCY_MISMATCH`；业务级唯一（同一委托/合同只结算一次）未被放宽。
+
+### 21.6 数据库稳定性（第五节）
+
+- ORM 正式选项新增 `sqlitePragmas`（`DEFAULT_SQLITE_PRAGMAS`：WAL / busy_timeout 5000 / synchronous normal），字符库与内核库实测 `{"journal_mode":"wal","busy_timeout":5000,"synchronous":1}`。
+- 发现并修复 **唯一索引静默失效**：`indices:[{unique:true}]` 被 ORM 当普通索引建（DDL 无 UNIQUE）。把 character/kernel 的 5 个关键索引改为 `uniques`，启动迁移对旧库"先查重复 → 无重复则 DROP 重建为 UNIQUE，有重复则 `GAME_SCHEMA_REPAIR` fail loud"；新增 DDL 断言测试（`sqlite_master` 含 UNIQUE）与两连接同键只进一行的并发测试。
+- 重试策略收敛到 `retry-policy.ts`（仅 SQLITE_BUSY/locked 有限退避，业务拒绝原样抛）；裸 SQL 表名/列名集中到 `table-contract.ts` 并有 metadata 一致性测试。
+- 真实文件库并发：市场/钱包（原有 7 条）、合同 settle/fund（2 条，落败方 `GAME_ALREADY_SETTLED`，三方余额只变一次）、Run claim（1 条，两 kernel 抢同一 run 恰好一个成功）。
+- 如实记录（未修，越界）：ORM `fromSchema` 仍忽略 `indices[].unique`（`packages/economy-store` 18 个、`packages/forum-store` 26 个索引仍非 DB 唯一）；kernel 共享数据源路径不经过启动修复；极端持续争用 5 次重试后仍可能返回 `GAME_CONFLICT`（安全不双扣）。
+
+### 21.7 身份/计划/装配边界（第六节）
+
+1. `x-game-session` 由宿主渲染作用域提供（21.1 第 1 步真机验证），伪造 cookie/session/person 全部 401/403。
+2. `IdentityBook.read/list/personOf` 在宿主无 agent-person 时抛 `GAME_IDENTITY_UNAVAILABLE`（503），不再伪造 `standard` 身份；创建路径 fail loud 且零写入（测试 3 条）。
+3. planner 读不到真实角色计划时抛 `GAME_PLAN_UNAVAILABLE`，只有显式 `allowDefaultPlan` 且无角色的内部场景才用保守计划；"读取抛错 → dispatch failed、不建会话、不 followup"有端到端测试。
+4. 工具装配任一步失败按逆序卸载已装插件、释放已施加限制，枚举回到安装前（3 条测试）；顺带修掉 `tool-scope.ts` 302 行的超限与无调用者的 `KnownToolCache`。
+
+### 21.8 测试与门禁（实测）
+
+| 包 | 结果 |
+| --- | --- |
+| `packages/game-domain` | 20 passed |
+| `packages/game-auth` | 5 passed |
+| `plugins/agent-person` | 25 passed |
+| `plugins/game-kernel` | 43 passed / 1 skipped |
+| `plugins/game-runner` | 95 passed / 1 skipped |
+| `plugins/game-character` | 107 passed |
+| `plugins/game-ui` | 25 passed |
+| 合计 | **320 passed / 2 skipped** |
+
+门禁：`check:plugins` 95 manifests；`check:entries` 152 entries；`check:src-artifacts` clean；`check:dead-exports` 无未用导出；`check:docs` 268 篇/26 声明；`check:locales` 87=87；`check:hardcoded-labels` 0；`check:four-states` 全屏四态；游戏包 `check:function-length` 0 命中（所有改动文件 ≤300 行）。
+
+### 21.9 仍需人工确认（如实）
+
+1. **多身份协作的"另一侧"点击**：合同执行者/验收人的接受与结算需要第二个宿主身份（本机一个浏览器会话绑定一个人），因此这两步只有包级测试 + 服务端真机证据，浏览器里只验证到组织者侧（建/资/取消退款）。要完全闭环需再开一个人格会话。
+2. **停止按钮的目标列表只在当次面板会话内**（runner 没有"列我的目标"路由）；刷新后看不到进行中的目标，需要用委托行取消。
+3. **验收语义强度**：内容检查目前是"文件 + 标题/字段"，还做不到"必须来自真实输入"；世界侧输入文件（notes.md 之类）没有机制化投递。
+4. **ORM 唯一索引映射缺陷与其它包的同类写法**未修（21.6 已列）。
+5. `packages/orm` 自带测试中 2 个 cordis-adapter 用例在 HEAD 即红，与本轮无关。
+
+## 23. 插件作者经济改造（第十轮，进行中）
+
+> 目标：把「装备经济」整体替换为 [game-economy.md](game-economy.md) 定义的插件作者经济。契约与验收映射见 [plugin-economy.md](plugin-economy.md)。本轮是**进行中的改造**，下面严格区分已落地、已验证、未完成。
+
+### 23.1 保留的能力（未重写）
+
+agent-person 身份与职业、真实 Agent 会话与持久 Goal/Run、租约与围栏、恢复与验收（含内容规则与链接安全）、VC 账本与幂等 journal、outbox 单驱动结算、委托、合同与工作室、浏览器面板与 4 态/双语/门禁体系。旧装备经济的**账本、委托、合同、人物、Run 证据**全部保留。
+
+### 23.2 已落地的领域与数据（Phase A）
+
+| 层 | 落地 |
+| --- | --- |
+| 领域规则（附加式） | `packages/game-domain` 新增 `plugin-economy.ts`（Tool/Skill/PluginOffer/OfferVersion/LicenseGrant/Policy/权限/兼容/试用上限/`validateOffer`/`baseTools`）、`plugin-plan.ts`（`planFor`：基础工具 ∪ 授权工具、职业步骤 ∪ 技能步骤、验收 ∪ 技能检查、预算加成、顺序无关指纹）、`plugin-upgrade.ts`（SemVer 同 major 免费升级、下架不撤权）。**装备/材料/配方旧导出仍在**，Phase B/C 才删。40 测试。 |
+| 数据表 | `game_plugin_observation / offer / version / author_claim / license / order / trial / feedback / test_case / skill`（新），旧 `game_equipment/inventory/market_listings/studio_assets/skills/craft_cooldowns` 保留只读归档。 |
+| 作者绑定 | 必须「人物显式声明 + operator 认证」；`package.json` author 文本只作线索；安装者不会自动变作者；无认证作者 → `pending-owner` 不可售。 |
+| 自动草稿 | 宿主真实安装事实（Loader entry + 插件导出 capability 声明 + `pluginPackages` 版本）→ `POST /plugins/refresh`（operator）→ 草稿；基础工具包跳过；版本/工具拿不到标 unknown，不编造。 |
+| 商店与订单 | `GET /plugins`（仅 public）、`/plugins/:name` 详情、`/plugins/drafts`、`POST /orders`（order 快照 + 买方扣款 + `system:plugins` 作者收入 + license，同一事务；同 requestId 重放不二次扣费/发钱；同版本重复购买返回已有授权）、`/licenses`、`/plugins/:name/upgrade`、`/plugins/:name/delist`（下架不撤权）。 |
+| 试用/反馈/测试 | `POST /plugins/:name/trials` → 运行端口（未接 503，不伪造 runId）；trial 受限工作区（`trials/<person>/<trialId>`）、token/分钟上限、工具白名单；`POST /feedback`（默认私有，公开需显式授权；同 run 同人一条）、`ack|resolve|close`（resolve 仅作者且有通过测试案例）、`POST /testcases` 与 `:id/run`（作者专属、真实 Run）、`GET /author/workbench`。 |
+| 运行装配 | runner 新增 license 计划与装配：按授权精确版本装入真实 agent 作用域，装后枚举 `tools.schemas()` 验证声明工具，记录 `run.pluginScope`（插件/版本/工具/拒绝），五个稳定失败码；失败逆序清理；Run 完成/失败/停止/卸载释放；试用与测试案例由桥接启动并回写终局；character 面缺失时保持旧路径并打日志。 |
+| UI（Phase A） | 新「插件商店」与「作者」页签（商品/版本/权限/测试/政策、试用/购买/升级/我的授权、作者草稿/发布/版本/反馈/测试/下架），删除装备/材料/配方/市场入口；38 测试。 |
+
+### 23.3 真机已验收（Phase A 证据）
+
+- 宿主事实：`plugin-facts-probe.mjs` 对运行中的 3080 读到 **257 个 Loader entry、253 个解析出版本**、24 个 bundle、8 个 preset；单插件版本来自 `ctx.pluginPackages.packageOf`，Remote 不提供；agent 工具只能装配后枚举。**没有用目录扫描冒充安装事实。**
+- 安装 → 草稿：#1（安装真实 `@veren/game-demo-tool` 0.1.0 到稳定节点 profile，重启后 smoke 输出 `observed=1`、`pendingOwner=["@veren/game-demo-tool"]`、草稿详情可见）。
+- 作者 → 公开：#2（作者会话 claim → operator verify → `status=draft`、author/authorCredit 出现 → 发布 0.1.0 版本（工具/技能/权限/兼容/已知问题/测试证据/升级建议）→ publish（10 VC、20000 tokens、5 分钟）→ `GET /plugins` 公开可见）。截图 `artifacts/game-browser/economy-01-store-public.png`。
+- 旧路线：B1 已删除 14 条装备/材料/配方/市场写路由与相关符号（character 137 测试全绿，`legacy-routes-removed.spec` 钉住）。
+
+### 23.4 未完成（本轮之后继续）
+
+1. **买家侧浏览器闭环**（验收 #3-#10）：需要第二个身份会话（已创建 `Plugin Buyer`，artisan）——试用、购买、真实装配、反馈、升级、重启一致性待真机点击。
+2. **Phase B2/B3**：市场挂单归还与技能回填、真实库 license 迁移与幂等、starter 收窄为只发 VC（B2 进行中）；旧表移出实体/结算规则 bump/旧路由只读面替换（B3）。
+3. **Phase C**：domain/runner/UI 的旧装备概念删除（`equipment/recipes/plan` 旧路径、`durability`、`plan.assets`）；删除后 `check:function-length` 与全仓测试重新基线。
+4. **文档**：`docs/economy` 其余章节（architecture/data/api/ui/acceptance）需要从装备经济改成插件经济；本轮只加了契约与本节。
+5. **示例插件仍是演示品**：`@veren/game-demo-tool` 只证明"安装→草稿→授权→装配"链路，不提供真实工作能力；正式商品需要作者人物真实开发。
+
+## 24. 插件作者经济：十条验收的真机证据（第十一轮）
+
+> 本节只写**实测**。全部证据在 `artifacts/game-browser/`（JSON、截图、脚本）与 `deepseek\.dsh` 下的真实库；节点为稳定测试节点（`DSH_HOME=deepseek\.dsh`，3080）。作者 A = `agent_b2913013…`（Ada Verify，researcher），买家 B = `agent_bb014800…`（Plugin Buyer，artisan，经宿主正式 RPC `session/create {agentPreset:"artisan"}` 绑定第二身份）；商品 = 真实安装的 `@veren/game-demo-tool`（本仓库真 DSH 插件，0.1.0→0.2.0）。
+
+| # | 验收 | 实测证据 |
+| --- | --- | --- |
+| 1 | A 安装自己的插件 → 草稿自动出现 | 安装到稳定 profile 后 `plugin-facts-probe` 读到 `entry=include:game-demo-tool / @veren/game-demo-tool 0.1.0 enabled active`；`POST /plugins/refresh`（operator）→ `{observed:1, pendingOwner:["@veren/game-demo-tool"]}`，草稿详情可见（title/summary 来自真实包 manifest） |
+| 2 | A 确认价格与试用政策 → 商品公开 | 作者会话 `claims`（证据声明）→ operator `verify` → `status=draft`（author/authorCredit 出现）→ 发布 0.1.0 版本（工具/技能/权限/兼容/已知问题/测试证据/升级建议）→ `publish`（10 VC、试用 300000 tokens/10 分钟）→ `GET /plugins` 公开可见（`economy-01-store-public.png`、`economy-author.json`） |
+| 3 | B 在受限环境试用，真实工具被调用并生成反馈 | 试用 `trial_24ef9927…` → run `run_84a2806c…` **completed attempt 1**，证据 `trial-notes.md (1585 bytes)`；`run.pluginScope.installed=[{@veren/game-demo-tool, 0.1.0, tools:[demo_assemble]}]`；notes 记录真实返回 `{"topic":"market","assembled":"v1:market","version":"0.1.0"}`；受限参数 `{tokens:300000, minutes:10, workspace:trials/…, tools:[demo_assemble,edit,glob,grep,read,todo_write,write]}`；试用未发 license/订单/奖励 |
+| 4 | B 购买后 A 收到一次收入、B 获得指定版本授权 | `POST /orders` 200：买方钱包 30→20、`system:plugins` 记作者收入 10、license 0.1.0 一条；作者工作台 `salesCount=2, revenueVc=10`（只收一次 10 VC）；重复 requestId 重放返回同一订单不二次扣款，新 requestId 买已拥有版本返回 `reused:true` 不扣费 |
+| 5 | B 工作中真实装配插件（不是数据库记录） | 同一 run 的 `run.pluginFacts` `{found:true, version:"0.1.0", moduleLoaded:true, entry.baseUrl:"…/profiles/web/"}` + `run.pluginScope` 记录安装后重枚举的 `demo_assemble`；`diagnostics` operator 路由可复核 `ctx.loader.entries()` 进程内原文 |
+| 6 | B 提交失败反馈与可复现测试案例 | 买家对 20000-token 失败的试用 run 提交公开反馈（`public:true`，关联真实 runId）；作者创建测试案例并真实运行：案例 run `run_1bf33fc8…` completed、证据 `testcase-notes.md (2375 bytes)`（文件记录真实工具调用与返回值）；作者 `resolve` 200（依赖该 offer+version 的 pass 案例）；反馈 `resolved`、`feedbackCount=4`、`passingTests=1` |
+| 7 | A 修好发新版本，旧购买记录不变 | `demo-tool-version.mjs 0.2.0`（行为与清单同步改+重建）→ profile remove/add → 宿主事实 `0.2.0`；作者发布 0.2.0 版本（问题/修改内容/测试证据/兼容影响/token 成本/升级建议）→ `versionCount=2`、`currentVersion=0.2.0`；订单/授权历史未改写（license 0.1.0 仍在） |
+| 8 | B 选择升级，下一 Run 使用新版本 | `POST /plugins/:name/upgrade {version:0.2.0}` → `{paid:false, alreadyOwned:false}`（同 major 免费），licenses 变成 `["0.2.0","0.1.0"]`（旧授权保留）；新试用 `trial_9c28d11f…` → run `run_65d29829…` **completed attempt 1**，`run.pluginScope.installed` 版本 **0.2.0**，`trial-notes.md` 出现 `# Trial: @veren/game-demo-tool@0.2.0` 与 **`v2:`** 结果（只有新构建返回） |
+| 9 | 重启后商品/反馈/订单/授权/运行一致 | 杀掉宿主重启后跑 `economy-final-acceptance.mjs`：`GET /plugins` 仍 1 个 public 商品、`currentVersion=0.2.0`、`versionCount=2`、`feedbackCount=4`、`passingTests=1`；licenses `["0.2.0","0.1.0"]`；订单 2 条（10 VC 购买 + 0 VC 升级）；trial 历史 `passed/failed/passed` 保留；`run.pluginScope` 0.2.0 仍在 kernel |
+| 10 | 重复安装/订单/通知不重复生成商品/授权/收入 | `refresh` 连续两次：`{observed:1, draftsCreated:0, draftsUpdated:0, pendingOwner:[]}`（商品数 1）；同 requestId 重复下单返回同一订单（不二次扣款）；不同 requestId 买已拥有版本 `reused:true` 不加授权；作者收入仍 10 VC（`salesCount=2` 只含一次付费）；outbox 结算每业务一行（唯一键） |
+
+**测试基线（本轮实测）**：`game-domain` 40、`game-kernel` 44(+1 skip)、`game-runner` 150(+1 skip)、`game-character` 150、`game-ui` 46 → **430 passed / 2 skipped**；`check:src-artifacts` clean（清理了 B1 删除文件留下的陈旧 dist）；游戏包 `check:function-length` 0 命中；`check:dead-exports`/`check:locales` 通过。
+
+### 24.1 验收过程抓到并修掉的真实缺陷（摘要）
+
+1. trial/testcase goal 空 acceptance → 500 `a goal needs acceptance items`（改为确定性 `file:trial-notes.md | contains:# `）。
+2. trial 工作区相对路径 → 宿主要求绝对 cwd（`absoluteWorkspace` + 预建目录，事实保留逻辑值）。
+3. `installed()` 误判未安装：先缺版本（`pluginPackages` 解析不到 link 安装），再要求 default export（本仓库插件是 `export const apply` 命名空间形态），最后才是 baseUrl/require 解析；现复用同一份 snapshot 事实 + baseUrl `createRequire` + Cordis 三种插件形态。
+4. `licensesOf`/`reportTrialOutcome`/`reportTestCaseOutcome`/`failWithDelivery` 脱钩调用丢 `this` → `orderDeps`/`writes` TypeError；改为保留接收者/`bind`。
+5. 重试耗尽/停/卸载不回报终局 → trial/testcase 永远 running；runner 全路径 `reportReleased` 去重回报，kernel 重试耗尽写 `passed=false` 投递。
+6. 测试案例回调形状不匹配（runner 发 `passed`，character 只读 `status`）→ 案例状态卡 draft；两侧兼容并修复真实库历史行（`repair-testcase-outcomes.mjs`）。
+7. 发布新版本不推进 `offer.current_version` → 试用被锁旧版本并因宿主导入新版本失败；`publishVersion` 按 SemVer 推进、启动自愈、真实库已校正（`repair-offer-current-version.mjs`）。
+8. deadline 失败不写投递 → 业务不释放；`failAtDeadline` 走 `failWithDelivery` + replay + 去重回报。
+9. 商店 UI 刷新卸载详情导致成功提示丢失（ui-contract 修）。
+10. 宿主"新会话复用 standard 空白会话"导致预设选择不重绑身份（宿主限制，已记录 RPC 绕过步骤）。
+
+### 24.2 仍未完成（Phase C 与文档）
+
+1. **删除旧概念**：`packages/game-domain` 的 `equipment/recipes/plan(旧)/plugins(旧)/skills(旧)` 导出、character 的旧实体/`catalog`/`content` 旧目录与 `character plan` 旧推导、runner 的装备回退路径、UI 的 `plan.assets/durability` 残留。删除顺序：character/runner/UI 先停用 → domain 再删导出 → 重跑全仓门禁与测试基线。
+2. **B3**：旧表移出 `CHARACTER_ENTITIES` 并归档只读、迁移脚本改 raw SQL、`SETTLE_RULE_VERSION` bump、结算去掉库存/容量校验。
+3. **文档**：`docs/economy` 的 architecture/data/api/ui/acceptance 等章节仍是装备经济口径，需要按插件经济重写（本节与 `plugin-economy.md` 是新口径）。
+4. **宿主限制**：第二身份需 RPC 建会话；新会话预设 UI 复用旧空白会话的问题属 DSH 宿主，不在本插件范围。
+5. **示范插件**：`demo_assemble` 只返回版本前缀，正式商品需要作者人物真实开发（这是设计要求的产出方式，不是本轮遗留缺陷）。

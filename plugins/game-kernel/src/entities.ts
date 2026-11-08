@@ -1,15 +1,16 @@
 /**
- * The kernel's three tables: goals, runs and append-only run events.
+ * The kernel's tables: goals, runs, append-only run events and the delivery
+ * outbox that makes a cross-database reward survive a crash.
  *
- * A goal says what must be true and when to stop. A run is one durable attempt
- * to satisfy it, leased by exactly one worker at a time. The event table is the
- * evidence trail: every transition is appended, never updated, so a restart can
- * rebuild "what happened" without trusting a process's memory.
+ * Four conventions run through the schema: every time and counter is an epoch
+ * millisecond or plain integer, every state is a short string from
+ * `@veren/game-kernel/types`, one run's idempotency key is unique, and an outbox
+ * row is unique per (kind, reference) so replay can never pay twice.
  *
- * 内核的三张表：目标、运行与只追加的运行事件。
+ * 内核的表：目标、运行、只追加的运行事件，以及让跨库奖励扛住崩溃的投递 outbox。
  *
- * 目标说明"什么必须成立"和"何时停止"。运行是满足它的一次持久尝试，同一时刻只被一个 worker 租用。
- * 事件表是证据链：每次状态转移只追加、不修改，因此重启后无需信任进程内存即可重建"发生过什么"。
+ * 四条贯穿 schema 的约定：时间与计数都是毫秒或普通整数；状态是 `@veren/game-kernel/types` 里的短字符串；
+ * 一次运行的幂等键唯一；outbox 行按 (kind, reference) 唯一，因此重放绝不会付两次。
  *
  * @module @veren/game-kernel/entities
  */
@@ -47,6 +48,12 @@ export interface RunEntity {
   readonly idempotency_key: string
   readonly last_error: string
   readonly evidence_json: readonly string[]
+  /** Epoch millis before which a retryable run must not be claimed; 0 means now. 重试运行最早可领取毫秒；0 表示立即。 */
+  readonly next_attempt_at: number
+  /** The workspace snapshot taken just before dispatch, as JSON. 派发前取的工作区快照（JSON）。 */
+  readonly snapshot_json: string
+  /** The execution plan fingerprint handed to the worker. 交给执行者的执行计划指纹。 */
+  readonly plan_json: string
   readonly create_time: number
   readonly update_time: number
 }
@@ -58,6 +65,20 @@ export interface RunEventEntity {
   readonly kind: string
   readonly payload: string
   readonly create_time: number
+}
+
+/** One outbox row: a business effect that must be delivered exactly once. 一行 outbox：必须恰好投递一次的业务效果。 */
+export interface OutboxEntity {
+  readonly id: string
+  readonly kind: string
+  readonly reference: string
+  readonly payload_json: string
+  /** pending, delivered or failed. 待投递、已投递或失败。 */
+  readonly status: string
+  readonly attempts: number
+  readonly last_error: string
+  readonly create_time: number
+  readonly update_time: number
 }
 
 /** The `game_goals` table. `game_goals` 表。 */
@@ -97,13 +118,16 @@ export const RunSchema = new EntitySchema<RunEntity>({
     idempotency_key: code(200),
     last_error: text(),
     evidence_json: stringList(),
+    next_attempt_at: count(),
+    snapshot_json: text(),
+    plan_json: text(),
     ...auditColumns(),
   },
   indices: [
-    unique('game_runs_key_uq', ['idempotency_key']),
     index('game_runs_state', ['state']),
     index('game_runs_goal', ['goal_id']),
   ],
+  uniques: [unique('game_runs_key_uq', ['idempotency_key'])],
 })
 
 /** The `game_run_events` table; append-only transition facts. `game_run_events` 表；只追加的转移事实。 */
@@ -120,5 +144,25 @@ export const RunEventSchema = new EntitySchema<RunEventEntity>({
   indices: [index('game_run_events_run', ['run_id'])],
 })
 
+/** The `game_outbox` table; one row per business effect that must survive a crash. `game_outbox` 表；每个必须扛住崩溃的业务效果一行。 */
+export const OutboxSchema = new EntitySchema<OutboxEntity>({
+  name: 'GameOutbox',
+  tableName: 'game_outbox',
+  columns: {
+    id: { type: 'varchar', length: 64, primary: true },
+    kind: code(32),
+    reference: code(200),
+    payload_json: text(),
+    status: code(16),
+    attempts: count(),
+    last_error: text(),
+    ...auditColumns(),
+  },
+  indices: [
+    index('game_outbox_status', ['status']),
+  ],
+  uniques: [unique('game_outbox_ref_uq', ['kind', 'reference'])],
+})
+
 /** Every kernel table, in the order the kernel owns them. 内核全部表，按其归属顺序排列。 */
-export const KERNEL_ENTITIES = [GoalSchema, RunSchema, RunEventSchema] as const
+export const KERNEL_ENTITIES = [GoalSchema, RunSchema, RunEventSchema, OutboxSchema] as const

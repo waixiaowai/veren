@@ -18,14 +18,14 @@ import type { RunState } from './types.ts'
 
 /** The transition table; every other pair is refused. 转移表；其它任意组合一律拒绝。 */
 export const RUN_TRANSITIONS: Readonly<Record<RunState, readonly RunState[]>> = {
-  queued: ['leased', 'stopped'],
+  queued: ['leased', 'dispatched', 'retryable', 'stopped'],
   leased: ['leased', 'dispatched', 'retryable', 'waiting', 'stopped', 'failed'],
-  dispatched: ['observing', 'retryable', 'waiting', 'failed'],
-  observing: ['verifying', 'retryable', 'waiting', 'failed'],
-  verifying: ['completed', 'retryable', 'failed'],
+  dispatched: ['dispatched', 'observing', 'retryable', 'waiting', 'stopped', 'failed'],
+  observing: ['observing', 'verifying', 'retryable', 'waiting', 'stopped', 'failed'],
+  verifying: ['verifying', 'completed', 'retryable', 'failed', 'stopped'],
   revising: ['queued', 'stopped'],
   waiting: ['queued', 'stopped'],
-  retryable: ['queued', 'failed', 'stopped'],
+  retryable: ['leased', 'queued', 'failed', 'stopped'],
   completed: [],
   stopped: [],
   failed: [],
@@ -37,10 +37,16 @@ export type KernelErrorCode =
   | 'GAME_INVALID_TRANSITION'
   | 'GAME_GOAL_NOT_ACTIVE'
   | 'GAME_GOAL_STOPPED'
+  /** The goal already completed with a delivery, so stopping it would delete real work. 目标已带交付完成，停止它会删除真实成果。 */
+  | 'GAME_GOAL_COMPLETED'
   | 'GAME_RUN_TERMINAL'
   | 'GAME_LEASE_HELD'
   | 'GAME_ATTEMPTS_EXHAUSTED'
   | 'GAME_WORKER_FAILED'
+  /** The caller's attempt or session was replaced by a reclaim. 调用方的尝试号或会话已被重领替换。 */
+  | 'GAME_FENCE_STALE'
+  /** The lease the caller relied on has lapsed, so it no longer owns the run. 调用方依赖的租约已过期，不再拥有该运行。 */
+  | 'GAME_LEASE_EXPIRED'
 
 /** One refusal that survives serialization. 一个可跨序列化保留的拒绝。 */
 export class KernelError extends Error {

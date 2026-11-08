@@ -1,14 +1,14 @@
 /**
  * @veren/game-character — durable characters for the playable game.
  *
- * One Cordis service over four tables (character, proficiency, skills,
- * equipment), applying `@veren/game-domain` rules on read and write. It never
- * schedules work or calls a model; that is the kernel's and runner's job.
+ * One Cordis service over the character tables, applying `@veren/game-domain` rules
+ * through atomic actions and a settlement book. It never schedules work or calls a
+ * model; that is the kernel's and runner's job.
  *
  * @veren/game-character — 可玩游戏的持久角色。
  *
- * 一个 Cordis 服务、四张表（角色、熟练度、技能、装备），读写时应用 `@veren/game-domain` 规则。
- * 它不调度工作也不调用模型；那是内核与运行器的职责。
+ * 一个 Cordis 服务，通过原子动作与结算簿把 `@veren/game-domain` 规则应用到角色表上。它不调度工作、不调用模型；
+ * 那是内核与运行器的职责。
  *
  * @module @veren/game-character
  */
@@ -17,24 +17,65 @@ import { GameCharacterService } from './service.ts'
 
 export { GameCharacterService, Config, name as GAME_CHARACTER_NAME } from './service.ts'
 export type { Config as CharacterConfig } from './service.ts'
-export { CharacterBook } from './character.ts'
-export { CHARACTER_HTTP_PREFIX } from './http.ts'
-export { STARTER_CATALOG } from './content.ts'
-export type { StarterCatalog, StarterProfession, StarterStoreItem } from './content.ts'
-export { LocalInstallRegistry, packageNameOf } from './install.ts'
-export type { InstallRegistry } from './install.ts'
-export type { CreateCharacterInput, ProjectRow, QuestCompletion, QuestRow, SavedWork, WorkRow } from './character.ts'
-export { CHARACTER_ENTITIES, AssetRevisionSchema, AssetSchema, AssetUsageSchema, CharacterSchema, ContractSchema, EquipmentSchema, InventorySchema, ListingSchema, ProficiencySchema, QuestSchema, SkillSchema, StudioAssetSchema, StudioDecisionSchema, StudioMemberSchema, StudioSchema, WalletAccountSchema, WalletEntrySchema, WalletTransactionSchema } from './entities.ts'
-export { GameWallet, SYSTEM_ACCOUNTS } from './wallet.ts'
-export type { WalletTransfer, WalletView } from './wallet.ts'
-export { GameMarket, MARKET_FEE_BPS, feeOf } from './market.ts'
-export type { ListingRow } from './market.ts'
-export { AssetBook } from './asset.ts'
-export type { AssetInput, AssetRow } from './asset.ts'
-export { StudioBook, escrowAccount, studioAccount } from './studio.ts'
+export { CHARACTER_HTTP_PREFIX, mountCharacterHttp } from './http.ts'
+export { SERVER_CATALOG, baseTools, questOf } from './catalog.ts'
+export type { CatalogView, ServerCatalog } from './catalog.ts'
+export { GameError, refuse, requireCount, requireText } from './errors.ts'
+export type { GameErrorCode } from './errors.ts'
+export { assertActor, assertSamePerson, assertSelf, headerValue, requireSessionId, resolvePrincipal } from './principal.ts'
+export type { AuthRequest, AuthSettings, BoundPerson, Principal, PrincipalSource, SessionPersons } from './principal.ts'
+export { AtomicWriter, fingerprintOfRequest } from './tx.ts'
+export type { AtomicKey, AtomicResult } from './tx.ts'
+export { WriteJournal } from './journal.ts'
+export type { JournalRow, JournalStatus } from './journal.ts'
+export { IdentityBook } from './identity.ts'
+export type { IdentityFacts } from './identity.ts'
+export { ProfessionRoster } from './roster.ts'
+export type { PresetRoster, ProfessionRow } from './roster.ts'
+export { CharacterReads } from './read-actions.ts'
+export type { CharacterPlanView, PlanSkill, QuestView } from './read-actions.ts'
+export {
+  TREASURY_SEED, grantStarterPackage, saveStateWithin, stateFingerprint, stateWithin, workStateWithin,
+} from './state-actions.ts'
+export type { CharacterAttributes, CharacterView } from './state-actions.ts'
+export { restWithin } from './rest-actions.ts'
+export { SettlementBook } from './settle.ts'
+export {
+  acceptanceOfQuest, contractRow, creditFact, offerFromQuest, projectRow,
+  proficiencyOf, questRow, questState, recordWorkOnce, settlementOf,
+} from './settlement.ts'
+export type { SettlementInput, SettlementResult } from './settlement.ts'
+export { StudioBook, BPS_TOTAL, escrowAccount, studioAccount } from './studio.ts'
 export type { ContractInput, ContractRow, DecisionRow, StudioRow } from './studio.ts'
 export { RunMetricBook } from './metrics.ts'
 export type { MetricSummaryRow, RunMetricInput, RunMetricRow } from './metrics.ts'
+export { PluginEconomyBook } from './plugin-economy.ts'
+export type {
+  AuthorWorkbench, ClaimView, FeedbackAction, FeedbackInput, FeedbackView, LicenseGrant, OfferPolicy, OfferView,
+  OrderView, PluginCard, PluginDetail, PluginPurchaseResult, PluginRunKind, RefreshReport, TestCaseInput, TestCaseOutcome,
+  TestCaseView, TrialLimits, TrialOutcome, TrialRunnerInput, TrialRunnerPort, TrialView, UpgradeResult, VersionInput,
+} from './plugin-economy.ts'
+export type { WorkbenchOffer } from './plugin-workbench.ts'
+export type { LicenseScope } from './plugin-orders.ts'
+export { PLUGIN_REVENUE_ACCOUNT } from './plugin-orders.ts'
+export { EmptyPluginFacts, StaticPluginFacts, factsEntryOf, UNDECLARED_PERMISSIONS } from './plugin-facts.ts'
+export type {
+  OfferVersionSpec, PluginCompatibilityFact, PluginFactsEntry, PluginFactsPort, PluginFactsSnapshot,
+  PluginPermissionFact, PluginSkillFact, PluginToolFact,
+} from './plugin-facts.ts'
+export { feedbackViewOf } from './plugin-feedback.ts'
+export { reportTestCaseOutcome, startTestCaseRun, testCaseViewOf } from './plugin-testcases.ts'
+export { runnerInputOf, versionSpecOf } from './plugin-run-port.ts'
+export { reportTrialOutcome, trialLimitsOf, trialViewOf } from './plugin-trials.ts'
+export { migrateLegacyLicenses, migrationLicenseId, planLegacyLicenseMigration } from './plugin-migration.ts'
+export type { LegacyLicenseMapping, MigrationPlan, MigrationReport, PendingMigration } from './plugin-migration.ts'
+export { backfillLegacySkills, closeLegacyMarket, planOfferCurrentVersions, repairOfferCurrentVersions } from './legacy-cleanup.ts'
+export type { BackfillSkillsReport, CloseMarketReport, ClosedListing, OfferVersionRepair } from './legacy-cleanup.ts'
+export { BASE_TOOL_NAMES, isBaseHostPackage, isSellablePackageName, upgradeIsFree } from './plugin-rules.ts'
+export type { OfferStatus } from './plugin-rules.ts'
+export { GameWallet, SYSTEM_ACCOUNTS } from './wallet.ts'
+export type { WalletTransfer, WalletView } from './wallet.ts'
+export { CHARACTER_ENTITIES, CharacterSchema, CreditEventSchema, JournalSchema, QuestStateSchema } from './entities.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {

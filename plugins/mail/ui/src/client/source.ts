@@ -145,6 +145,7 @@ export function createMailSource(api: MailRemoteApi): {
   readonly source: HostObservable<MailSnapshot>
   readonly refresh: () => Promise<MailReadOutcome>
   readonly mark: (messageId: string, action: 'read' | 'unread' | 'archive' | 'unarchive') => void
+  readonly markRead: (messageIds?: readonly string[]) => void
 } {
   const state: MailSourceState = {
     snapshot: { messages: [], runs: [], settled: false, status: 'loading', error: '' },
@@ -160,6 +161,19 @@ export function createMailSource(api: MailRemoteApi): {
     refresh: () => load(api, state),
     mark: (messageId, action) => {
       void api.markMessage({ messageId, action }).then(() => { void load(api, state) })
+    },
+    // 批量已读直接采纳答案里的收件箱：服务端已经返回刷新后的列表，再读一次只是多一个往返。
+    // 失败则回落到一次普通重读，让错误经既有路径暴露。
+    // Bulk-read adopts the inbox the answer already carries: the Host returns
+    // the refreshed list, so a second read is a wasted round trip. A failure
+    // falls back to a plain reload, surfacing the error through the usual path.
+    markRead: (messageIds) => {
+      void api.markRead(messageIds === undefined ? {} : { messageIds })
+        .then((result) => {
+          if (result.ok) publish(state, { messages: result.value.messages, status: 'ready', error: '' })
+          else void load(api, state)
+        })
+        .catch(() => { void load(api, state) })
     },
   }
 }

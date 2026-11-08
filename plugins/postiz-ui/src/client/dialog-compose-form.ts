@@ -67,6 +67,8 @@ export interface ComposeForm {
 export interface ComposeFormInput {
   /** The current instant, passed in so the default moment stays testable. 当前瞬时，使默认时刻可测。 */
   readonly nowMs: number
+  /** 预填时刻（无则按 nowMs 推一小时）/ a prefilled moment (otherwise an hour from nowMs) */
+  readonly initialMoment?: string | undefined
   /** Submit one piece of content to the gateway. 向网关提交一条内容。 */
   readonly onSubmit: (request: ComposeRequest) => Promise<WriteOutcome>
   /** Report how many channels the submit reached. 报告提交触及的渠道数。 */
@@ -101,7 +103,7 @@ export function useComposeForm(input: ComposeFormInput): ComposeForm {
   const [content, setContent] = useState('')
   const [selectedIds, setSelectedIds] = useState<readonly string[]>([])
   const [intent, setIntent] = useState<SubmitIntent>('draft')
-  const [moment, setMoment] = useState(() => defaultMoment(input.nowMs))
+  const [moment, setMoment] = useState(() => input.initialMoment ?? defaultMoment(input.nowMs))
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string | undefined>(undefined)
   const draft = { content, selectedIds, intent, moment }

@@ -1,21 +1,24 @@
 /**
- * The runner's deterministic parts: the work message a session receives and the
- * file-existence verdict a run receives. No host, no model — these are the pieces
- * that must not depend on either to be trustworthy.
+ * The runner's deterministic parts: the attempt-stamped work message a session
+ * receives, the plan it must follow, and the snapshot-based verdict a run receives
+ * (a file that existed before dispatch does not count; a path that escapes the
+ * workspace is refused). No host, no model — these pieces must not depend on either
+ * to be trustworthy.
  *
- * 运行器的确定性部分：会话收到的工作消息，与运行得到的文件存在性裁决。不需要宿主、不需要模型——
- * 这些部分必须不依赖它们才可信。
+ * 运行器的确定性部分：会话收到的带尝试号工作消息、它必须遵守的计划，以及基于快照的验收结论（派发前就存在的文件
+ * 不算数；逃出工作区的路径被拒绝）。不需要宿主、不需要模型——这些部分必须不依赖它们才可信。
  *
  * @module @veren/game-runner/tests/runner
  */
 
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { DispatchInput, GoalRow, RunRow } from '@veren/game-kernel'
+import { snapshotWorkspace, type DispatchInput, type GoalRow, type RunRow } from '@veren/game-kernel'
 import { promptFor } from '../src/host-worker.ts'
-import { FileVerifier, targetOf } from '../src/verifier.ts'
+import { settlementPayload } from '../src/settlement-bridge.ts'
+import { FileVerifier, parseAcceptance, resolveInside } from '../src/verifier.ts'
 
 /** One goal used by the cases. 用例使用的目标。 */
 const GOAL: GoalRow = {
@@ -27,9 +30,11 @@ const GOAL: GoalRow = {
 
 /** One run used by the cases. 用例使用的运行。 */
 const RUN: RunRow = {
-  id: 'run_1', goalId: 'goal_1', goalRevision: 1, state: 'observing', attempt: 1,
+  id: 'run_1', goalId: 'goal_1', goalRevision: 1, state: 'observing', attempt: 2,
   leaseUntil: 0, sessionId: 'session_1', idempotencyKey: 'goal:goal_1:rev:1', lastError: '',
-  evidence: [], createTime: 0, updateTime: 0,
+  evidence: [], nextAttemptAt: 0, snapshot: undefined,
+  plan: { fingerprint: 'f'.repeat(32), tokenBudget: 5_000, steps: ['read', 'write'] },
+  createTime: 0, updateTime: 0,
 }
 
 /** The dispatch input the cases share. 用例共用的投递输入。 */
@@ -41,45 +46,103 @@ afterEach(async () => {
   for (const directory of temporaryDirectories.splice(0)) await rm(directory, { recursive: true, force: true })
 })
 
+/** Create one temporary workspace. 创建一个临时工作区。 */
+async function workspace(): Promise<string> {
+  const directory = await mkdtemp(join(tmpdir(), 'game-runner-'))
+  temporaryDirectories.push(directory)
+  return directory
+}
+
 describe('work message', () => {
-  it('names the goal, every acceptance item and the run identity', () => {
+  it('carries the goal, acceptance, attempt and plan steps', () => {
     const prompt = promptFor(INPUT)
     expect(prompt).toContain('summarise notes')
     expect(prompt).toContain('- summary.md')
-    expect(prompt).toContain('run_1')
+    expect(prompt).toContain('attempt 2')
+    expect(prompt).toContain('read -> write')
+    expect(prompt).toContain('Token budget: 5000')
     expect(prompt).toContain('Do not claim success')
   })
 })
 
-describe('file verifier', () => {
-  it('passes only when every accepted file exists and is non-empty', async () => {
-    const workspace = await mkdtemp(join(tmpdir(), 'game-runner-'))
-    temporaryDirectories.push(workspace)
-    await writeFile(join(workspace, 'summary.md'), '# summary\n')
-    const verifier = new FileVerifier({ cwd: workspace })
-    const result = await verifier.verify({ run: RUN, goal: { ...GOAL, workspace } })
-    expect(result.passed).toBe(true)
-    expect(result.evidence[0]).toContain('summary.md')
-  })
-
-  it('fails with a missing-file evidence line instead of guessing', async () => {
-    const workspace = await mkdtemp(join(tmpdir(), 'game-runner-'))
-    temporaryDirectories.push(workspace)
-    const verifier = new FileVerifier({ cwd: workspace })
-    const result = await verifier.verify({ run: RUN, goal: { ...GOAL, workspace } })
-    expect(result.passed).toBe(false)
-    expect(result.evidence).toContain('missing: summary.md')
-  })
-
-  it('refuses an acceptance item that is not a file claim', async () => {
-    const workspace = await mkdtemp(join(tmpdir(), 'game-runner-'))
-    temporaryDirectories.push(workspace)
-    const verifier = new FileVerifier({ cwd: workspace })
-    const result = await verifier.verify({
-      run: RUN, goal: { ...GOAL, workspace, acceptance: ['the summary reads well'] },
+describe('settlement payload', () => {
+  it('stamps the real verdict and the goal business relation, not a pre-guess', () => {
+    const goal: GoalRow = { ...GOAL, createdBy: 'worker-a', metadata: { questId: 'quest-first-summary' } }
+    const payload = settlementPayload(goal, 'run_1', false, ['missing: summary.md'])
+    expect(payload).toEqual({
+      runId: 'run_1', goalId: 'goal_1', worker: 'worker-a', questId: 'quest-first-summary',
+      contractId: '', projectId: '', workspace: '', passed: 'false', evidence: 'missing: summary.md',
     })
+    expect(settlementPayload(goal, 'run_1', true, ['written: summary.md'])).toMatchObject({ passed: 'true' })
+  })
+})
+
+describe('acceptance parsing', () => {
+  it('reads file, absent and human items without guessing', () => {
+    expect(parseAcceptance('summary.md')).toEqual({ kind: 'file', path: 'summary.md' })
+    expect(parseAcceptance('file:notes/a.md')).toEqual({ kind: 'file', path: 'notes/a.md' })
+    expect(parseAcceptance('absent:tmp.md')).toEqual({ kind: 'absent', path: 'tmp.md' })
+    expect(parseAcceptance('the report reads well')).toEqual({ kind: 'human', path: 'the report reads well' })
+  })
+
+  it('refuses absolute paths and escapes', () => {
+    expect(resolveInside('C:\\work', '..\\secret.md')).toEqual({ ok: false, reason: 'path-escape' })
+    expect(resolveInside('C:\\work', 'C:\\Windows\\win.ini')).toEqual({ ok: false, reason: 'absolute-path' })
+    expect(resolveInside('C:\\work', 'a/b.md')).toEqual({ ok: true, absolute: join('C:\\work', 'a/b.md') })
+  })
+})
+
+describe('file verifier', () => {
+  it('accepts a file that did not exist before dispatch', async () => {
+    const root = await workspace()
+    const before = await snapshotWorkspace(root)
+    await writeFile(join(root, 'summary.md'), '# summary\n')
+    const result = await new FileVerifier({ cwd: root }).verify(INPUT, before)
+    expect(result.passed).toBe(true)
+    expect(result.evidence.join(' ')).toContain('written this run')
+  })
+
+  it('refuses a pre-existing file that was not changed by the run', async () => {
+    const root = await workspace()
+    await writeFile(join(root, 'summary.md'), '# summary\n')
+    const before = await snapshotWorkspace(root)
+    const result = await new FileVerifier({ cwd: root }).verify(INPUT, before)
     expect(result.passed).toBe(false)
-    expect(result.evidence[0]).toBe('needs human: the summary reads well')
-    expect(targetOf('file:notes/out.md', workspace)).toEqual({ workspace, path: 'notes/out.md' })
+    expect(result.evidence.join(' ')).toContain('unchanged since dispatch')
+  })
+
+  it('accepts a pre-existing file the run rewrote', async () => {
+    const root = await workspace()
+    await writeFile(join(root, 'summary.md'), 'old body')
+    const before = await snapshotWorkspace(root)
+    await writeFile(join(root, 'summary.md'), 'new body that is longer')
+    const result = await new FileVerifier({ cwd: root }).verify(INPUT, before)
+    expect(result.passed).toBe(true)
+    expect(result.evidence.join(' ')).toContain('changed this run')
+  })
+
+  it('refuses an escape, a missing file, free text and a run with no snapshot', async () => {
+    const root = await workspace()
+    await mkdir(join(root, 'nested'), { recursive: true })
+    const before = await snapshotWorkspace(root)
+    const escape = await new FileVerifier({ cwd: root }).verify({ run: RUN, goal: { ...GOAL, workspace: root, acceptance: ['../secret.md'] } }, before)
+    expect(escape.passed).toBe(false)
+    expect(escape.evidence.join(' ')).toContain('path-escape')
+    const missing = await new FileVerifier({ cwd: root }).verify({ run: RUN, goal: { ...GOAL, workspace: root, acceptance: ['nope.md'] } }, before)
+    expect(missing.evidence.join(' ')).toContain('missing: nope.md')
+    const human = await new FileVerifier({ cwd: root }).verify({ run: RUN, goal: { ...GOAL, workspace: root, acceptance: ['reads well'] } }, before)
+    expect(human.evidence.join(' ')).toContain('needs human')
+    const noSnapshot = await new FileVerifier({ cwd: root }).verify({ run: RUN, goal: { ...GOAL, workspace: root } }, undefined)
+    expect(noSnapshot.passed).toBe(false)
+    expect(noSnapshot.evidence.join(' ')).toContain('no pre-dispatch snapshot')
+  })
+
+  it('passes when a file the goal wants gone is really gone', async () => {
+    const root = await workspace()
+    await writeFile(join(root, 'stale.md'), 'old')
+    const before = await snapshotWorkspace(root)
+    await rm(join(root, 'stale.md'))
+    const result = await new FileVerifier({ cwd: root }).verify({ run: RUN, goal: { ...GOAL, workspace: root, acceptance: ['absent:stale.md'] } }, before)
+    expect(result.passed).toBe(true)
   })
 })

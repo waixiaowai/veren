@@ -1,12 +1,15 @@
 /**
  * The game wallet: non-negative integer balances, balanced double-entry
  * transactions and one unique business key per transaction, so a retried reward
- * or purchase can never pay twice.
+ * or purchase can never pay twice. Every balance write is a version-guarded
+ * conditional update, so two independent connections racing on one account end
+ * with exactly one applied movement and the other re-reads or is refused.
  *
  * The rules come from `@veren/economy-domain`: amounts are validated integers,
  * balances never go below zero, and every transaction's debits equal its credits.
  *
  * 游戏钱包：非负整数余额、平衡的复式交易、每笔交易一个唯一业务键，因此重试的奖励或购买绝不会付两次。
+ * 每次余额写入都是带版本守卫的条件更新，因此两个独立连接争抢同一账户时，恰好一次变动生效，另一次重读或被拒绝。
  *
  * 规则来自 `@veren/economy-domain`：金额是校验过的整数、余额永不为负、每笔交易借贷相等。
  *
@@ -20,6 +23,11 @@ import {
   WalletAccountSchema, WalletEntrySchema, WalletTransactionSchema,
   type WalletAccountEntity,
 } from './entities.ts'
+import { refuse } from './errors.ts'
+import { isRetryableLockError, retryOnLock } from './retry-policy.ts'
+
+/** How many times a balance write re-reads and retries after losing the CAS race. 余额写入输掉 CAS 竞争后重读重试的次数。 */
+const BALANCE_RETRIES = 5
 
 /** The system accounts every deployment owns. 每个部署都有的系统账户。 */
 export const SYSTEM_ACCOUNTS = {
@@ -29,6 +37,8 @@ export const SYSTEM_ACCOUNTS = {
   treasury: 'system:treasury',
   /** Where fees and consumed value leave circulation. 费用与消耗离开流通的账户。 */
   recycle: 'system:recycle',
+  /** The pass-through account plugin sales use: buyer pays in, author is paid out. 插件销售使用的过路账户：买方付入、作者被付出。 */
+  plugins: 'system:plugins',
 } as const
 
 /** One wallet movement request. 一次钱包变动请求。 */
@@ -67,9 +77,17 @@ export class GameWallet {
     const repo = this.source.manager.getRepository(WalletAccountSchema)
     const existing = await repo.findOneBy({ id: ownerId })
     if (existing !== undefined) return existing
-    const row: WalletAccountEntity = { id: ownerId, available: 0 }
-    await repo.save(row)
-    return row
+    const row: WalletAccountEntity = { id: ownerId, available: 0, version: 0 }
+    try {
+      await repo.insert({ ...row })
+      return row
+    } catch (error) {
+      // A concurrent reader may have created the row first; read it back instead of failing.
+      // 并发的读取者可能先建好该行；改为读回而不是让读取失败。
+      const raced = await repo.findOneBy({ id: ownerId })
+      if (raced === undefined) throw error
+      return raced
+    }
   }
 
   /** Read one balance, zero when the account is new. 读一个余额；新账户为零。 */
@@ -137,6 +155,20 @@ export class GameWallet {
    */
   private async transfer(transfer: WalletTransfer): Promise<WalletView> {
     this.assertTransfer(transfer)
+    try {
+      return await retryOnLock(async () => await this.attemptTransfer(transfer))
+    } catch (error) {
+      if (error instanceof Error && isRetryableLockError(error)) {
+        throw refuse('GAME_CONFLICT', `transfer ${transfer.businessKey} kept conflicting with another writer`, {
+          businessKey: transfer.businessKey, reason: error.message,
+        })
+      }
+      throw error
+    }
+  }
+
+  /** One standalone transfer attempt inside its own transaction. 一次独立转账尝试，位于自己的事务内。 */
+  private async attemptTransfer(transfer: WalletTransfer): Promise<WalletView> {
     return await this.source.manager.transaction(async manager => {
       const existing = await manager.getRepository(WalletTransactionSchema).findOneBy({ business_key: transfer.businessKey })
       if (existing !== undefined) return await this.balanceIn(manager, transfer.to)
@@ -151,6 +183,24 @@ export class GameWallet {
     if (transfer.amount <= 0) throw new Error('a transfer must move a positive amount')
   }
 
+  /**
+   * Apply a balanced transfer inside a caller's transaction, so the payment and
+   * the business rows it pays for commit or roll back together. A business key
+   * already used by a committed transfer is refused here rather than silently
+   * skipped: the unique key belongs to that other transfer.
+   * @param manager - the transaction the transfer must join.
+   * @param transfer - the requested movement.
+   * @returns the receiving account's balance.
+   */
+  async transferWithin(manager: EntityManager, transfer: WalletTransfer): Promise<WalletView> {
+    this.assertTransfer(transfer)
+    const existing = await manager.getRepository(WalletTransactionSchema).findOneBy({ business_key: transfer.businessKey })
+    if (existing !== undefined) {
+      throw new Error(`business key ${transfer.businessKey} was already used by transaction ${existing.id}`)
+    }
+    return await this.applyTransfer(manager, transfer)
+  }
+
   /** Read one account balance inside a transaction. 在事务内读一个账户余额。 */
   private async balanceIn(manager: EntityManager, ownerId: string): Promise<WalletView> {
     const row = await manager.getRepository(WalletAccountSchema).findOneBy({ id: ownerId })
@@ -159,27 +209,67 @@ export class GameWallet {
 
   /** Apply the two-sided transfer and append its entries. 应用双边转账并追加分录。 */
   private async applyTransfer(manager: EntityManager, transfer: WalletTransfer): Promise<WalletView> {
-    const accounts = manager.getRepository(WalletAccountSchema)
-    const from = await accounts.findOneBy({ id: transfer.from }) ?? { id: transfer.from, available: 0 }
-    const to = await accounts.findOneBy({ id: transfer.to }) ?? { id: transfer.to, available: 0 }
-    this.assertFunded(transfer, from)
     const legs: EntryLeg[] = [
       { direction: 'debit', amount: transfer.amount },
       { direction: 'credit', amount: transfer.amount },
     ]
     if (!transactionBalanced(legs)) throw new Error('unbalanced transfer')
-    const now = this.now()
-    await accounts.save({ ...from, available: Number(from.available) - transfer.amount })
-    await accounts.save({ ...to, available: Number(to.available) + transfer.amount })
-    await this.recordTransaction(manager, transfer, now)
-    return { ownerId: transfer.to, available: Number(to.available) + transfer.amount }
+    const mint = transfer.from === SYSTEM_ACCOUNTS.issuance
+    await this.moveBalance(manager, transfer.from, -transfer.amount, mint)
+    const available = await this.moveBalance(manager, transfer.to, transfer.amount, true)
+    await this.recordTransaction(manager, transfer, this.now())
+    return { ownerId: transfer.to, available }
+  }
+
+  /**
+   * Move one account by a signed delta with a version-guarded conditional update.
+   * The non-negative check runs inside the transaction against the latest balance;
+   * a lost CAS race re-reads and retries, then fails as a conflict.
+   * 以带版本守卫的条件更新移动一个账户的带符号增量。非负检查在事务内基于最新余额进行；
+   * 输掉 CAS 竞争会重读重试，最终以冲突失败。
+   */
+  private async moveBalance(manager: EntityManager, ownerId: string, delta: number, allowNegative: boolean): Promise<number> {
+    const repo = manager.getRepository(WalletAccountSchema)
+    for (let attempt = 0; attempt < BALANCE_RETRIES; attempt++) {
+      const current = await this.accountIn(manager, ownerId)
+      const available = Number(current.available)
+      if (!allowNegative) this.assertFunded(available, -delta)
+      const next = available + delta
+      const updated = await repo.update(
+        { id: ownerId, version: Number(current.version) },
+        { available: next, version: Number(current.version) + 1 },
+      )
+      if ((updated.affected ?? 0) > 0) return next
+    }
+    throw refuse('GAME_CONFLICT', `balance of ${ownerId} kept changing under a concurrent write`, { ownerId })
+  }
+
+  /** Read one account inside a transaction, creating it with version 0 when new. 事务内读账户；新账户以版本 0 创建。 */
+  private async accountIn(manager: EntityManager, ownerId: string): Promise<WalletAccountEntity> {
+    const repo = manager.getRepository(WalletAccountSchema)
+    const existing = await repo.findOneBy({ id: ownerId })
+    if (existing !== undefined) return existing
+    const row: WalletAccountEntity = { id: ownerId, available: 0, version: 0 }
+    try {
+      await repo.insert({ ...row })
+      return row
+    } catch (error) {
+      // A concurrent creator may have won the row; read it back instead of failing.
+      // 并发的创建者可能已抢先建行；改为读回该行而不是让转账失败。
+      const raced = await repo.findOneBy({ id: ownerId })
+      if (raced === undefined) throw error
+      return raced
+    }
   }
 
   /** Refuse an underfunded payment; issuance is the mint side and may go negative. 拒绝余额不足的支付；发行侧是铸造方，可为负。 */
-  private assertFunded(transfer: WalletTransfer, from: { readonly available: number | string }): void {
-    if (transfer.from === SYSTEM_ACCOUNTS.issuance) return
-    assertBalances({ available: Number(from.available), held: 0 })
-    if (Number(from.available) < transfer.amount) throw new Error('insufficient funds')
+  private assertFunded(available: number, amount: number): void {
+    assertBalances({ available, held: 0 })
+    if (available < amount) {
+      throw refuse('GAME_INSUFFICIENT_FUNDS', `insufficient funds: ${String(available)} available, ${String(amount)} required`, {
+        available: String(available), amount: String(amount),
+      })
+    }
   }
 
   /** Write the transaction row and its two entries. 写交易行与两条分录。 */

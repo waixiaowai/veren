@@ -70,6 +70,10 @@ export interface MailRemoteApi {
     readonly messageId: string
     readonly action: 'read' | 'unread' | 'archive' | 'unarchive'
   }) => Promise<MailRemoteResult<{ readonly message?: MessageView }>>
+  /** Mark the listed messages read, or every unread message when no list is given. */
+  readonly markRead: (request: {
+    readonly messageIds?: readonly string[]
+  }) => Promise<MailRemoteResult<{ readonly marked: number; readonly messages: MessageView[] }>>
 }
 
 /** Everything the page's inject face supplies: one observable and callbacks. */
@@ -82,6 +86,8 @@ export interface MailPanelInjected {
   readonly onRefresh: () => Promise<MailReadOutcome>
   /** Mark one message read, unread, archived, or unarchived. */
   readonly onMark: (messageId: string, action: 'read' | 'unread' | 'archive' | 'unarchive') => void
+  /** Mark the listed messages read, or every unread message when the list is absent. */
+  readonly onMarkRead: (messageIds?: readonly string[]) => void
   /** Navigate the shell to the session a message came from. / 把外壳导航到消息的来源会话。 */
   readonly onOpenSession: (sessionId: string) => void
 }
@@ -144,6 +150,36 @@ const MARK_REQUEST = z.looseObject({
   action: z.enum(['read', 'unread', 'archive', 'unarchive']),
 })
 
+/**
+ * The bulk-mark request. An absent list means "every unread message", which is
+ * why it is optional rather than an empty array: an empty array is a caller
+ * that selected nothing, and that must not silently sweep the whole inbox.
+ *
+ * 批量标记请求。缺省列表意为「全部未读」，因此它是可选字段而不是空数组：空数组
+ * 表示调用方什么都没选，那绝不能悄悄清扫整个收件箱。
+ */
+const MARK_READ_REQUEST = z.looseObject({
+  messageIds: z.array(z.string()).optional(),
+})
+
+/** The bulk-mark result: how many changed, plus the refreshed inbox. / 批量标记结果：变了几条，以及刷新后的收件箱。 */
+const MARK_READ_RESULT = z.looseObject({
+  marked: z.number(),
+  messages: z.array(z.looseObject({
+    messageId: z.string(),
+    subscriberId: z.string(),
+    channel: z.string(),
+    subject: z.string().optional(),
+    content: z.string(),
+    status: z.string(),
+    seen: z.boolean(),
+    read: z.boolean(),
+    archived: z.boolean(),
+    createdAt: z.number(),
+    sourceSessionId: z.string().optional(),
+  })),
+})
+
 /** The service name the Host's gateway is registered under. / 宿主网关注册所用的服务名。 */
 const SERVICE = 'mailGateway'
 
@@ -186,5 +222,8 @@ export const mailRemote = createTypertRemoteInfo({
     ...method('markMessage', 'Change one message\'s visible state.', 'markMessage', [
       parameter('request', 'mail:markMessage:request', () => MARK_REQUEST),
     ], () => MARK_RESULT),
+    ...method('markRead', 'Mark the listed messages read, or every unread message.', 'markRead', [
+      parameter('request', 'mail:markRead:request', () => MARK_READ_REQUEST),
+    ], () => MARK_READ_RESULT),
   } as Record<string, never>,
 }, z)

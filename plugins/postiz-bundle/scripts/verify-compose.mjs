@@ -50,7 +50,7 @@ async function main() {
   /** 列表：本地相对时间 + UTC 次行 / the list: local relative time with UTC beneath */
   const firstMoment = page.locator('.pz-row .pz-moment').first()
   const listCopy = await firstMoment.innerText()
-  check('the list reads a local relative moment', /今天|明天|昨天|周[一二三四五六日]/.test(listCopy), listCopy.replace(/\n/g, ' · '))
+  check('the list reads a local moment (relative, or an absolute local date when older)', /今天|明天|昨天|周[一二三四五六日]|\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(listCopy), listCopy.replace(/\n/g, ' · '))
   check('the list keeps UTC as the second line', /UTC \d{2}:\d{2}/.test(await firstMoment.locator('.pz-moment-sub').innerText()))
 
   await page.getByRole('button', { name: '新建内容', exact: true }).click()

@@ -323,7 +323,34 @@ pm view、market:*、真机 |
 | 深色主题分层：卡片升一层 + 细线加强 + 三级文本提亮，亮度差可测（Δ23） | 完成 | `styles.ts`、`postiz-settings-dark.png`、`ui-review/08-calendar-dark.png` |
 | 发布 `postiz@0.10.0` + `postiz-ui@0.10.0` + `postiz-bundle@0.10.0`，索引部署，registry 装回后八套走查 **89/89** | 完成 | `npm view`、`market:*`、真机 |
 
-## 29. 评审剩余项 / Remaining Review Items
+## 29. 第 26 轮进展 / Round 26（媒体页 + 加载骨架 + 空态）
+
+| 内容 | 状态 | 证据 |
+| --- | --- | --- |
+| 媒体卡：删除改右上角图标（带 aria-label），大小用人类可读单位，入库表单写明"只登记素材信息" | 完成 | `page-media.tsx`、`format-bytes.ts`、`tests/format-bytes.spec.ts`、`verify-media.mjs` |
+| 媒体空态升级为标题 + 一句话 + 步骤 | 完成 | `page-media.tsx`、`docs/evidence/postiz-media.png` |
+| 加载态改骨架块（列表/指标/媒体），慢网下不再是一行"读取中" | 完成 | `skeleton.tsx`、`state.tsx`、`verify-media.mjs`（延迟 `/media` 实测 3 张骨架卡） |
+| 发布 `postiz@0.11.0` + `postiz-ui@0.11.0` + `postiz-bundle@0.11.0`，索引部署，registry 装回后九套走查 **99/99** | 完成 | `npm view`、`market:*`、真机 |
+
+## 30. 第 27 轮进展 / Round 27（列表分组 + 周视图空列）
+
+| 内容 | 状态 | 证据 |
+| --- | --- | --- |
+| 列表按今天 / 本周 / 更早分段（`listGroupsOf` 纯函数 + 单测，行下标不变） | 完成 | `list-groups.ts`、`panel-list.tsx`、`tests/list-groups.spec.ts` |
+| 周视图空列「空闲 + ＋在这天新建」，打开新建弹窗并预填该天本地 09:00 | 完成 | `week-board.tsx`、`morningOfLocalDay`、`openComposeAt`、`verify-ui-polish.mjs` |
+| 棋盘常驻拖拽提示（鼠标与键盘两条路） | 完成 | `weekDragHintShort`、`ui-review/03-week-view.png` |
+| 发布 `postiz@0.12.0` + `postiz-ui@0.12.0` + `postiz-bundle@0.12.0`，索引部署，registry 装回后九套走查 **103/103** | 完成 | `npm view`、`market:*`、真机 |
+
+## 31. 第 28 轮进展 / Round 28（指标空态 + 评审闭环）
+
+| 内容 | 状态 | 证据 |
+| --- | --- | --- |
+| 指标空序列：空态改为「标题 + 原因 + 排查步骤」，不再是单行提示 | 完成 | `page-analytics.tsx`、`analyticsEmptyTitle/Steps` |
+| 指标数据加载后显示「数据读于 hh:mm（本机时间）」 | 完成 | `analyticsUpdatedAt`、`verify-ui-polish.mjs` 19/19 |
+| 双语文档 `docs/postiz-ui-review.md` / `.cn.md`：九张截图 + 每屏评审结论 + 断言索引，验收表反向链接 | 完成 | `docs/postiz-ui-review.cn.md`、`docs/postiz-acceptance*.md` |
+| 发布 `postiz@0.13.1` + `postiz-ui@0.13.1` + `postiz-bundle@0.13.1`，索引部署，registry 装回后九套走查 **104/104** | 完成 | `npm view`、`market:*`、真机 |
+
+## 32. 评审剩余项 / Remaining Review Items
 
 按评审结论，剩余待做（下一轮起）：
 

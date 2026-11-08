@@ -473,14 +473,45 @@ export class MailService {
   }
 
   /**
+   * Mark every listed message read, or every unread message at once.
+   *
+   * One store write per message, and only for messages that are not already
+   * read: a message already read keeps its `seen`/`read` flags untouched, so a
+   * repeated "mark all read" writes nothing. Archiving is deliberately not
+   * part of this operation — read state and archived state stay independent,
+   * exactly as they do per message.
+   *
+   * 把列出的消息全部标为已读，或一次性把全部未读标为已读。
+   *
+   * 每条消息一次存储写入，且只写尚未读的消息：已读消息的 `seen`/`read` 保持原样，因此重复
+   * 执行「全部已读」不会写任何东西。归档刻意不属于本操作——读状态与归档状态彼此独立，
+   * 与逐条操作时一致。
+   *
+   * @param request - the scope of the sweep / 清扫的范围
+   * @returns how many messages changed, and the current inbox / 变了几条，以及当前收件箱
+   */
+  async markRead(request: { readonly messageIds?: readonly string[] }): Promise<{
+    readonly marked: number
+    readonly messages: MessageView[]
+  }> {
+    const targets = request.messageIds === undefined
+      ? this.store.messages().filter((message) => !message.read)
+      : request.messageIds.map((id) => this.store.getMessage(id)).filter((message): message is MessageRecord =>
+        message !== undefined && !message.read)
+    for (const message of targets) {
+      await this.store.putMessage({ ...message, seen: true, read: true })
+    }
+    return { marked: targets.length, messages: this.listMessages() }
+  }
+
+  /**
    * Project one stored message into the panel's view.
    *
    * 把一条已存储消息投影成面板的视图。
    *
    * @param message - the stored message / 已存储的消息
    * @returns the panel's view / 面板的视图
-   */
-  private toMessageView(message: MessageRecord): MessageView {
+   */  private toMessageView(message: MessageRecord): MessageView {
     return {
       messageId: message.messageId,
       subscriberId: message.subscriberId,

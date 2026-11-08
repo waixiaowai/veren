@@ -1,7 +1,7 @@
 {
   "name": "@veren/postiz",
   "displayName": "鍐呭鎺掓湡鍙戝竷",
-  "version": "0.10.0",
+  "version": "0.13.1",
   "description": "Use when a DSH deployment must run a cross-channel content scheduling and publishing workbench: it holds the durable publishing store (content groups, channel integrations, media references, failure ledger) over a durable storage domain, validates and submits a piece of content as one group expanded per channel, keeps schedule time/repeat rules and a persistent job ledger, delivers each channel item at its scheduled minute through declared channel adapters with failure classification and a compensation sweep, and surfaces the calendar / editor / detail pages under /apps/postiz - skip it when no channel adapter is declared (nothing can be delivered).",
   "type": "module",
   "main": "./dist/index.js",
