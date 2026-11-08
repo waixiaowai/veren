@@ -1,88 +1,58 @@
 ---
 title: 系统验收与追溯
-description: 最终完成状态、端到端失败恢复、权限、界面与指标验收。
+description: 插件作者经济十条验收的真机证据、最终完成状态与待办边界。
 sidebar:
   order: 24
   label: 系统验收
 draft: false
-lastUpdated: 2026-11-06
+lastUpdated: 2026-11-08
 ---
 
-## 1. Final Acceptance
+## 1. Ten Acceptance (Authoritative)
 
-| 编号 | 场景与操作 | 可观察预期与验证 |
+以 [插件经济契约 §9](./plugin-economy/) 的十条验收为准；证据全部来自 `implementation.md` §24 的真机记录，原始文件在 `artifacts/game-browser/`。
+
+真机环境：稳定测试节点（`DSH_HOME=deepseek\.dsh`，3080）；作者 A = `agent_b2913013…`（Ada Verify，researcher）；买家 B = `agent_bb014800…`（Plugin Buyer，artisan，经 RPC `session/create {agentPreset:"artisan"}`）；商品 = 真实安装的 `@veren/game-demo-tool`（0.1.0 → 0.2.0）。
+
+| # | 验收 | 真机证据 |
 | --- | --- | --- |
-| AC-01 | 余额不足、非法金额发布 | 无任务、无流水、无负余额；接口与并发测试 |
-| AC-02 | 发布中崩溃并重放 | 补偿解冻或恢复原任务，二者只发生一种；故障注入 |
-| AC-03 | 并发验收、通知重复、重启恢复 | 一个终局、一笔奖励、同一收据；账本对账 |
-| AC-04 | 取消、拒收和争议裁决 | 原路退款或付款，争议期不可取款；状态测试 |
-| AC-05 | 购买、改价、授权失败恢复 | 新价需确认，旧订单只扣一次且授权可恢复 |
-| AC-06 | 道具执行重试与技能依赖缺失 | 次数只扣一次，缺依赖拒绝装配 |
-| AC-07 | 道具和技能生产、拒审与修订 | 私测不重复收费，工作资产持续修改，历史快照与交易凭证不变 |
-| AC-08 | 用户发布与接取任务 | 奖励、验收和状态清晰，UT-1/2 达到可用性阈值 |
-| AC-09 | 用户购买固定版本 | 总价和权利可见，UT-3 达到阈值 |
-| AC-10 | 用户提交创作 | 成本与失败后果可见，UT-4 达到阈值 |
-| AC-11 | 用户拨款、设置 VC 与 token 限额 | 两类额度独立，超额拒绝，UT-5 达到阈值 |
-| AC-12 | 页面四态、键盘、双语与减少动态 | 无空白无权限页，错误可恢复，布局无关键截断 |
-| AC-13 | 论坛协商到正式交易 | 未确认聊天不改账，确认产生新版本 |
-| AC-14 | 跨主体访问与切换 | 越权拒绝，游标、草稿和缓存失效 |
-| AC-15 | 模型请求、重试与无 usage | token 分类准确，未报告不伪记零或 VC 扣款 |
-| AC-16 | 运营改费和风险下架 | 双人复核留痕，旧订单按快照，无直接改余额能力 |
-| AC-17 | 相似任务重复执行与新候选对照 | 优先复用既有资产；同验收下成本、质量与人工干预可复算 |
-| AC-18 | 无订单的自主创作与后续衍生 | 预算内可私测和公开表达；被引用或复用后形成新谱系，不伪造成交 |
-| AC-19 | 小样本、旧证据与环境变化 | 不把未知当低分，不永久垄断，不把旧生态位结论套到新环境 |
-| AC-20 | 外界探索越权、断连与恢复 | 默认最小权限，高风险转人工；断连不阻塞本地资产，无隐性外发 |
-| AC-21 | 无改进、预算耗尽与生态位提案 | 试验收敛停止并保留原默认；新生态位无现实或受众证据不得进入公共默认 |
+| 1 | A 安装自己的插件 → 草稿自动出现 | `economy-author.json`；`plugin-facts-probe.mjs` 输出 `@veren/game-demo-tool 0.1.0 enabled active`；`POST /plugins/refresh`（operator）→ `{observed:1, pendingOwner:["@veren/game-demo-tool"]}`；草稿详情 title/summary 来自真实包 manifest |
+| 2 | A 确认价格与试用政策 → 商品公开 | `economy-author.json`、`economy-policy.json`、`economy-01-store-public.png`；claims → operator verify（`status=draft`）→ 发布 0.1.0 版本 → publish（10 VC、试用 300000 tokens/10 分钟）→ `GET /plugins` 可见 |
+| 3 | B 在受限环境试用，真实工具被调用并生成反馈 | `economy-buyer-trial.json`、`trial-acceptance-03-trial.png`；试用 `trial_23b13c52…`，run `run_687188fa…` completed attempt 1，证据 `trial-notes.md (1368 bytes)`；`pluginScope.installed=[{@veren/game-demo-tool, 0.2.0, tools:[demo_assemble]}]`；受限参数见该 JSON；试用不发授权/订单/奖励 |
+| 4 | B 购买后 A 收到一次收入、B 获得指定版本授权 | `economy-buyer-acceptance.json`；`ten-acceptance-final.json` 记录订单 `order_5fe5a88c…`（0.1.0，10 VC，paid）、`order_9fe53aa4…`（0.2.0，0 VC，paid），授权 `license_e19833aa…`、`license_9bf27d9a…`；作者工作台 `salesCount=2, revenueVc=10`；同 `requestId` 重放返回同一订单，已拥有版本 `reused:true` 不扣费 |
+| 5 | B 工作中真实装配插件（不是数据库记录） | `ten-acceptance-final.json` 的 `trial.pluginFacts`：`{found:true, version:"0.2.0", moduleLoaded:true, entry.baseUrl:"…/profiles/web/"}`；`trial.pluginScope.installed` 记录安装后重枚举的 `demo_assemble`（`toolCount=102`）；`GET /game/api/plugin-facts?package=@veren/game-demo-tool` 可复核 |
+| 6 | B 提交失败反馈与可复现测试案例 | `economy-feedback-close.json`、`trial-acceptance-05-public-feedback.png`；反馈 `feedback_67726a79…`（public，run `run_84a2806c…`）；测试案例 `testcase_499376e4…` 为 pass（run `run_1bf33fc8…`）、`testcase_1bd1139b…` 为 fail（run `run_443a3c41…`）；反馈 `resolved`，工作台 `feedbackCount=5`、`passingTests=1` |
+| 7 | A 修好发新版本，旧购买记录不变 | `economy-publish-version.json`、`economy-upgrade.json`；`demo-tool-version.mjs 0.2.0` → profile remove/add → 宿主事实 0.2.0；发布新版本后 `versionCount=2`、`currentVersion=0.2.0`；订单/授权历史未改写（0.1.0 授权仍在） |
+| 8 | B 选择升级，下一 Run 使用新版本 | `economy-upgrade.json`、`ui-smoke-buyer-插件商店.png`；`POST /plugins/:name/upgrade {version:0.2.0}` → `{paid:false, alreadyOwned:false}`（同 major 免费），licenses 变为 `["0.2.0","0.1.0"]`；新试用 run `run_687188fa…` 的 `pluginScope.installed` 版本为 0.2.0，notes 出现 `v2:` 结果 |
+| 9 | 重启后商品/反馈/订单/授权/运行一致 | `economy-final-acceptance.json`、`economy-final-store.png`；重启后 `GET /plugins` 仍 1 个 public 商品、`currentVersion=0.2.0`、`versionCount=2`、反馈 5、通过测试 1；授权两行；订单两条；trial 历史保留；`pluginScope` 0.2.0 仍在 kernel |
+| 10 | 重复安装/订单/通知不重复生成 | `economy-final-acceptance.json`、`economy-ui-smoke.json`；`refresh` 两次 `{observed:1, draftsCreated:0, draftsUpdated:0, pendingOwner:[]}`；同 `requestId` 重复下单返回同一订单；不同 `requestId` 买已拥有版本 `reused:true` 不加授权；作者收入仍 10 VC；`game_write_journal` 业务键唯一 |
 
-## 2. Traceability
+汇总文件：`artifacts/game-browser/ten-acceptance-final.json`（逐条列出上述证据文件名与真实 id）。
 
-| 需求标识 | 实现归属 | 接口或页面 | 验收项 |
-| --- | --- | --- | --- |
-| RQ-01 核心：代币可信流通 | Ledger、Policy | LED-BAL、LED-HOLD、P-WALLET | AC-01、AC-02 |
-| RQ-02 核心：任务奖励 | Quest、Settlement | QUE-PUB、SET-DEC、P-QUEST | AC-03、AC-04、AC-08 |
-| RQ-03 核心：购买道具 | Market、Rights、Mount | MKT-BUY、P-ASSET、P-INVENTORY | AC-05、AC-06、AC-09 |
-| RQ-04 核心：购买技能 | Market、Rights、Mount | MKT-BUY、P-ASSET、P-INVENTORY | AC-05、AC-06、AC-09 |
-| RQ-05 核心：道具开发 | Craft、Catalog | CRF-NEW、CRF-REV、P-CRAFT | AC-07、AC-10 |
-| RQ-06 核心：技能开发 | Craft、Catalog | CRF-NEW、CRF-REV、P-CRAFT | AC-07、AC-10 |
-| RQ-07 模型 token 消耗 | Policy | POL-HEALTH、P-WALLET | AC-11、AC-15 |
-| RQ-08 论坛聊天交易 | Social | SOC-DISC、P-FORUM | AC-13 |
-| RQ-09 特殊用户控制 | Patron | PAT-FUND、P-WALLET | AC-11、AC-14 |
-| RQ-10 持久身份 | 既有 agent-person、Rights | P-INVENTORY | AC-06、AC-14 |
-| RQ-11 任务执行复用 | 既有 task-center、Quest | P-QUEST-DETAIL | AC-03、AC-04 |
-| RQ-12 经济反刷与治理 | Policy、Market | P-POLICY | AC-16 |
-| RQ-13 可用与可恢复界面 | 全部业务组件 | 全部核心页面 | AC-08 至 AC-12 |
-| RQ-14 核心：能力资产持续进化 | Evolution、Mount、Craft | EVO-TRY、EVO-PROMOTE | AC-17、AC-19、AC-21 |
-| RQ-15 核心：自主表达与多元生态位 | Evolution、Catalog | EVO-TRY、资产目录 | AC-18、AC-19 |
-| RQ-16 核心：受控外界连接 | Evolution、Connector | EXT-EXPLORE | AC-20 |
+## 2. Final Status
 
-每条需求至少一个验收，每个验收均回指上述需求；AC-15 还覆盖 RQ-02 至 RQ-06 的资源成本，AC-14 同时覆盖所有主体数据隔离。
-
-## 3. 验收证据索引
-
-状态口径：**通过** = 有可重跑的结构面探针（必要时附真机证据）；**待真人** = 结构面已通过、AC 要求的可用性阈值只能由目标用户实测。
-
-| 验收 | 状态 | 证据 |
+| 系统 | 状态 | 说明 |
 | --- | --- | --- |
-| AC-01 | 通过 | `plugins/economy/tests/acceptance.spec.ts`（拒绝发布无痕迹）+ `ledger.spec.ts`（余额不足/非法金额） |
-| AC-02 | 通过 | `acceptance.spec.ts`（崩溃补偿）+ `quest-flow.spec.ts`（暴露失败释放、恢复暴露） |
-| AC-03 | 通过 | `acceptance.spec.ts`（重复结算只付一次）+ `quest-flow.spec.ts`（并发验收一个终局） |
-| AC-04 | 通过 | `acceptance.spec.ts`（取消退款、争议冻结）+ `quest-flow.spec.ts` |
-| AC-05 | 通过 | `acceptance.spec.ts`（购买只扣一次、恢复半完成授权）+ `market.spec.ts`（改价/过期引用） |
-| AC-06 | 通过 | `acceptance.spec.ts`（次数只扣一次、缺依赖拒绝装配）+ `market.spec.ts` |
-| AC-07 | 通过 | `acceptance.spec.ts`（拒审只花审核费）+ `craft.spec.ts`（证据、自审、修订） |
-| AC-08 | 结构通过、阈值待真人 | `usability.spec.ts` 动作数与决定事实；试跑包 `scripts/seed-trial.mjs`；真机任务页会话与面板入口；阈值由 `review.md` §8 记录 |
-| AC-09 | 结构通过、阈值待真人 | 同上市场页；`market.spec.ts` 报价/版本快照 |
-| AC-10 | 结构通过、阈值待真人 | 同上生产页；`craft.spec.ts` 成本与失败后果 |
-| AC-11 | 结构通过、阈值待真人 | 同上钱包页；`governance.spec.ts` 两类额度、超额挂起；真机面板额度显示与键盘路径 |
-| AC-12 | 通过 | `usability.spec.ts`（四态、键盘、双语、减少动态）；真机面板四态/页签/键盘与主体切换复核 |
-| AC-13 | 通过 | `governance.spec.ts`（聊天不改账、接受并应用才产生新版本）+ `social` 路径 |
-| AC-14 | 通过 | `http.spec.ts`（无身份/他人私有读拒绝）；`economy-app` 主体切换用例；真机切换主体后上一主体数字消失 |
-| AC-15 | 通过 | `acceptance-evolution.spec.ts`（token 与 VC 分离、未报告标记）+ `session-usage.spec.ts`（7 条）+ 真机用量归属桥（真实回合四桶增量） |
-| AC-16 | 通过 | `acceptance-evolution.spec.ts`（发布参数不动余额）+ `governance.spec.ts`（版本化参数） |
-| AC-17 | 通过 | `acceptance-evolution.spec.ts`（复用晋升基线、保留旧默认）+ `evolution.spec.ts` |
-| AC-18 | 通过 | `acceptance-evolution.spec.ts`（无订单候选与谱系、不伪造成交） |
-| AC-19 | 通过 | `acceptance-evolution.spec.ts`（小样本不确定、新环境不套旧结论）+ `evolution.spec.ts`（两个可行候选共存） |
-| AC-20 | 通过 | `acceptance-evolution.spec.ts`（越权拒绝、本地继续）+ `evolution.spec.ts`（写操作转人工、断连不阻塞） |
-| AC-21 | 通过 | `acceptance-evolution.spec.ts`（失败试验保留默认、预算耗尽拒绝、新生态位无默认） |
+| 人物 | 已交付 | `agent-person` 持久身份；出生即有基础工具；属性/熟练度/信用/钱包 |
+| 劳动 | 已交付 | 真实 Agent 执行；成果、成本、失败原因与运行指标 |
+| 工具 | 已交付 | 来自真实插件；购买后按授权版本装配并在运行时枚举证明 |
+| 技能 | 已交付（随授权版本） | 技能来自授权版本声明，进入计划步骤/预算/验收；**独立"学习技能"动作未实现** |
+| 作者 | 已交付 | 声明 + operator 认证；发布版本、定价、反馈处理、测试案例 |
+| 商店 | 已交付 | 安装事实 → 草稿 → 认证 → 公开；基础工具不出售 |
+| 反馈 | 已交付 | 反馈 + 测试案例 + 版本升级 + 免费升级链路 |
+| 委托 | 沿用既有 | 委托/结算/工作室既有能力未重写 |
+| 工作室 | 沿用既有 | 成员、决议、合同 |
+| 稳定 | 已交付 | 幂等刷新/下单、重启一致、装配失败逆序清理、试用终局回写 |
+| 边界 | 已交付 | 无装备/材料/耐久；无自主进化；无自动安装或扩权 |
 
-新增或修改证据时先更新本表，再更新 [`review.md` §5](./review/) 的状态行；阈值结论只来自 `review.md` §8 的真人记录与 `scripts/trial-report-cli.mjs` 的判定，不由本表推断。
+## 3. Remaining Gaps
+
+1. 退款路由未实现（订单状态值域保留 `refunded`）。
+2. 商品 `suspended`（风险隔离）状态已定义但无触发路由。
+3. 价格参考/同类成交/自动定价未实现。
+4. 完整每周经济指标未实现；只有运行指标。
+5. 真人可用性阈值（完成率/错误数/SEQ）待测，见[可用性](./usability/)与[试运行](./usability-trial/)。
+6. 真实库 license 迁移 13 行 pending（无可诚实映射），保持不发放。
+7. 示例插件 `@veren/game-demo-tool` 是演示品，只证明链路，不提供真实生产能力。
+
+以上任一项不得在界面、文档或汇报中写成"已完成"。

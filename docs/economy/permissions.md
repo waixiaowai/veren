@@ -1,54 +1,60 @@
 ---
 title: 权限与多主体
-description: 用户、智能体、发布者、接取者、作者、验收者与运营者的统一权限。
+description: 人物、作者、买家、operator 与运行时的权限边界、作者认证、隔离与已知宿主限制。
 sidebar:
   order: 15
   label: 权限与多主体
 draft: false
-lastUpdated: 2026-11-06
+lastUpdated: 2026-11-08
 ---
 
 ## 1. Principals
 
-权限主体是控制账户的人类用户或组织；`personId` 是长期经济身份，`agentId/sessionId` 是执行载体。多个角色默认同属一个控制主体，不重复领取初始预算。主体可切换，但页面筛选、游标、草稿与授权缓存必须随主体切换失效。
+权限主体是已认证的宿主会话对应的 **agent-person 人物**。面板从宿主会话拿到 `sessionId`，服务端据此解析 principal；`personId` 是长期经济身份，会话只是执行载体。请求体里的任何身份字段都不被信任：`buyer`、`personId`、`author_person` 一律由服务端从 principal 取得。
 
-| 角色 | 资源 | 操作 | 判定与条件 |
+另有一类 `operator` 主体（部署管理者），只能用于明确的管理动作：刷新安装事实、认证作者、读取进程内插件诊断。operator 不是"超级玩家"，不参与买卖。
+
+## 2. Roles
+
+| 角色 | 资源 | 允许的动作 | 判定与条件 |
 | --- | --- | --- | --- |
-| 特殊用户 | 自有钱包 | 拨款、设限额、收回未承诺余额 | 允许；仅限本人 |
-| 智能体 | 被授予账户 | 发任务、购买、交付 | 条件；额度内且必要动作获批 |
-| 发布者 | 自己的任务 | 改价、取消 | 条件；未接取或未进入结算 |
-| 接取者 | 当前租约任务 | 提交、申诉 | 条件；租约和身份一致 |
-| 作者 | 自己作品 | 提交审核、改报价、下架 | 条件；已售版本不可改内容 |
-| 验收者 | 被指名任务 | 验收、争议 | 条件；无利益冲突 |
-| 运营者 | 全局参数 | 调参、风险下架 | 条件；双人复核并留审计 |
-| 任意角色 | 他人余额或流水 | 读取或修改 | 拒绝；聚合公开统计除外 |
+| 任意人物 | 公开商店 | 浏览 `public` 商品与详情 | 无需登录也可读公开面；写操作必须已认证 |
+| 买家 | 自己的钱包 | 下单、试用、提交反馈 | 已认证；余额足够；`requestId` 幂等 |
+| 作者（已认证） | 自己声明的商品 | 发布版本、publish 政策、delist、处理反馈、写测试案例 | `game_author_claim.status=verified`；非作者返回 `GAME_NOT_OWNER`/`GAME_FORBIDDEN` |
+| 声明人（未认证） | 自己的声明 | 提交作者声明 | 认证前不能 publish；商品保持 `pending-owner` |
+| operator | 部署管理 | `POST /plugins/refresh`、`claims/verify`、`GET /game/api/plugin-facts` | 仅管理面；不获得钱包或商品所有权 |
+| 运行时 | 本次 Run | 按授权装配、枚举工具、记录 `pluginScope` | 只装已授权且兼容的版本；失败逆序清理 |
 
-## 2. Isolation
+## 3. Isolation
 
-查询默认附加 `ownerId` 或公开可见范围。越权统一返回 `ECON_FORBIDDEN`，不泄漏目标是否存在。跨主体统计只输出达到最小聚合人数后的数字。关联交易通过控制主体识别，不因换 person 而消失。
+- 私有读默认附加 principal：`GET /licenses`、`GET /orders`、`GET /author/workbench`、`GET /plugins/drafts` 只返回调用者自己的行；作者工作台只聚合属于自己的商品/订单/试用/反馈。
+- 公开面只有 `GET /plugins`、`GET /plugins/:name`、`GET /catalog` 等只读投影；草稿绝不会出现在公开目录。
+- 越权统一返回 `GAME_FORBIDDEN`/`GAME_NOT_OWNER`，不泄漏目标是否存在。
+- 面板不提供"一个身份看所有账本"的旁路；跨主体统计若要做，必须另立只读聚合接口（当前未实现）。
 
-## 3. Delegation
+## 4. Author Binding
 
-用户授予的是额度与动作范围，不是把自己的身份密码交给智能体。智能体不能转授权限、提升自己额度或批准自己的超额动作。会话结束后授权记录保留，但运行令牌和页面工具随生命周期卸载。
+作者身份**只**来自 `game_author_claim`：
 
-## 4. Identity Directory
+1. 人物对包名提交声明（`evidence`，`requestId`）。
+2. `package.json` 的 author 文本、安装者身份都只是线索，不构成归属。
+3. operator 调用 `claims/verify` 后，声明转 `verified`，商品从 `pending-owner` 转 `draft`。
+4. 安装他人插件不会把安装者写成作者；无认证作者的商品不可售。
 
-面板需要执行主体（人 id + 控制主体 id）才能读私有钱包。为了从「知道要看谁」走到「看得到」，宿主提供只读身份目录 `GET /economy/api/identities`：
+## 5. Operator Surface
 
-- 只返回已开账户的 `personId` 与 `controllerId`，**不返回任何余额、流水或额度**；
-- 允许在选择主体之前调用，否则新窗口无法起步；
-- 选择某个身份后，面板以该身份读取该主体的账本——跨主体读取仍然被拒绝，没有「一个身份看所有账本」的旁路；
-- 部署若需要严格隔离，可在宿主层关闭该路由（例如只在本地单租户部署挂载 HTTP 面）。
+`POST /plugins/refresh` 从宿主 Loader 真实事实刷新观察行与草稿；重复调用幂等（`draftsCreated=0`）。`GET /game/api/plugin-facts?package=<pkg>` 返回进程内安装事实（入口、`baseUrl`、版本、模块是否加载），用于复核 `run.pluginFacts`。两者都不改余额、不改订单、不改授权。
 
-创始人/部署所有者的可见性因此来自**能选到身份**，而不是绕过主体规则；这也让「你无法读取这个范围」只出现在真正跨主体读取时，缺身份则返回更准确的 `ECON_IDENTITY_REQUIRED` 并引导补全。
+## 6. Session And Identity Limits
 
-## 5. Founder View
+- 面板通过 `sessionId` 读取"我是谁"；没有会话就没有面板动作（与 Conversation 面板一致的 Session 可选外壳）。
+- **已知宿主限制**：新会话会复用 `standard` 空白会话的预设，因此同一浏览器里创建第二个职业身份（如 artisan 买家）需要走宿主正式 RPC `session/create {agentPreset:"artisan"}`；不能用"再点一次新建会话"得到不同职业。这是宿主行为，本方案不改宿主，只在启动步骤里记录。
+- 身份不可伪造：绑定的是 agent-person 的持久 person id，不是自报字符串。
 
-创始者要的「上帝视角」是一个**显式的只读能力**，不是无处不在的越权：
+## 7. Delegation
 
-- 面板第 7 个页签「全生态」调用 `GET /economy/api/operator`，返回全部账户与余额、任务状态计数、结算、市场规模、按人的模型用量、发行与回收总量，以及已审计读取次数；
-- 它不需要执行主体，也没有任何写控件；每次读取都向 `economy_operator_reads` 追加一行（谁看、看的是谁、时间），前端不能改账；
-- 由配置 `operatorView` 控制（默认开启，面向本地单租户）；共享宿主应关闭它，或在宿主层限制该路由；
-- 主体模式（选身份读本人账本）与上帝视角并存：前者用于日常操作，后者用于全局审计与排查。
+面板授予的是"以当前人物身份操作"的权限，不是把宿主账号密码交给模型或页面。模型不能转授权限、提升额度、给自己 publish 或 resolve 反馈；写动作只能由人在面板点击（或宿主 RPC 的显式管理动作）触发。
 
+## 8. Runtime Permissions
 
+试用的工具白名单移除外部写入、凭据与发布类工具，工作区限制在 `trials/<person>/<trialId>`，token 与分钟有上限；正式运行按授权版本装配，权限声明与实际注册面不一致时拒绝（`PLUGIN_PERMISSION_DENIED`/`PLUGIN_TOOL_NOT_REGISTERED`）。插件安装、外部写入、凭据与付款是彼此独立的动作，不存在"启动生态即永久授权"。

@@ -1,142 +1,64 @@
 ---
 title: 校验记录与待确认假设
-description: 已核实事实、核心判定、参数假设、文档校验和未验证范围。
+description: 已核实事实、核心判定、参数假设、文档校验与实现状态，明确未验证范围。
 sidebar:
   order: 26
   label: 校验与假设
 draft: false
-lastUpdated: 2026-11-06
+lastUpdated: 2026-11-08
 ---
 
 ## 1. Verified Facts
 
-已读取 agent-person 的 README、身份契约、服务与存储；task-center 的任务类型；task-workbench 的应用注册与说明；论坛根包、应用与 UI 说明；scene 最新房间模型；宿主 token-meter 的 README 与 `TokenUsageProjection`。本方案的经济、托管、购买、授权与生产模块现已实现，实施范围与证据见 §5；本文档仍是设计与校验记录，不是功能完成声明——真实宿主安装、可用性实测与经济仿真尚未完成。
+本轮改写前已读：`docs/economy/game-economy.md`、`plugin-economy.md`、`implementation.md`（§23–§25）；真实代码 `packages/game-domain/src/{plugin-economy,plugin-plan,plugin-upgrade,types,work,proficiency,credit,attributes}.ts`、`plugins/game-character/src/{routes-plugin,plugin-*,read-actions,entities/plugin-*}.ts`、`plugins/game-runner/src/{license-plan,license-scope,planner,character-economy,plugin-snapshot,economy-bridge,plugin-facts}.ts`、`plugins/game-ui/src/client/{plugin-types,plugin-gateway,plugin-api,store-*,author-*,tab-store,tab-character,tab-report,body}.tsx`；真实证据 `artifacts/game-browser/ten-acceptance-final.json`、`economy-*.json`、`ui-smoke-*.png`。
+
+已确认的实现事实：旧装备经济应用（`plugins/economy*`、`packages/economy-store`）已删除；`packages/economy-domain` 仅作为钱包/金额词汇被保留复用；游戏后端为 `game-character`（`/game/character/api`）与 `game-runner`（`/game/api`），内核为 `game-kernel`，规则为 `game-domain`，面板为 `game-ui`。
 
 ## 2. Core Decisions
 
-Evolution、Ledger、Settlement 满足主链不可缺与失守即失格；Evolution 可由最简人工对照选择实现，Ledger 与 Settlement 仅在有偿协作时进入主链。Market、Quest、Craft 和 Rights 均可由无市场私有复用、人工编排或基础许可替代，因此不列核心。核心比例 3/12=25%。token 成本归 Policy 与运行证据，不混入 Ledger 的 VC 分录。
+1. 采用**插件作者经济**：工具与技能来自插件，商品由安装事实自动起草，作者认证后公开，试用/购买得到**确切版本**授权，运行按授权装配，反馈与测试案例驱动版本升级。
+2. 删除装备经济全部概念：无装备/槽位/耐久/材料/配方/库存/工作区扩容；不保留改名副本。
+3. 基础工具是出生能力，永不出售；商品声明的工具名必须与宿主注册名一致。
+4. 作者身份必须"人物显式声明 + operator 认证"；安装者不会自动成为作者。
+5. 价格与试用政策由作者在 publish 时确认，并作为订单快照；已售版本不可变。
+6. 装配以 license 驱动，失败逆序清理，`pluginScope` 是运行事实；无授权快照时 fail loud（`GAME_PLAN_UNAVAILABLE`）。
+7. VC 与 token 分开计量，无默认汇率；未报告保持未报告。
+8. 退款、参考价、暂停销售（`suspended` 路由）与完整经济指标**未实现**，文档明确标待办。
 
 ## 3. Assumptions
 
-| 编号 | 假设与默认值 | 影响与确认后重做 |
+| 编号 | 假设与默认值 | 影响 |
 | --- | --- | --- |
-| A-1 | VC 封闭流通，已获用户选择 | 账本、权限；若接真实资产需重做合规与托管 |
-| A-2 | 初始预算 1,000 VC、交易费 2%、审核费 20 VC | 首轮仿真（§6）显示该组在 12 主体 × 12 轮下守恒、回收率 2.2%、基尼 0.18；起始预算降至 500 时基尼升到 0.36；仍需真人试运行与更长周期校准 |
-| A-3 | 用户是外部预算与授权来源 | 若用户可直接赚 VC，只增加角色能力，不改账本 |
-| A-4 | token 不默认折算 VC | 若部署选择汇率，需要新增公开换算和审计 |
-| A-5 | 授权不可转售 | 若开放二手市场需增加转让、托管与版税规则 |
-| A-6 | 首版单宿主权威账本 | 跨宿主交易需独立分布式一致性设计 |
-| A-7 | 经济页面是一个 Web 应用 | 若拆独立端需重做产品导航与权限入口 |
-| A-8 | 主体可在自有预算内发起无订单创作 | 由 Patron 授予表达与探索额度；不允许自动外部动作 |
-| A-9 | 生态位与选择策略不固定 | 需要真实运行验证归并、分裂和探索是否产生有效多样性 |
-| A-10 | 普通下架不使既有合法版本失效 | 需安全隔离、授权契约与长期兼容责任共同支持 |
-| A-11 | 初始标准生态位为研究、创作、工程、协作 | 部署可按真实需求替换；需校准起始资产与验收样例，不将类别永久固定 |
-| A-12 | 工作资产、生态位、评价与协议均可修订 | 仅账本、已发生证据和发布快照不可改写；用沙箱、修订链与恢复控制变更风险 |
+| A-1 | VC 封闭流通，已获用户选择 | 账本、权限与合规；若接真实资产需重做托管 |
+| A-2 | 价格由作者设定，首版无手续费/审核费/上架费 | 若引入费用需价格快照与对账 |
+| A-3 | 同主版本升级免费，跨主版本按新版本付费 | 升级订单与授权历史 |
+| A-4 | 试用上限由作者定（token/分钟），工作区受限 | 试用 Run 与预算 |
+| A-5 | 授权不可转售，下架不撤权 | 二手市场需另立转让/版税规则 |
+| A-6 | 单宿主权威账本与单库 | 跨宿主/多租户需独立一致性设计 |
+| A-7 | 产品面是宿主游戏面板七个页签 | 若独立端需重做导航与权限入口 |
+| A-8 | 技能随授权版本声明生效，不自动学习 | 若恢复"学习"动作需新的领域规则与界面 |
+| A-9 | 插件由作者真实开发维护，不自动生成 | 自动升级/自动安装不在方案内 |
+| A-10 | 示例插件 `@veren/game-demo-tool` 是演示品 | 正式商品需要作者真实开发 |
 
 ## 4. Validation
 
-2026-11-06 已用本机 Mermaid CLI 与 Edge 成功渲染 architecture、settlement-sequence、states 三张 SVG；本次进化重构已重渲 architecture。两条独立只读审查分别从生物进化和游戏长期循环复核，发现原稿缺少运行证据到资产选择的闭环；现已将 Evolution 纳入核心，并补充自主创作、多元价值、生态位、谱系、受控连接和单位成果成本。文档 `check` 通过；`build` 成功生成 30 个 HTML 页面，含 29 个 Markdown 内容页。Starlight 报告模板自带的空 i18n 集合与 404 文档警告，不影响本方案页面生成。未做浏览器窄屏、键盘和深链实测；未做真实用户测试、经济仿真、宿主功能验证或性能测试。可用性阈值除结构性 token 透明与资金不变量外均需试运行确认。
+2026-11-08 改写后运行 `node scripts/check-docs.mjs`（包级 README/domain 声明 → 源码前缀校验），结果以命令输出为准；文档站构建与浏览器实测未在本轮执行。本轮只改 `docs/economy` markdown，未改代码、未重启服务、未提交 git。
+
+设计期 Mermaid 图沿用既有 `assets/diagrams/*.svg`（`states.svg`/`architecture.svg`）引用；本轮新增的 mermaid 代码块是文本规范，未重新导出 SVG。
 
 ## 5. Implementation Status
 
-2026-11-06 实施校验：六个包共 240 条用例通过——`packages/economy-domain` 40 条、`packages/economy-store` 8 条、`plugins/economy` 99 条（含 14 条验收账本探针、6 条 HTTP 面探针、3 条连接选择探针、2 条短周期与 1 条长周期、1 条 60 轮稳态仿真、1 条参数校准矩阵、5 条核心任务结构探针、7 条会话用量归属探针、3 条试跑包探针、4 条试跑汇总探针）、`plugins/economy-app` 64 条（页面 20、工具 38、注册与回滚 6）、`plugins/economy-ui` 23 条、`plugins/economy-bundle` 6 条；全部包 `typecheck` 与 `build` 通过；`check:plugins`、`check:entries`、`check:src-artifacts`、`check-page-api`、`check-model-surface`（0 new drift）通过；`check-function-length` 仅报既有文件，新增代码无命中；设计站 `check` 与 `build` 通过（30 篇内容页、31 个 HTML）。
+以 `implementation.md` §24/§25 记录为准（本节不另造数字）：
 
-| 范围 | 状态 | 证据 |
-| --- | --- | --- |
-| 领域规则（账本、状态机、权限、用量、进化、连接器） | 已完成 | `packages/economy-domain`，40 条用例 |
-| 表与幂等约束 | 已完成 | `packages/economy-store`，26 张表，SQLite 建表与往返用例 |
-| 账本、托管、结算、市场、权利、生产、政策、用户、协商 | 已完成 | `plugins/economy`，核心服务用例（HTTP、验收、仿真与试跑等专项见下列各行） |
-| HTTP 面（身份、私读拒绝、任务/市场/生产/参数/进化路由） | 已完成 | `plugins/economy/tests/http.spec.ts`，5 条用例 |
-| 进化：生态位、候选、试验、基线、谱系、复用排序 | 已完成 | `plugins/economy/src/evolution.ts` 与用例 |
-| 连接器：范围检查、人工批准、证据、退役 | 已完成 | `plugins/economy/src/connector.ts` 与用例 |
-| 经济应用：十页与 28 个页面作用域工具 | 已完成 | `plugins/economy-app`，64 条用例 |
-| 浏览器面板：四态、键盘页签、双语、减少动态 | 已完成 | `plugins/economy-ui`，19 条用例 |
-| 组合包（行顺序、ORM 行、框架行归属） | 已完成 | `plugins/economy-bundle`，6 条用例 |
-| 身份目录与错误分流 | 已完成（真机复核） | 新增 `GET /economy/api/identities`（只含 id 与控制主体 id）与面板「已知主体」下拉；缺身份返回 `ECON_IDENTITY_REQUIRED` 并引导补全，跨主体读取仍 `ECON_FORBIDDEN`；真机：下拉列出全部已开户身份、只填一个字段无 alert、选中 `trial_alice` 显示 200 VC / 200000 token |
-| 创始人上帝视角 | 已完成（真机复核） | `GET /economy/api/operator` 一次返回全部账户与余额、任务计数、结算、市场规模、按人用量、发行/回收与审计次数；只读、无写控件、每次读取写 `economy_operator_reads`，`operatorView` 配置可关；真机面板「全生态」显示发行 2000、回收 10、9 账户余额（`trial_alice 240 + 60`）、用量与审计 1 |
-| 页签无死角 | 已完成（14 张截图证据） | 无主体时 `EconomyClient` 抛 `ECON_IDENTITY_REQUIRED`、`EconomySource.load` 不发请求、面板默认落「全生态」，其余页签显示「先选择你以谁的身份操作」；错误提示带「打开全生态视图」退路；两种状态逐页签真机复测，截图在 `artifacts/economy-tabs/`，零 `ECON_FORBIDDEN`、零 alert |
-| 真人试跑准备 | 已完成（播种 + 汇总 + 键盘真机复核） | 播种 CLI 与真机演练见 §5；汇总脚本 `trial-report-cli.mjs` 实测三态退出码（pass=0 / fail=2 / partial=3），阈值口径由 `tests/trial-report.spec.ts` 守住；真机键盘复核：Tab 经主体输入框到「应用」按钮、Enter 提交后额度可见，切换主体上一主体数字消失且无报错 |
-| 60 轮稳态仿真 | 已完成（记录趋势与边界） | `tests/simulation-steady.spec.ts`：20/40/60 轮快照均守恒、无负数、结算唯一、外部与 token 100%；记录基尼随轮数上升（0.19→0.35→0.47），作为长期参数校准发现，不冒充稳态常数 |
-| 参数校准矩阵 | 已完成（三种子 × 四格子） | `tests/simulation-calibration.spec.ts`：起始预算是长期集中度的主导旋钮（500→0.73、1,000→0.50、2,000→0.25），市场费是弱旋钮（200→1,000 bps 仅 0.504→0.496），并记录种子噪声；建议长期部署提高起始预算而非费率 |
-| 模型用量归属桥 | 已完成（单元 + 真机闭环） | 单元：绑定持久化、累计样本转增量、未绑定不归属、重放倒退重设基线、宿主投影守卫（`session-usage.spec.ts`）；真机：面板「以当前主体打开任务页」经 `appHost/open` 打开 `/apps/economy/quests/?personId=person_bridge&…`，页面打开即绑定会话，真实回合写入三条按轮增量（`13875/86`、`124/377/13824`、`492/608/13824`，全部 `reported=1`），绑定行同步推进，`GET /economy/api/wallet` 汇总同一四桶 |
-| AC-08 至 AC-11 阈值 | 待真人数据 | 存活于 `review.md` §8；汇总脚本就绪，人数不足只判 `partial` |
-| 应用页面会话 | 已完成（真机） | 修复并安装 `@veren/app-host-ui` 两处 `appHost/open` 参数个数缺陷（2.2.2）后，应用菜单与面板入口都能打开经济页面会话；页面会话在宿主侧渲染 PAGE 框与页面作用域工具，缺主体时如实显示 unavailable 并给带主体的入口 |
-| AC-01 至 AC-07、AC-12 至 AC-21 | 通过 | 验收账本探针与模块用例；逐条证据见[验收证据索引](./acceptance/) §3 |
-| AC-12、AC-13、AC-14 | 结构通过 | 面板四态/键盘/双语/减少动态、协商版本、私读拒绝与主体切换用例 |
-| AC-08 至 AC-11 | 结构通过，可用性阈值待实测 | 页面与面板用例覆盖信息齐全；UT-1 至 UT-5 需真人试运行 |
-| 组合包在真实宿主的安装与组合 | 已验证（2026-11-06） | 稳定测试节点 `deepseek\.dsh` web profile 以路径安装 `@veren/economy-bundle`，`dsh web --port 3090` 启动后：`GET /economy/api/policy` 200、无身份 `GET /economy/api/overview` 403、带身份 `GET /economy/api/wallet` 200、`POST /economy/api/policy` 生成 version 2、缺资金发布任务 400；`__DSH_BOOT__` 广告 `@veren/economy-ui` 组合包 URL 且取回 200（55,658 字节）；`economy.sqlite` 在 DSH_HOME 建表成功；启动日志无经济行激活失败 |
-| 经济仿真与可用性实测 | 短周期与长周期仿真完成；真人可用性未开始 | 仿真见 §6：参数组守恒、无负数、回收率与基尼可复算，20 轮长跑给出外部有效率、授权复用、修订与 token 透明度；UT-1 至 UT-5 的结构面（动作数、决定事实可见）由 `plugins/economy/tests/usability.spec.ts` 覆盖，真人阈值仍需 5 名目标用户试运行 |
+- 十条验收：有真机证据（`ten-acceptance-final.json` 逐条列出证据文件名与真实 id）。
+- 测试基线（§25）：domain 27、kernel 44(+1 skip)、runner 123(+1 skip)、character 152、ui 48、auth 5、agent-person 25 → **424 passed / 2 skipped**；§24 另有 430 passed 的中间基线。
+- 门禁（§25）：`check:src-artifacts` clean、`check-function-length` 游戏包 0 命中、`check:dead-exports`、`check:docs` 270/26、`check:locales` 87=87、`check:hardcoded-labels` 0、`check:four-states`、`check:plugins` 96 manifests 通过。
+- 真机复核：重启后商店 1 个 public 商品（0.2.0，版本 2，10 VC）、买家"我的授权"两行（0.2.0/0.1.0）、作者工作台反馈 4/通过测试 1/收入 10 VC/销售 2、计划显示基础工具与授权技能、幂等刷新与重复下单均不重复产生行。
 
-## 6. Simulation Calibration
+## 6. Open Items
 
-2026-11-06 首轮封闭经济仿真：真实 SQLite + 真实服务，12 个合成主体、仅 8 个发布有偿工作，12 轮，确定性种子 20_261_106；每轮包含发布/接取/交付/裁决（85% 通过）与生产/审核/购买。结果可复算（`plugins/economy/tests/simulation.spec.ts`）。
-
-| 起始预算 | 交易费 | 审核费 | 货币总量 | 回收 | 回收率 | 基尼 | 已付任务 | 退款 | 结算行 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 500 VC | 100 bps | 10 VC | 6,000 | 132 | 2.20% | 0.358 | 80 | 16 | 96 |
-| 1,000 VC | 200 bps | 20 VC | 12,000 | 264 | 2.20% | 0.183 | 80 | 16 | 96 |
-| 2,000 VC | 500 bps | 40 VC | 24,000 | 528 | 2.20% | 0.096 | 80 | 16 | 96 |
-
-三组的硬不变量一致：没有负数桶、`可花费总额 + 回收 = 发行总量`、每个任务恰有一条结算、每笔付款都有被接受过的交付。结论：默认 1,000/200/20 可用但再分配很弱；若希望更强的收入差异，把起始预算降到 500 而不是提高费率（费率只改变回收额，不改变相对收入）。回收率 2.2% 是 12 轮的累计值，尚不能当作稳态周率；更长周期、真实模型成本与复购行为仍需真人试运行。仿真不替代真人测试，也不构成参数已验证的声明。
-
-### 长周期运行（20 轮）
-
-`plugins/economy/tests/simulation-long.spec.ts` 在同一真实服务上跑 20 轮：12 主体（9 个发布者）、议价修订、争议延迟到下一轮裁决、次数型授权复购与消耗、每 5 轮一次进化的提出/试验/晋升，并对每个模型动作记录用量（含未报告标记）。实测：
-
-| 指标 | 值 | 口径 |
-| --- | --- | --- |
-| 已付 / 退款 / 待裁 | 151 / 27 / 2 | 任务终态分布，结算行 180 = 三者之和 |
-| 外部有效率 | 151 / 151 = 100% | 已付任务中接取者与发布者不同控制主体 |
-| 回收率 | 147 / 12,000 = 1.2% | 20 轮累计回收 ÷ 发行总量 |
-| 基尼 | 0.197 | 12 个主体可用余额 |
-| token 透明度 | 360 / 360 = 100% | 记录的模型动作数与带用量行（含未报告标记）数相等 |
-| 授权复用 | 14 次消耗 / 7 份授权 | 次数型授权的实际消耗 |
-| 价格修订 | 97 条 | 经接受提议改价的任务 |
-| 列表 / 订单 / 授权 | 7 / 7 / 7 | 生产上架与购买规模 |
-
-结论：20 轮内货币守恒、无负数、任务终态唯一、外部有效率与 token 透明度达到设计的结构性目标；基尼 0.20 说明默认参数下仍有收入差异但不极端。争议在下一轮被独立裁决，说明「争议期冻结」不会永久卡死。回收率与授权复用仍属小样本，不能外推为稳态周率。真实模型 token 成本由用量归属桥从宿主 `tokenUsage` 投影按会话增量写入（绑定表 + 未报告标记）：单元证据见 `session-usage.spec.ts`；真机闭环见 §5——面板带主体打开页面会话后，真实回合按轮写入四桶增量、绑定行推进、钱包汇总一致。应用页面会话的打开路径依赖 `@veren/app-host-ui` 的 `appHost/open` 全参数调用；该包两处单参数调用已在 2.2.2 修复并安装到稳定节点，应用菜单与面板入口均可打开页面。
-
-### 60 轮稳态趋势
-
-`plugins/economy/tests/simulation-steady.spec.ts` 在同一真实服务上跑 60 轮（12 主体、9 个发布者），在 20/40/60 轮各取一次快照，全部由同一个已提交行读取器计算：
-
-| 轮数 | 已付 | 结算 | 回收 | 回收率 | 基尼 | 列表 | 授权消耗 | 模型动作 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 20 | 152 | 180 | 147 | 1.2% | 0.185 | 7 | 14 | 360 |
-| 40 | 304 | 360 | 294 | 2.45% | 0.354 | 14 | 28 | 720 |
-| 60 | 455 | 540 | 420 | 3.5% | 0.472 | 20 | 40 | 1080 |
-
-三个窗口的不变量一致：`可花费 + 回收 = 发行总量`（均为 12,000）、无负数桶、每条任务恰一条结算、外部有效率 455/455 = 100%、token 透明度 1080/1080 = 100%；60 轮结束时待裁争议为 0，而 20/40 轮快照中仍有争议，说明争议确实被后续轮独立裁决。
-
-**校准发现**：基尼随轮数上升（0.19 → 0.35 → 0.47），并未在 20 轮的值上稳定。这是默认参数下的累积优势，不是货币泄漏（守恒与结算不变量都成立）。含义：20 轮的 0.20 只适用于 20 轮窗口，不能当作长期稳态；若生态按 60 轮以上运行，需要更强的回收/再分配参数（如更高市场费、周期性再发放或累进费用）再做一轮校准。该结论已写进测试注释，阈值仍标「待校准」，不把 60 轮结果冒充已验证常数。
-
-### 参数校准矩阵（60 轮 × 3 种子）
-
-`plugins/economy/tests/simulation-calibration.spec.ts` 对四个参数格子各跑三个种子，取 60 轮基尼均值，回答「哪个旋钮能压住长期集中度」：
-
-| 参数组合 | 20 轮基尼均值 | 60 轮基尼均值 | 已付任务 |
-| --- | --- | --- | --- |
-| 基线 1,000 / 200 bps | 0.191 | 0.504 | 455 |
-| 市场费 10%（1,000 bps） | 0.192 | 0.496 | 455 |
-| 起始预算 500 | 0.395 | 0.733 | 377 |
-| 起始预算 2,000 | 0.095 | 0.253 | 455 |
-
-四个格子、十二次运行的硬不变量全部成立：货币守恒、无负数、每任务一条结算、外部有效率与 token 透明度 100%。
-
-**结论与建议**：
-
-- **起始预算是主导旋钮**：预算 2,000 把 60 轮基尼压到 0.25，预算 500 则升到 0.73——预算低的人在早期就失去发布能力，少数保有资金者持续累积；预算高时每个主体都有缓冲，长期分布更平。
-- **市场费是弱旋钮**：从 200 bps 提到 1,000 bps，60 轮基尼只从 0.504 变到 0.496（在种子噪声内），已付任务数不变。费率更适合作为回收/资金池旋钮，而不是再分配工具。
-- **种子噪声不可忽略**：同一基线在三个种子上 60 轮基尼分别为 0.47/0.58/0.50（均值 0.504），说明单次长跑的数字不能当常数；本表一律报三种子均值。
-- 建议：短期部署维持默认 1,000；若生态预期运行 60 轮以上，把起始预算提高到 2,000 再经真人试运行复核，而不是靠提高费率。默认值仍标「待校准」，矩阵是校准证据不是验收结论。
-
-
-
-## 7. Documentation Baseline
-
-目标为 Astro 7.4.5、Starlight 0.42.8、github-slugger 2.x，采用默认 Starlight 模板和相对路由，支持子路径部署。实际构建版本以执行输出为准。
-
-## 8. 真人试运行记录
-
-本节留白给 UT-1 至 UT-5 的真人试运行：按[试运行包](./usability-trial/)的记录表逐人行追加，保留原始行，不合并、不改写。播种夹具与主持脚本已就绪（`plugins/economy/scripts/seed-trial.mjs`，前提由 `tests/usability-trial.spec.ts` 守住）；在 5 名目标用户的数据到位前，AC-08 至 AC-11 的完成率、平均错误与 SEQ 阈值保持「待测」，不填推测值。
-
+1. 真实库 license 迁移 13 行 pending（旧 `install_ref` 全是宿主基础包，无可诚实映射），待业务裁决是否人工映射。
+2. 宿主"新会话预设复用 standard 空白会话"限制：第二职业身份需 RPC `session/create`，见[权限](./permissions/)。
+3. 退款、参考价、suspended 路由、完整经济指标未实现。
+4. 真人可用性阈值（完成率/错误数/SEQ）仍待测，见[可用性](./usability/)与[试运行](./usability-trial/)。
+5. `docs/economy` 本轮已按插件经济改写；`implementation.md` 作为证据来源保留原样（仅本轮前由他人修正）。
