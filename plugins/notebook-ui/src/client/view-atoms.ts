@@ -190,6 +190,33 @@ export async function promoteCard(atoms: ViewAtoms, id: string, openNote: (note:
 }
 
 /**
+ * 认领流程：把当前选中的历史盒整只搬到一个人名下，成功即切到那个人的盒。
+ * 这是历史盒（只读）唯一的写入途径；宿主拒绝（例如标题撞车）时把原因落到错误行。
+ * The claim flow: move the selected legacy box to one person, then show that
+ * person's box. This is a legacy (read-only) box's only way back to writable;
+ * a Host refusal (a title collision, say) lands its reason on the error line.
+ */
+export async function claimBoxTo(atoms: ViewAtoms, personId: string): Promise<boolean> {
+  const from = atoms.state.owner
+  if (from === undefined || personId === '') return false
+  atoms.setBusy(true)
+  atoms.setError('')
+  atoms.setNotice('')
+  try {
+    const claimed = await atoms.actions.onClaim({ from, personId })
+    atoms.setNotice(atoms.t('claimed').replace('{count}', String(claimed.moved)))
+    atoms.actions.onSelect(claimed.owner)
+    atoms.actions.onRefresh()
+    return true
+  } catch (cause: unknown) {
+    atoms.setError(messageOf(cause))
+    return false
+  } finally {
+    atoms.setBusy(false)
+  }
+}
+
+/**
  * 按 id 删除流程（进料口的「扔」）：确认归 dock 挂，这里只执行——标记已删、
  * 复位选中并刷新；拒绝（如 card-referenced）落错误行。
  * The by-id remove flow (the dock's "trash"): the confirmation lives in the

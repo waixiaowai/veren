@@ -24,23 +24,40 @@
 import type { AgentPersonView } from '@veren/agent-person'
 import type { PersonBinding } from '@veren/forum-access'
 import { asPersonId } from '@veren/forum-domain'
+import type { AuthorDirectory, AuthorFacts } from './read-models.ts'
 
 /**
  * The slice of the agent-person facade this seam reads.
  *
  * Narrower than the full abstract class on purpose: the forum never creates,
- * edits or binds a person, and a test can supply this one method without
- * casting through `unknown`.
+ * edits or binds a person, and a test can supply these methods without casting
+ * through `unknown`.
  * 本接缝读取的智能体人门面切片。刻意比整个抽象类更窄：论坛绝不创建、编辑或绑定人，测试无需经 `unknown`
- * 强转就能提供这一个方法。
+ * 强转就能提供这些方法。
  */
 export interface PersonReader {
   /** Read the person bound to one session. 读取绑定到一个会话的人。 */
   personOf(sessionId: string): Promise<AgentPersonView | null>
+  /** Read the whole roster, departed included. 读取整份名册，含离职者。 */
+  list(): Promise<readonly AgentPersonView[]>
 }
 
 /** The header a page session uses to name itself. 页面会话用来指明自身的请求头。 */
 export const FORUM_SESSION_HEADER = 'x-forum-session-id'
+
+/**
+ * The Cordis key the agent-person facade is provided under.
+ *
+ * A literal rather than a value import of `AgentPersonToken`: the forum must
+ * not take a runtime dependency on a peer-only plugin (pnpm v10 does not
+ * install peers into the profile). The string is the plugin's public facade
+ * token and every other consumer (`app-host`, `im`, `notebook`) uses the same
+ * key. A test pins it against the token's definition.
+ * 智能体人门面被提供的 Cordis 键。写成字面量而不是值导入 `AgentPersonToken`：论坛不能对仅 peer 的插件产生运行时依赖
+ * （pnpm v10 不会把 peer 装进 profile）。这个字符串就是插件的公共门面令牌，`app-host`、`im`、`notebook` 用的都是同一个键；
+ * 有一条测试把它与令牌定义钉在一起。
+ */
+export const AGENT_PERSON_SERVICE_KEY = 'agent-person'
 
 /** The unbound declaration, reused so the shape has one owner. 未绑定声明，复用它使形状只有一个主人。 */
 const NOT_BOUND: PersonBinding = { state: 'refused', kind: 'personNotBound' }
@@ -74,5 +91,34 @@ export async function personBindingOf(
     personId: asPersonId(view.id),
     name: view.nickname ?? view.name,
     ...(view.avatarUrl === undefined ? {} : { avatarUrl: view.avatarUrl }),
+  }
+}
+
+/**
+ * Project the roster into the directory the read model needs.
+ *
+ * Departed people stay in the directory: their past content must keep showing
+ * who wrote it. A roster that cannot be read degrades to an empty directory —
+ * the read model then displays the raw author id, and reading never fails
+ * because identity is temporarily unavailable.
+ * 把名册投影成读模型需要的目录。离职者保留在目录里：他们过去的内容仍须显示作者。名册读不到时降级为空目录——
+ * 读模型随后显示原始作者 id，读取绝不因身份暂时不可用而失败。
+ * @param persons - the agent-person facade, or `undefined` when absent.
+ * @returns the author directory.
+ */
+export async function personDirectoryOf(persons: PersonReader | undefined): Promise<AuthorDirectory> {
+  if (persons === undefined) return {}
+  try {
+    const people = await persons.list()
+    const directory: Record<string, AuthorFacts> = {}
+    for (const person of people) {
+      directory[person.id] = {
+        name: person.nickname ?? person.name,
+        ...(person.avatarUrl === undefined ? {} : { avatarUrl: person.avatarUrl }),
+      }
+    }
+    return directory
+  } catch {
+    return {}
   }
 }

@@ -16,10 +16,12 @@
 import { describe, expect, it } from 'vitest'
 import { PluginOfferSchema } from '../src/entities.ts'
 import { operatorOf } from '../src/route-support.ts'
+import { repairLegacySchema } from '../src/schema-migration.ts'
 import { StaticPluginFacts } from '../src/plugin-facts.ts'
 import { PluginEconomyBook } from '../src/plugin-economy.ts'
 import { trialLimitsOf, type TrialRunnerInput, type TrialRunnerPort } from '../src/plugin-trials.ts'
 import { bootPlugin, pluginEntry, publishPlugin, validAssertions, versionInputOf, type PluginFixture } from './plugin-fixture.ts'
+import { fakeSnapshot } from './fake-snapshot.ts'
 
 const PACKAGE = '@acme/pdf-pack'
 const RUN = 'run-real-1'
@@ -150,6 +152,146 @@ describe('trials', () => {
       const trials = await book.trialsOf('bob')
       expect(trials[0]?.status).toBe('passed')
       expect(trials[0]?.tokens).toBe(900)
+    } finally {
+      await fixture.dispose()
+    }
+  })
+})
+
+describe('versioned trials', () => {
+  it('runs an owned old version while the storefront moved to a newer one', async () => {
+    const { fixture, book, runner } = await sold()
+    try {
+      await fixture.fund('bob', 100)
+      await fixture.book.purchase('bob', PACKAGE, '1.0.0', 'order-old')
+      await fixture.book.publishVersion('alice', PACKAGE, 'v-1-1', versionInputOf(PACKAGE, '1.1.0'))
+      const started = await book.startTrial('bob', PACKAGE, 'trial-old', '1.0.0')
+      expect(started.trial.version).toBe('1.0.0')
+      expect(runner.calls.at(-1)?.version).toBe('1.0.0')
+      expect(started.limits.workspace).toBe(`trials/bob/${started.trial.id}`)
+      expect(await book.licensesOf('bob')).toHaveLength(1)
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  it('refuses a version the buyer neither owns nor finds on sale', async () => {
+    const { fixture, book } = await sold()
+    try {
+      await fixture.book.publishVersion('alice', PACKAGE, 'v-1-1', versionInputOf(PACKAGE, '1.1.0'))
+      await expect(book.startTrial('bob', PACKAGE, 'trial-unowned', '1.0.0')).rejects.toMatchObject({
+        code: 'GAME_RULE_REFUSED',
+        details: { requestedVersion: '1.0.0', currentVersion: '1.1.0', owned: [] },
+      })
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  it('defaults to the current storefront version', async () => {
+    const { fixture, book, runner } = await sold()
+    try {
+      await fixture.book.publishVersion('alice', PACKAGE, 'v-1-1', versionInputOf(PACKAGE, '1.1.0'))
+      const started = await book.startTrial('bob', PACKAGE, 'trial-current')
+      expect(started.trial.version).toBe('1.1.0')
+      expect(runner.calls.at(-1)?.version).toBe('1.1.0')
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  it('replays the same request id without starting a second run', async () => {
+    const { fixture, book, runner } = await sold()
+    try {
+      const first = await book.startTrial('bob', PACKAGE, 'trial-replay')
+      const replay = await book.startTrial('bob', PACKAGE, 'trial-replay')
+      expect(replay.trial.id).toBe(first.trial.id)
+      expect(runner.calls.filter(call => call.kind === 'trial')).toHaveLength(1)
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+
+  it('starts two concurrent trials for one person without nesting a transaction', async () => {
+    const { fixture, book, runner } = await sold()
+    try {
+      await fixture.fund('bob', 100)
+      await fixture.book.purchase('bob', PACKAGE, '1.0.0', 'order-old')
+      await fixture.book.publishVersion('alice', PACKAGE, 'v-1-1', versionInputOf(PACKAGE, '1.1.0'))
+      const [oldTrial, currentTrial] = await Promise.all([
+        book.startTrial('bob', PACKAGE, 'trial-concurrent-old', '1.0.0'),
+        book.startTrial('bob', PACKAGE, 'trial-concurrent-current'),
+      ])
+      expect(oldTrial.trial.version).toBe('1.0.0')
+      expect(currentTrial.trial.version).toBe('1.1.0')
+      const rows = await book.trialsOf('bob')
+      expect(rows).toHaveLength(2)
+      expect(rows.map(row => row.version).sort()).toEqual(['1.0.0', '1.1.0'])
+      expect(runner.calls.filter(call => call.kind === 'trial')).toHaveLength(2)
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  it('books one trial only when the same request id is replayed concurrently', async () => {
+    const { fixture, book, runner } = await sold()
+    try {
+      const calls = await Promise.all([
+        book.startTrial('bob', PACKAGE, 'trial-same-request'),
+        book.startTrial('bob', PACKAGE, 'trial-same-request'),
+      ])
+      expect(calls[0]?.trial.id).toBe(calls[1]?.trial.id)
+      expect(await book.trialsOf('bob')).toHaveLength(1)
+      expect(runner.calls.filter(call => call.kind === 'trial')).toHaveLength(1)
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  it('writes no trial row when the snapshot is missing before booking', async () => {
+    const { fixture, book } = await sold()
+    try {
+      await fixture.fund('bob', 100)
+      await fixture.book.purchase('bob', PACKAGE, '1.0.0', 'order-old')
+      await fixture.book.publishVersion('alice', PACKAGE, 'v-1-1', versionInputOf(PACKAGE, '1.1.0'))
+      const hiddenPort = {
+        ensureSnapshot: async () => { throw new Error('no snapshot') },
+        snapshotOf: async (_offer: string, snapshotVersion: string) => snapshotVersion === '1.0.0'
+          ? undefined : fakeSnapshot(PACKAGE, snapshotVersion),
+        snapshotsOf: async () => [],
+      }
+      const hiddenBook = new PluginEconomyBook(fixture.writer, {
+        facts: new StaticPluginFacts([pluginEntry(PACKAGE)]), trialRunner: fakeRunner(),
+        runFacts: fixture.runFacts, snapshots: hiddenPort,
+      })
+      await expect(hiddenBook.startTrial('bob', PACKAGE, 'trial-no-snapshot-row', '1.0.0'))
+        .rejects.toMatchObject({ code: 'GAME_RULE_REFUSED', details: { reason: 'no-snapshot' } })
+      expect(await book.trialsOf('bob')).toHaveLength(0)
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  it('refuses an owned version whose snapshot is missing', async () => {
+    const { fixture, book } = await sold()
+    try {
+      await fixture.fund('bob', 100)
+      await fixture.book.purchase('bob', PACKAGE, '1.0.0', 'order-old')
+      await fixture.book.publishVersion('alice', PACKAGE, 'v-1-1', versionInputOf(PACKAGE, '1.1.0'))
+      const hiddenPort = {
+        ensureSnapshot: async () => { throw new Error('no snapshot') },
+        snapshotOf: async (_offer: string, snapshotVersion: string) => snapshotVersion === '1.0.0'
+          ? undefined : fakeSnapshot(PACKAGE, snapshotVersion),
+        snapshotsOf: async () => [],
+      }
+      const hiddenBook = new PluginEconomyBook(fixture.writer, {
+        facts: new StaticPluginFacts([pluginEntry(PACKAGE)]), trialRunner: fakeRunner(),
+        runFacts: fixture.runFacts, snapshots: hiddenPort,
+      })
+      await expect(hiddenBook.startTrial('bob', PACKAGE, 'trial-no-snapshot', '1.0.0')).rejects.toMatchObject({
+        code: 'GAME_RULE_REFUSED', details: { reason: 'no-snapshot' },
+      })
     } finally {
       await fixture.dispose()
     }
@@ -467,7 +609,7 @@ describe('test-case runs', () => {
       expect(JSON.parse(passed?.actual ?? '{}')).toMatchObject({ evidence: ['written this run: testcase-notes.md'] })
 
       const other = await book.createTestCase('alice', {
-        offerName: PACKAGE, version: '1.0.0', feedbackId: report.id, steps: 'wide table v2', expected: 'no crash v2',
+        offerName: PACKAGE, version: '1.0.0', steps: 'wide table v2', expected: 'no crash v2',
         assertions: validAssertions(),
       }, 'tc-2')
       const failedRun = await book.startTestCaseRun('alice', other.id, 'tc-start-failed')
@@ -511,8 +653,9 @@ describe('test-case runs', () => {
         assertions: validAssertions(),
       }, 'tc-current')
       const started = await book.startTestCaseRun('alice', testCase.id, 'tc-run-current')
-      expect(started.version).toBe('1.1.0')
-      expect(runner.calls.filter(call => call.kind === 'testcase')[0]?.version).toBe('1.1.0')
+      expect(started.version).toBe('1.0.0')
+      expect((await book.testCasesOf(PACKAGE)).find(view => view.id === testCase.id)?.version).toBe('1.0.0')
+      expect(runner.calls.filter(call => call.kind === 'testcase')[0]?.version).toBe('1.0.0')
     } finally {
       await fixture.dispose()
     }
@@ -524,9 +667,8 @@ describe('test-case runs', () => {
       const offers = fixture.source.manager.getRepository(PluginOfferSchema)
       await offers.save({ ...(await offers.findOneBy({ name: PACKAGE })), current_version: '9.9.9' })
       await expect(book.startTrial('bob', PACKAGE, 'trial-broken')).rejects.toMatchObject({ code: 'GAME_RULE_REFUSED' })
-      const report = await bug(fixture, book, 'bob', 'fb-broken')
       const testCase = await book.createTestCase('alice', {
-        offerName: PACKAGE, version: '1.0.0', feedbackId: report.id, steps: 's', expected: 'e',
+        offerName: PACKAGE, version: '9.9.9', steps: 's', expected: 'e',
         assertions: validAssertions(),
       }, 'tc-broken')
       await expect(book.startTestCaseRun('alice', testCase.id, 'tc-run-broken')).rejects.toMatchObject({ code: 'GAME_RULE_REFUSED' })
@@ -543,6 +685,120 @@ describe('test-case runs', () => {
       await runPassingCase(book, report.id)
       const resolved = await book.actOnFeedback('alice', report.id, 'resolve', 'resolve-1', 'fixed')
       expect(resolved.status).toBe('resolved')
+    } finally {
+      await fixture.dispose()
+    }
+  })
+})
+
+describe('case-feedback binding, fixed version and assertions', () => {
+  it('refuses to resolve a feedback whose own case is missing even when another feedback passed', async () => {
+    const { fixture, book } = await sold()
+    try {
+      const first = await bug(fixture, book, 'bob', 'fb-1')
+      const second = await bug(fixture, book, 'bob', 'fb-2', { runId: 'run-real-2' })
+      await runPassingCase(book, first.id)
+      await expect(book.actOnFeedback('alice', second.id, 'resolve', 'resolve-2'))
+        .rejects.toMatchObject({ code: 'GAME_CONFLICT', details: { feedbackId: second.id, neededVersion: '1.0.0' } })
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  it('closes without resolving or writing a fixed version', async () => {
+    const { fixture, book } = await sold()
+    try {
+      const report = await bug(fixture, book, 'bob', 'fb-1')
+      const closed = await book.actOnFeedback('alice', report.id, 'close', 'close-1', 'not reproducible')
+      expect(closed.status).toBe('closed')
+      expect(closed.fixedVersion).toBe('')
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  it('records the new version as fixed_version once a higher-version case for that feedback passes', async () => {
+    const { fixture, book } = await sold()
+    try {
+      const report = await bug(fixture, book, 'bob', 'fb-1')
+      await runPassingCase(book, report.id)
+      await fixture.book.publishVersion('alice', PACKAGE, 'v-1-1', versionInputOf(PACKAGE, '1.1.0'))
+      const higher = await book.createTestCase('alice', {
+        offerName: PACKAGE, version: '1.1.0', feedbackId: report.id, steps: 'v2 repro', expected: 'no crash',
+        assertions: validAssertions(),
+      }, 'tc-1-1')
+      const started = await book.startTestCaseRun('alice', higher.id, 'tc-start-1-1')
+      await book.reportTestCaseOutcome({ testCaseId: higher.id, runId: started.runId, status: 'completed', evidence: ['fixed'] })
+      const resolved = await book.actOnFeedback('alice', report.id, 'resolve', 'resolve-1', 'fixed in 1.1.0')
+      expect(resolved.status).toBe('resolved')
+      expect(resolved.fixedVersion).toBe('1.1.0')
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  it('rejects malformed assertions and stores a JSON string round-trip exactly', async () => {
+    const { fixture, book } = await sold()
+    try {
+      const report = await bug(fixture, book, 'bob', 'fb-1')
+      await expect(book.createTestCase('alice', {
+        offerName: PACKAGE, version: '1.0.0', feedbackId: report.id, steps: 's', expected: 'e',
+        assertions: [{ kind: 'nonsense' }],
+      }, 'tc-bad')).rejects.toMatchObject({ code: 'GAME_INVALID_INPUT' })
+      const assertions = [{ kind: 'tool-result', tool: 'render_pdf', args: { pages: 1 }, expect: { contains: 'pdf' } }]
+      const fromString = await book.createTestCase('alice', {
+        offerName: PACKAGE, version: '1.0.0', feedbackId: report.id, steps: 's', expected: 'e',
+        assertions: JSON.stringify(assertions),
+      }, 'tc-good')
+      expect(fromString.assertions).toEqual(assertions)
+      expect(fromString.manual).toBe(false)
+      expect(fromString.status).toBe('draft')
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  it('creates a manual needs-review case when assertions are absent: it cannot run or resolve', async () => {
+    const { fixture, book } = await sold()
+    try {
+      const report = await bug(fixture, book, 'bob', 'fb-1')
+      const manualCase = await book.createTestCase('alice', {
+        offerName: PACKAGE, version: '1.0.0', feedbackId: report.id, steps: 's', expected: 'e',
+      }, 'tc-manual')
+      expect(manualCase.status).toBe('needs-review')
+      expect(manualCase.manual).toBe(true)
+      expect(manualCase.assertions).toEqual([])
+      await expect(book.startTestCaseRun('alice', manualCase.id, 'tc-run-manual'))
+        .rejects.toMatchObject({ code: 'GAME_RULE_REFUSED' })
+      await expect(book.actOnFeedback('alice', report.id, 'resolve', 'resolve-manual'))
+        .rejects.toMatchObject({ code: 'GAME_CONFLICT' })
+      await book.reportTestCaseOutcome({ testCaseId: manualCase.id, runId: '', status: 'needs-review', evidence: [] })
+      const stored = (await book.testCasesOf(PACKAGE)).find(view => view.id === manualCase.id)
+      expect(stored?.status).toBe('needs-review')
+      expect(stored?.manual).toBe(true)
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  it('refuses a second case for the same feedback and version, and the database index backs it', async () => {
+    const { fixture, book } = await sold()
+    try {
+      const report = await bug(fixture, book, 'bob', 'fb-1')
+      const first = await book.createTestCase('alice', {
+        offerName: PACKAGE, version: '1.0.0', feedbackId: report.id, steps: 's', expected: 'e',
+        assertions: validAssertions(),
+      }, 'tc-1')
+      await expect(book.createTestCase('alice', {
+        offerName: PACKAGE, version: '1.0.0', feedbackId: report.id, steps: 's2', expected: 'e2',
+        assertions: validAssertions(),
+      }, 'tc-2')).rejects.toMatchObject({ code: 'GAME_CONFLICT' })
+      await repairLegacySchema(fixture.source)
+      await expect(fixture.source.query(
+        'INSERT INTO game_test_case (id, offer_name, version, feedback_id, author_person, status, assertions_json, manual) '
+        + "VALUES ('tc-raw', ?, '1.0.0', ?, 'alice', 'draft', '[]', 0)", [PACKAGE, report.id],
+      )).rejects.toThrow()
+      expect((await book.testCasesOf(PACKAGE)).map(view => view.id)).toContain(first.id)
     } finally {
       await fixture.dispose()
     }

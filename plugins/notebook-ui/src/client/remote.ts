@@ -107,6 +107,14 @@ export interface NotebookPanelInjected {
   readonly onCardLinks: (input: { readonly owner: string; readonly id: string }) => Promise<CardLinkView>
   /** Export the selected notebook as one markdown download. 把选中的盒导出为一份 markdown 下载。 */
   readonly onExport: (owner: string) => Promise<{ readonly count: number }>
+  /**
+   * Claim the selected legacy box to one person (the only way such a box changes
+   * hands). Resolves to the moved card count; rejects with the Host's structured
+   * reason when a title collides.
+   * 把选中的历史盒认领到一个人（这类盒唯一的易手途径）。成功返回搬走的卡片数；标题撞车时
+   * 以宿主的结构化原因拒绝。
+   */
+  readonly onClaim: (input: { readonly from: string; readonly personId: string }) => Promise<{ readonly moved: number; readonly owner: string }>
 }
 
 /** The mounted `ctx.remote.notebook` surface. */
@@ -150,6 +158,17 @@ export interface NotebookRemoteApi {
   }) => Promise<NotebookRemoteResult<CardLinkView>>
   /** Read one owner's most-linked cards — the box's entry points. 读某归属被链接最多的卡片——盒的入口。 */
   readonly hubs: (request: { readonly owner: string }) => Promise<NotebookRemoteResult<readonly HubView[]>>
+  /**
+   * Claim one legacy profession box to one person: every card, link row and
+   * ledger row moves to that person and the legacy owner drains. Refused when a
+   * title collides, or when the source is already a person box.
+   * 把一只历史职业盒认领到一个人：卡片、链接行、账表行全部搬到该人名下、旧归属搬空。
+   * 标题撞车、或源已是人的盒时被拒。
+   */
+  readonly claimOwner: (request: {
+    readonly from: string
+    readonly personId: string
+  }) => Promise<NotebookRemoteResult<{ readonly moved: number; readonly owner: string }>>
   /** Count inbound links per card title. 按标题统计入链数。 */
   readonly linkCounts: (request: { readonly owner: string }) => Promise<NotebookRemoteResult<readonly LinkCountView[]>>
 }
@@ -161,6 +180,16 @@ export interface NotebookRemoteApi {
  */
 const OWNER_SCHEMA = z.looseObject({
   id: z.string(),
+  // 归属世代：`person` 是「归属跟人」之后的盒，`legacy` 是人之前按职业写的盒（只读、可认领）。
+  // Optional on the wire so a page can still read an older Host's roster, which
+  // knew only profession boxes; a missing value reads as `legacy`.
+  // The ownership generation: `person` boxes were written after the move to
+  // people ownership, `legacy` boxes were profession-owned before it (read-only,
+  // claimable). Optional on the wire so an older Host's roster stays readable; a
+  // missing value reads as `legacy`.
+  kind: z.enum(['person', 'legacy']).optional(),
+  /** 人的显示名；名册能答时存在。 / The person's display name, when the roster can answer. */
+  name: z.string().optional(),
   declared: z.boolean(),
   noteCount: z.number(),
   // Optional on the wire so a page can still read an older Host's roster; the
@@ -193,6 +222,7 @@ const BOX_GRAPH_SCHEMA = z.looseObject({
 })
 
 const OWNERS_REQUEST = z.looseObject({})
+const CLAIM_REQUEST = z.looseObject({ from: z.string(), personId: z.string() })
 const LIST_REQUEST = z.looseObject({ owner: z.string() })
 const CREATE_REQUEST = z.looseObject({ owner: z.string(), title: z.string(), body: z.string() })
 const UPDATE_REQUEST = z.looseObject({
@@ -275,6 +305,9 @@ export const notebookRemote = createTypertRemoteInfo({
     ...method('linkCounts', 'Count inbound links per card title.', 'linkCounts', [
       parameter('request', 'notebook:linkCounts:request', () => OWNER_REQUEST),
     ], () => z.array(z.looseObject({ title: z.string(), count: z.number() }))),
+    ...method('claimOwner', 'Claim one legacy box to one person.', 'claimOwner', [
+      parameter('request', 'notebook:claimOwner:request', () => CLAIM_REQUEST),
+    ], () => z.looseObject({ moved: z.number(), owner: z.string() })),
     ...method('exportAll', 'Export one notebook as one portable markdown document.', 'exportAll', [
       parameter('request', 'notebook:exportAll:request', () => OWNER_REQUEST),
     ], () => z.looseObject({ count: z.number(), markdown: z.string() })),

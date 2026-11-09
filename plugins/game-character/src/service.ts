@@ -31,6 +31,8 @@ import { SettlementBook } from './settle.ts'
 import { StudioBook } from './studio.ts'
 import { RunMetricBook } from './metrics.ts'
 import { PluginEconomyBook } from './plugin-economy.ts'
+import type { PluginSnapshotBook } from './plugin-snapshot-store.ts'
+import { snapshotBookOf } from './plugin-snapshot-wiring.ts'
 import type { PluginFactsPort } from './plugin-facts.ts'
 import { KernelRunFacts, type KernelFactsSource, type RunFactPort } from './run-facts.ts'
 import type { TrialOutcome, TrialRunnerPort } from './plugin-trials.ts'
@@ -64,6 +66,7 @@ export class GameCharacterService extends Service {
   private readsValue: CharacterReads | undefined
   private studiosValue: StudioBook | undefined
   private metricsValue: RunMetricBook | undefined
+  private snapshotsValue: PluginSnapshotBook | undefined
   private browserSecret: Buffer | undefined
   private rosterValue: ProfessionRoster | undefined
   private identitiesValue: IdentityBook | undefined
@@ -87,6 +90,7 @@ export class GameCharacterService extends Service {
       operatorToken: config.operatorToken ?? '',
       browserSessionAuth: config.browserSessionAuth ?? false,
       kernelDatabaseFile: config.kernelDatabaseFile ?? 'game-kernel.sqlite',
+      snapshotDir: config.snapshotDir ?? '',
     }
   }
   /**
@@ -179,7 +183,13 @@ export class GameCharacterService extends Service {
       ...this.pluginFacts === undefined ? {} : { facts: this.pluginFacts },
       ...this.trialRunner === undefined ? {} : { trialRunner: this.trialRunner },
       ...this.runFacts === undefined ? {} : { runFacts: this.runFacts },
+      ...this.snapshotsValue === undefined ? {} : { snapshots: this.snapshotsValue },
     })
+  }
+  /** The published-version snapshot store; the runner reads it through `plugins`. 已发布版本快照存储；运行器经 `plugins` 读取。 */
+  get pluginSnapshots(): PluginSnapshotBook {
+    if (this.snapshotsValue === undefined) throw new Error('game-character: the service is not initialised')
+    return this.snapshotsValue
   }
   /** Wire the host facts adapter; the frozen seam runner and lifecycle use. 注入宿主事实适配器；运行器与生命周期使用的冻结接缝。 */
   usePluginFacts(port: PluginFactsPort): void {
@@ -255,6 +265,7 @@ export class GameCharacterService extends Service {
     this.identityDiagnosis = IdentityBook.diagnose(key => this.ctx.get(key))
     this.ctx.logger.warn(`game-character: identity lookup ${this.identityDiagnosis}`)
     this.writerValue = new AtomicWriter(source, new GameWallet(source, Date.now), Date.now, this.identitiesValue)
+    this.snapshotsValue = snapshotBookOf(this.writerValue, this.ctx, this.settings)
     const repaired = await repairLegacySchema(source)
     if (repaired.length > 0) this.ctx.logger.info(`game-character: repaired the legacy schema: ${repaired.join(', ')}`)
     const seeded = await seedQuests(source)

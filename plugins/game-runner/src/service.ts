@@ -51,27 +51,29 @@ export class GameRunnerService extends Service {
       operatorToken: config.operatorToken ?? '',
       browserSessionAuth: config.browserSessionAuth ?? false,
     }
-    const logger = (): { warn(message: string): void } => this.ctx.logger
-    this.verification = new VerificationRunner({
-      kernel: () => this.kernel,
-      character: () => this.ctx.get('gameCharacter'),
-      settings: this.settings,
-      logger,
-      release: runId => { this.releaseRun(runId) },
+    this.verification = this.verificationOf()
+    this.pumpRunner = this.pumpOf()
+  }
+
+  private verificationOf(): VerificationRunner {
+    return new VerificationRunner({
+      kernel: () => this.kernel, character: () => this.ctx.get('gameCharacter'), settings: this.settings,
+      logger: () => this.ctx.logger, release: runId => { this.releaseRun(runId) },
+      beforeRelease: async outcome => { await this.economy?.reportPreRelease(outcome.run.id, outcome.passed) },
       tokensOf: sessionId => readTokenBuckets(this.ctx, sessionId),
     })
-    this.pumpRunner = new PumpRunner({
-      kernel: () => this.kernel,
-      worker: () => this.worker,
-      dispatch: () => this.dispatch(),
+  }
+
+  private pumpOf(): PumpRunner {
+    const logger = (): { warn(message: string): void } => this.ctx.logger
+    return new PumpRunner({
+      kernel: () => this.kernel, worker: () => this.worker, dispatch: () => this.dispatch(),
       verify: async runId => this.economy === undefined
         ? await this.verification.contained(runId)
         : await this.economy.verifyContained(runId),
       replay: () => this.verification.replayOutbox(),
-      sessionAlive: sessionId => this.sessionAlive(sessionId),
-      logger,
-      stopped: () => this.stopped,
-      maxAttempts: () => this.kernel.config.maxAttempts,
+      sessionAlive: sessionId => this.sessionAlive(sessionId), logger,
+      stopped: () => this.stopped, maxAttempts: () => this.kernel.config.maxAttempts,
     })
   }
 
@@ -119,6 +121,7 @@ export class GameRunnerService extends Service {
     if (input.questId !== undefined) metadata['questId'] = input.questId
     if (input.contractId !== undefined) metadata['contractId'] = input.contractId
     if (input.projectId !== undefined) metadata['projectId'] = input.projectId
+    if (input.pluginSeat !== undefined) metadata['pluginSeat'] = JSON.stringify(input.pluginSeat)
     const requested = (input.workspace ?? '').trim()
     const workspace = requested === '' ? this.settings.cwd : requested
     const goal = await this.kernel.createGoal({
@@ -236,15 +239,14 @@ export class GameRunnerService extends Service {
       characterOf: () => this.ctx.get('gameCharacter') ?? service,
       facts: hostPluginFacts(this.ctx), snapshot: hostPluginSnapshot(this.ctx), kernel: this.kernel,
       startGoal: async (input, bindSeat) => {
-        const started = await this.start({
-          title: input.title, description: input.description, acceptance: input.acceptance,
-          createdBy: input.createdBy, workspace: input.workspace, budgetTokens: input.budgetTokens,
-        }, bindSeat)
+        /** Spread the whole bridge input: dropping the seat pin here silently disabled the race fix. 展开整个桥输入：这里丢掉席位 pin 会静默使 race 修复失效。 */
+        const started = await this.start({ ...input }, bindSeat)
         return { runId: started.run.id, goalId: started.goal.id }
       },
       containedVerify: async runId => await this.verification.contained(runId),
       joinedVerify: async runId => await this.verification.run(runId),
       release: runId => { this.releaseRun(runId) }, replay: () => this.verification.replayOutbox(),
+      assertionScope: runId => this.worker?.assertionScope(runId),
       ctx: this.ctx, cwd: this.settings.cwd,
       log: message => { this.ctx.logger.warn(message) },
     })

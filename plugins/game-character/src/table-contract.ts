@@ -33,3 +33,9 @@ export const JOURNAL_LEGACY_INDEX = 'game_write_journal_key_uq'
 
 /** The wallet-account table the legacy repair adds the version column to. 旧库修复补版本列的钱包账户表。 */
 export const WALLET_ACCOUNTS_TABLE = 'game_wallet_accounts'
+
+/** The append-only snapshot table the startup migration creates when it is missing. 启动迁移在缺失时创建的只追加快照表。 */
+export const SNAPSHOT_TABLE = 'game_plugin_snapshot'
+
+/** The studio licence table the startup migration creates when a database predates sharing. 数据库早于共享功能时启动迁移补建的工作室授权表。 */
+export const STUDIO_LICENSE_TABLE = 'game_studio_license'

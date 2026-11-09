@@ -11,7 +11,8 @@
 import type { EntityManager } from '@veren/orm'
 import { AuthorClaimSchema, PluginFeedbackSchema, type PluginFeedbackEntity } from './entities.ts'
 import { refuse } from './errors.ts'
-import { feedbackOf, feedbackViewOf, type FeedbackView } from './plugin-feedback.ts'
+import { feedbackOf } from './plugin-feedback.ts'
+import { feedbackViewOf, type FeedbackView } from './plugin-feedback-model.ts'
 import type { AtomicWriter } from './tx.ts'
 
 /** Who reads a private feedback row. 谁在读取私有反馈行。 */

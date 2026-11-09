@@ -75,7 +75,7 @@ describe('应用工具 / app tools', () => {
 
   it('页面工具经真实 NotebookService 读写调用者自己的笔记', async () => {
     const { ctx, fiber } = await mount()
-    const exec = execution('ada')
+    const exec = execution('agent_ada')
     const toolOf = (name: string): AppTool => createAppTools(ctx, () => ctx.notebook.toolsPort()).find((tool) => tool.name === `notebook__${name}`)!
 
     const created = toolValue<{ note: NoteView }>(
@@ -85,7 +85,7 @@ describe('应用工具 / app tools', () => {
 
     const listed = toolValue<{ notes: NoteSummary[] }>(await toolOf('list_notes').execute({}, exec))
     expect(listed.notes.map((note) => note.id)).toEqual([created.note.id])
-    await expect(toolOf('read_note').execute({ id: created.note.id }, execution('bob')))
+    await expect(toolOf('read_note').execute({ id: created.note.id }, execution('agent_bob')))
       .rejects.toMatchObject({ code: 'notebook/note-not-found' })
 
     await fiber.dispose()

@@ -30,6 +30,8 @@ lastUpdated: 2026-11-08
 | `GAME_IDENTITY_UNAVAILABLE` | 503 | 宿主未组合 agent-person 服务 | 是 | 检查部署组合 |
 | `GAME_PLAN_UNAVAILABLE` | 503 | 无 license 接缝或无授权快照，无法做计划 | 否（配置） | 组合插件经济或取得授权 |
 | `GAME_TRIAL_UNAVAILABLE` | 503 | 未接真实运行端口，试用/测试案例不能启动 | 是（部署后） | 接运行器或稍后重试 |
+| `GAME_SNAPSHOT_UNAVAILABLE` | 422 | 宿主解析不到该包/版本，或快照抓取-读取失败（发布因此失败） | 否 | 核对安装事实与版本后重新发布 |
+| `GAME_SNAPSHOT_CONFLICT` | 409 | 同版本已存快照内容与本次抓取不一致 | 否 | 不改写旧快照；发新版本 |
 
 ## 2. Assembly Codes (`PLUGIN_*`)
 
@@ -40,6 +42,9 @@ lastUpdated: 2026-11-08
 | `PLUGIN_NOT_INSTALLED` | 宿主没有该授权包的安装事实 | 安装插件并刷新观察 |
 | `PLUGIN_NOT_LICENSED` | 该版本不在人物授权内 | 购买/升级到目标版本 |
 | `PLUGIN_VERSION_INCOMPATIBLE` | 插件声明的 DSH 兼容范围与宿主不符 | 换兼容版本或升级宿主 |
+| `PLUGIN_VERSION_UNAVAILABLE` | 该确切版本没有已发布快照（旧库 0.1.0/0.2.0），或快照读取/抓取失败 | 升级到有快照的新版本；`details.upgradeAvailable='true'` |
+| `PLUGIN_VERSION_MISMATCH` | 快照字节哈希或模块 `metadata.version` 与授权版本不符 | 不装配；核对快照/发布内容 |
+| `PLUGIN_VERSION_CONFLICT` | 同版本内容变化，或同一包的两个版本被同时装进一个作用域 | 拒绝装配；重新发布或清理冲突 |
 | `PLUGIN_PERMISSION_DENIED` | 声明的权限/试用白名单不允许（含试用在工作区外运行） | 缩小权限或换授权版本 |
 | `PLUGIN_TOOL_NOT_REGISTERED` | 装配后枚举不到声明的工具 | 修插件声明或安装；不伪造成功 |
 

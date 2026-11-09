@@ -16,13 +16,16 @@ import type { Delivery, GoalRow, RunFence, RunRow, RunState } from '@veren/game-
 import { failAtDeadline } from './economy-deadline.ts'
 import type { GameCharacterService } from '@veren/game-character'
 import {
-  attachPluginEconomy, characterEconomyOf, runKeyOf, trialSeatOf,
+  attachPluginEconomy, characterEconomyOf, runKeyOf, snapshotPortOf, trialSeatOf,
   type CharacterEconomy, type EconomyAttachment, type EconomyFactsPort, type EconomyTrialInput, type EconomyTrialOutcome,
   type TrialSeat,
 } from './character-economy.ts'
 import { failTrialRun, trialPortsOf, type PluginFactsPort, type PluginScopeOutcome } from './license-scope.ts'
 import { tokenTotalOf, writeOutcome } from './economy-outcome.ts'
 import { absoluteWorkspace, seatFactOf, seatFromFact, SeatRegistry } from './economy-seats.ts'
+import { parseAssertions, type TestCaseAssertion } from '@veren/game-domain'
+import { runAssertions } from './economy-assertions.ts'
+import { boundedGoalOf } from './economy-goals.ts'
 import type { VerifyOutcome } from './verification.ts'
 
 /** The narrow kernel reads and writes the economy bridge needs. 经济桥需要的窄内核读写面。 */
@@ -50,6 +53,8 @@ export interface BridgeStartInput {
   readonly createdBy: string
   readonly workspace: string
   readonly budgetTokens: number
+  /** The seat pin persisted before activation, so the first plan never falls back. 激活前落盘的席位 pin，首次计划因此绝不回退。 */
+  readonly pluginSeat?: Readonly<Record<string, unknown>>
 }
 
 /** Everything the economy bridge needs from the runner service. 经济桥需要的运行器服务全部输入。 */
@@ -66,6 +71,8 @@ export interface BridgeDeps {
   readonly release: (runId: string) => void
   /** Replay the outbox once, so the deadline settlement really reaches the business. 重放一次 outbox，截止结算真正到达业务。 */
   readonly replay: () => Promise<number>
+  /** The live agent scope of one run, so its assertions can really execute. 一次运行的存活 agent 作用域，其断言因此能真正执行。 */
+  readonly assertionScope?: (runId: string) => { readonly agent: import('@deepseek-ai/dsh-agent').Agent; readonly workspace: string } | undefined
   readonly ctx: Context
   /** The runner cwd an empty or relative workspace resolves against. 空或相对工作区解析所用的运行器 cwd。 */
   readonly cwd: string
@@ -98,12 +105,15 @@ export class EconomyBridge {
       return { wired: false, missing: ['character service'], surfaceWired: false }
     }
     this.surfaceValue = { character, surface: characterEconomyOf(character) }
+    const snapshots = snapshotPortOf(this.surfaceValue.surface)
     const attachment = attachPluginEconomy({
       character, surface: this.surfaceValue.surface, facts: this.deps.facts, snapshot: this.deps.snapshot,
       trialRunner: { startTrial: async input => await this.startTrial(input) },
       report: outcome => { this.reportScopeOutcome(outcome) },
       recordFacts: async (runId, kind, payload) => { await this.deps.kernel.recordFact(runId, kind, payload) },
-      trialSeatOf: personId => this.seatOf(personId), seatOfRun: runId => this.seatOfRun(runId), log: this.deps.log,
+      trialSeatOf: personId => this.seatOf(personId), seatOfRun: runId => this.seatOfRun(runId),
+      ...snapshots === undefined ? {} : { snapshots },
+      log: this.deps.log,
     })
     return { ...attachment, surfaceWired: true }
   }
@@ -129,10 +139,12 @@ export class EconomyBridge {
       await mkdir(workspaceRoot, { recursive: true })
       const started = await this.deps.startGoal({
         ...boundedGoalOf(input), createdBy: input.personId, workspace: workspaceRoot,
-        budgetTokens: input.policy.trialTokens,
+        budgetTokens: input.policy.trialTokens, pluginSeat: seatFactOf(seat, input.workspace),
       }, runId => { boundRunId = runId; this.seats.add(runId, seat) })
       this.seats.add(started.runId, seat)
-      await this.deps.kernel.recordFact(started.runId, 'run.pluginRun', JSON.stringify(seatFactOf(seat, input.workspace)))
+      await this.deps.kernel.recordFact(started.runId, 'run.pluginRun', JSON.stringify({
+        ...seatFactOf(seat, input.workspace), assertions: input.assertions ?? [],
+      }))
       return started
     } catch (error: unknown) {
       this.seats.forget(boundRunId)
@@ -148,6 +160,24 @@ export class EconomyBridge {
   /** The most recently started seat of one person, for the legacy people-keyed callers. 某人最近启动的席位，供旧「按人」调用者使用。 */
   seatOf(personId: string): TrialSeat | undefined {
     return this.seats.seatOfPerson(personId)
+  }
+
+  /** Execute a test case's assertions in its live scope and turn them into the reported outcome. 在其存活作用域内执行测试案例断言并转成回报结论。 */
+  private async judgeTestCase(
+    runId: string, fact: Readonly<Record<string, unknown>> | undefined, status: EconomyTrialOutcome['status'],
+    evidence: readonly string[],
+  ): Promise<{ readonly status: EconomyTrialOutcome['status']; readonly evidence: readonly string[] }> {
+    if (status === 'stopped' || status === 'needs-review') return { status, evidence }
+    let assertions: readonly TestCaseAssertion[]
+    try {
+      assertions = parseAssertions(fact?.['assertions'] ?? [])
+    } catch (error: unknown) {
+      return { status: 'failed', evidence: [...evidence, `invalid assertions: ${String(error)}`] }
+    }
+    const verdict = await runAssertions({ runId, assertions, scope: this.deps.assertionScope?.(runId), kernel: this.deps.kernel })
+    if (verdict.status === 'needs-review') return { status: 'needs-review', evidence: [...evidence, ...verdict.evidence] }
+    const passed = verdict.status === 'pass' && status === 'completed'
+    return { status: passed ? 'completed' : 'failed', evidence: [...evidence, ...verdict.evidence] }
   }
 
   /** Drop one run's seat without reporting anything, for a shutdown that already released it. 丢弃一个运行的席位而不回报，供已释放的 shutdown 使用。 */
@@ -198,6 +228,11 @@ export class EconomyBridge {
     await this.reportTerminal(runId, 'failed', reason)
   }
 
+  /** Report one verified run before its scope is released, so a test case really executes its assertions. 在作用域释放前回报已验收运行，测试案例因此真正执行其断言。 */
+  async reportPreRelease(runId: string, passed: boolean): Promise<void> {
+    await this.reportTerminal(runId, passed ? 'completed' : 'failed')
+  }
+
   /** Verify one contained run, then report a trial terminal state. 验收一次受限运行，再回报试用终局。 */
   async verifyContained(runId: string): Promise<boolean> {
     const passed = await this.deps.containedVerify(runId)
@@ -243,8 +278,11 @@ export class EconomyBridge {
       return
     }
     const failure = failureLog !== undefined ? failureLog : run.lastError
+    const judged = kind === 'testcase'
+      ? await this.judgeTestCase(runId, fact, status, run.evidence)
+      : { status, evidence: run.evidence }
     await writeOutcome(surface, {
-      kind, runKey, runId, status, evidence: run.evidence, failure,
+      kind, runKey, runId, status: judged.status, evidence: judged.evidence, failure,
       tokens: tokenTotalOf(this.deps.ctx, run.sessionId), durationMs: Math.max(0, Date.now() - run.createTime),
     })
     this.seats.forget(runId)
@@ -257,47 +295,6 @@ function statusOf(state: string): EconomyTrialOutcome['status'] | undefined {
   if (state === 'failed') return 'failed'
   if (state === 'stopped') return 'stopped'
   return undefined
-}
-
-/**
- * The deterministic goal one bounded run asks for. A trial must write trial-notes.md and a
- * test case must write testcase-notes.md, each with a real content check; the kernel
- * refuses a goal without acceptance, so this is never empty and never invented.
- * 一次受限运行要求的确定性目标。试用必须写 trial-notes.md，测试案例必须写 testcase-notes.md，各带真实内容
- * 检查；内核拒绝无验收项的目标，因此这里既不为空也不编造。
- * @param input - the bounded-run request.
- * @returns the title, the work description and the real acceptance items.
- */
-export function boundedGoalOf(input: EconomyTrialInput): {
-  readonly title: string
-  readonly description: string
-  readonly acceptance: readonly string[]
-} {
-  const tools = input.versionSpec.tools.map(tool => tool.name)
-  const main = tools[0] ?? 'a declared tool'
-  if (input.kind === 'trial') {
-    return {
-      title: `Trial: ${input.offerName}@${input.version}`,
-      description: [
-        `Run one small real task with the licensed tools of ${input.offerName}@${input.version}.`,
-        `Call ${main}${tools.length > 1 ? ` (or one of: ${tools.join(', ')})` : ''}, then write the result into trial-notes.md:`,
-        'state whether the call succeeded, quote what it returned, and name the limits this trial ran under',
-        `(token budget ${input.policy.trialTokens}, ${input.policy.trialMinutes} minutes, restricted workspace only).`,
-      ].join(' '),
-      acceptance: ['file:trial-notes.md | contains:# '],
-    }
-  }
-  const steps = (input.caseSteps ?? []).filter(step => step.trim() !== '')
-  const expected = (input.caseExpected ?? '').trim()
-  return {
-    title: `Test case: ${input.offerName}@${input.version} #${input.testCaseId ?? ''}`,
-    description: [
-      steps.length > 0 ? `Reproduce this test case with ${main}: ${steps.join(' -> ')}.` : `Reproduce the described test case with ${main}.`,
-      expected === '' ? '' : `Expected: ${expected}`,
-      'Write the observed result into testcase-notes.md: state pass or fail, quote the tool output, and keep it inside the workspace.',
-    ].filter(part => part !== '').join(' '),
-    acceptance: ['file:testcase-notes.md | contains:# '],
-  }
 }
 
 export { absoluteWorkspace } from './economy-seats.ts'

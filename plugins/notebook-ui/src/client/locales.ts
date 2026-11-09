@@ -23,6 +23,7 @@ export type NotebookKey =
   | 'save' | 'saving' | 'delete' | 'confirmDelete' | 'refresh' | 'loading' | 'failed' | 'retry' | 'exportLabel'
   | 'emptyTitle' | 'emptyBody' | 'saved' | 'deleted' | 'unsaved' | 'titleRequired' | 'bodyTooLong'
   | 'removed' | 'updatedAt' | 'selectNote' | 'close'
+  | 'claimLabel' | 'claimHint' | 'claimAction' | 'claimed' | 'legacyMark'
   | 'linksTitle' | 'linksLoading' | 'linksFailed' | 'outgoing' | 'outgoingEmpty' | 'incoming' | 'incomingEmpty'
   | 'kindFleeting' | 'kindPermanent' | 'kindProject'
   | 'modeCanvas' | 'modeList' | 'canvasTitle' | 'canvasFit' | 'canvasZoomIn' | 'canvasZoomOut' | 'canvasEmptyHint'
@@ -31,11 +32,11 @@ export type NotebookKey =
 /** Chinese dictionary. */
 export const zh: Record<NotebookKey, string> = {
   panel: '记事本',
-  panelSubtitle: '每个预设一本私密笔记，跟着预设走，不跟着工作区走。',
+  panelSubtitle: '每个智能体人一本私密笔记，跟着人走，不跟着工作区走。',
   owner: '记事本属于',
-  ownerHint: '选择要看谁的记事本。别的预设看不到这一本。',
+  ownerHint: '选择要看谁的记事本。别的智能体人看不到这一本。',
   notes: '笔记',
-  noOwners: '还没有可选的预设。',
+  noOwners: '还没有可选的智能体人——先到「智能体人」页创建一个人。',
   noNotes: '这本记事本还是空的。',
   noNotesHint: '写下第一条，之后用工具或这个页面都能翻到。',
   newNote: '新建笔记',
@@ -61,7 +62,8 @@ export const zh: Record<NotebookKey, string> = {
   unsaved: '有未保存的修改',
   titleRequired: '标题不能为空。',
   bodyTooLong: '正文超过长度上限。',
-  removed: '预设已删除，笔记仍保留',
+  removed: '已不在名册，笔记仍保留',
+  claimed: '已认领 {count} 张卡片到这个人的盒',
   updatedAt: '更新于',
   selectNote: '选择一条笔记',
   close: '关闭',
@@ -89,6 +91,10 @@ export const zh: Record<NotebookKey, string> = {
   trash: '扔',
   dueIn: '剩 {d} 天',
   overdueFor: '已过期 {d} 天',
+  claimLabel: '认领到',
+  claimHint: '这只是历史职业盒，只读保留。把它认领到一个人之后，卡片就回到那个人的盒里并可继续写入。',
+  claimAction: '认领',
+  legacyMark: '历史职业盒（只读）',
   dockExpand: '展开',
   dockCollapse: '收起',
 }
@@ -96,11 +102,11 @@ export const zh: Record<NotebookKey, string> = {
 /** English dictionary. */
 export const en: Record<NotebookKey, string> = {
   panel: 'Notebook',
-  panelSubtitle: 'One private notebook per preset, carried by the preset, not by the workspace.',
+  panelSubtitle: 'One private notebook per agent person, carried by the person, not by the workspace.',
   owner: 'Notebook owner',
-  ownerHint: 'Choose whose notebook to read. No other preset can see it.',
+  ownerHint: 'Choose whose notebook to read. No other agent person can see it.',
   notes: 'Notes',
-  noOwners: 'No preset is available yet.',
+  noOwners: 'No agent person is available yet — create one in the agent-person page first.',
   noNotes: 'This notebook is empty.',
   noNotesHint: 'Write the first note; the tools and this page will both find it later.',
   newNote: 'New note',
@@ -126,7 +132,8 @@ export const en: Record<NotebookKey, string> = {
   unsaved: 'Unsaved changes',
   titleRequired: 'A title is required.',
   bodyTooLong: 'The body is over its length limit.',
-  removed: 'Preset removed; notes retained',
+  removed: 'No longer on the roster; notes retained',
+  claimed: 'Claimed {count} cards into this person\u2019s box',
   updatedAt: 'Updated',
   selectNote: 'Select a note',
   close: 'Close',
@@ -154,6 +161,10 @@ export const en: Record<NotebookKey, string> = {
   trash: 'Trash',
   dueIn: '{d}d left',
   overdueFor: 'overdue {d}d',
+  claimLabel: 'Claim to',
+  claimHint: 'This is a legacy profession box, kept read-only. Claiming it to one person moves its cards into that person\u2019s box, where they become writable again.',
+  claimAction: 'Claim',
+  legacyMark: 'legacy profession box (read-only)',
   dockExpand: 'Expand',
   dockCollapse: 'Collapse',
 }

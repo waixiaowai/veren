@@ -47,6 +47,8 @@ export type KernelErrorCode =
   | 'GAME_FENCE_STALE'
   /** The lease the caller relied on has lapsed, so it no longer owns the run. 调用方依赖的租约已过期，不再拥有该运行。 */
   | 'GAME_LEASE_EXPIRED'
+  /** A kernel write tried to open a transaction inside another one. 一次内核写试图在另一事务内开启事务。 */
+  | 'GAME_NESTED_TRANSACTION'
 
 /** One refusal that survives serialization. 一个可跨序列化保留的拒绝。 */
 export class KernelError extends Error {

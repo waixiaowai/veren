@@ -37,9 +37,9 @@ VC 是劳动报酬与插件授权的协调机制，不是进化目标函数；�
 
 ## 3. Ownership And Flow
 
-`game-character` 拥有观察、商品、版本、作者声明、订单、授权、试用、反馈与测试案例行；`game-kernel` 拥有 Goal/Run 与终局事实；`game-runner` 拥有装配动作与 `run.pluginScope` 事实，并写入 `pluginFacts` 诊断；`game-domain` 只提供确定性函数，不拥有存储。上述记录用稳定 id 与包名/版本关联，不复制第二份可修改的价格、政策或成功状态。
+`game-character` 拥有观察、商品、版本、**版本快照**、作者声明、订单、授权、试用、反馈与测试案例行；`game-kernel` 拥有 Goal/Run、运行事实（`run.pluginRun/pluginFacts/pluginSnapshot/pluginScope`）与终局；`game-runner` 拥有装配动作、断言执行与席位；`game-domain` 只提供确定性函数（快照哈希、断言解析、计划/升级规则），不拥有存储。上述记录用稳定 id 与包名/版本关联，不复制第二份可修改的价格、政策或成功状态。
 
-同步调用只用于权限、价格/政策快照、授权与状态校验以及事务提交；装配与真实运行是异步动作，通知/指标可异步，失败不反向改写已提交订单。
+同步调用只用于权限、价格/政策快照、授权与状态校验以及事务提交；装配与真实运行是异步动作，通知/指标可异步，失败不反向改写已提交订单。**版本内容以 `game_plugin_snapshot` 的不可变字节为准**：发布抓取、运行从 `entryLocator` 加载，宿主后来装了什么不影响已授权运行。
 
 ## 4. Core Link Sequence
 
@@ -53,26 +53,30 @@ sequenceDiagram
   A->>C: 安装插件（宿主 Loader 事实）
   C->>C: refresh → 观察行 → 草稿/待归属
   A->>C: claims → operator verify → publish + versions
-  B->>C: trials（受限参数）
-  C->>K: 创建试用 Goal/Run
-  K->>R: 派发（license 计划）
-  R->>R: 按授权版本装配 + 枚举工具，记录 pluginScope
-  R-->>C: 终局回报（passed/failed/stopped）
+  C->>C: 发布即抓快照（game_plugin_snapshot：contentHash / entryLocator）
+  B->>C: trials（version? 受限参数）
+  C->>K: 创建试用 Goal/Run（goal.metadata.pluginSeat = 席位）
+  K->>R: 派发（按 runId 的 license 计划）
+  R->>C: 读确切版本快照；从 entryLocator import
+  R->>R: 校验字节与 metadata.version → 枚举工具，记录 pluginFacts/pluginSnapshot/pluginScope
+  R-->>K: 终局（completed/failed/stopped）
+  R->>R: 断言在作用域释放前执行（tool-result/file/host-fact）
+  K-->>C: 回写试用/案例终局（含断言证据）
   B->>C: orders（快照 + 扣款 + 作者收入 + 授权，同一事务）
-  B->>K: 真实工作 Run（已授权版本）
-  K->>R: 派发与装配
-  B->>C: feedback + testcases
-  A->>C: 修复 → versions 0.x+1 → upgrade
-  Note over C: 版本不可变，订单/授权历史不改写
+  B->>K: 真实工作 Run（已授权版本，从快照装配）
+  B->>C: feedback（绑定自己的真实 run）+ testcases（可执行断言）
+  A->>C: 修复 → 新版本 + 新案例 → resolve（本反馈 pass 案例）→ upgrade
+  Note over C: 版本/快照不可变，订单/授权/旧案例结论不改写
 ```
 
 ## 5. Failure And Recovery
 
-- 装配任一步拒绝 → 已装内容**逆序清理**，五个稳定码（见[错误码](./errors/)），Run 记录失败原因；不留下"看起来装好了"的假能力。
+- 装配任一步拒绝 → 已装内容**逆序清理**，稳定码（`PLUGIN_NOT_INSTALLED/NOT_LICENSED/VERSION_INCOMPATIBLE/VERSION_UNAVAILABLE/VERSION_MISMATCH/VERSION_CONFLICT/PERMISSION_DENIED/TOOL_NOT_REGISTERED`，见[错误码](./errors/)），Run 记录失败原因；不留下"看起来装好了"的假能力。
+- 快照缺失（旧版本 0.1.0/0.2.0）→ `PLUGIN_VERSION_UNAVAILABLE` + `upgradeAvailable:'true'`，不退回宿主当前版本；快照字节或模块声明版本不符 → `PLUGIN_VERSION_MISMATCH`；同版本内容变化 → `PLUGIN_VERSION_CONFLICT`。
 - 订单事务中任一步失败 → 整笔回滚；同 `requestId` 重放返回原订单，不二次扣款/发钱。
-- 试用/测试案例未接运行端口 → `GAME_TRIAL_UNAVAILABLE`，绝不伪造 runId；接上后终局（成功/失败/到期）经 `failWithDelivery` 回写并去重。
-- 宿主重启 → 商品/反馈/订单/授权从库读回一致；未完成 Run 由内核恢复（租约与围栏），重复事件不重复结算。
-- 迁移 → 只发显式映射的授权；无映射行保持 pending；重复执行幂等。
+- 试用/测试案例未接运行端口 → `GAME_TRIAL_UNAVAILABLE`，绝不伪造 runId；接上后终局（成功/失败/到期）经 `failWithDelivery` 回写并去重；席位按 runId 释放，同人并发不串号。
+- 宿主重启 → 商品/反馈/订单/授权与快照从库读回一致；未完成 Run 由内核恢复（租约与围栏），非终局 run 从 `run.pluginRun` 重建席位；重复事件不重复结算。
+- 迁移 → 只发显式映射的授权；无映射行保持 pending；唯一索引在启动迁移中重建为真 UNIQUE（有重复则 `GAME_SCHEMA_REPAIR`）；重复执行幂等。
 
 ## 6. Current Status
 
@@ -81,7 +85,11 @@ sequenceDiagram
 | 安装观察 → 草稿 → 认证 → publish → 版本 → 商店 | 已落地并有真机证据（`economy-*.json`、`economy-01-store-public.png`） |
 | 试用、订单、授权、升级、反馈、测试案例、工作台 | 已落地并有真机证据（`ten-acceptance-final.json`） |
 | license 计划与真实装配、`pluginScope` | 已落地（`run_84a2806c…`、`run_65d29829…`） |
-| 面板七页签 | 已落地（`ui-smoke-*.png`） |
+| 版本快照与快照装配（`entryLocator`、`pluginSnapshot`） | 已落地：`old-license-run-0.3.0.json`、`concurrent-trials.json` |
+| 反馈归属 / 案例-反馈绑定 / 可执行断言 | 已落地：`feedback-ownership.json`、`feedback-case-resolve.json`、`trial-assertion-flow.json` |
+| 按 runId 的试用席位（并发不串号、重启恢复） | 已落地：`concurrent-trials.json`、`buyer-pinned-trial-{old,new}.json` |
+| 工作室共享授权（share/revoke/leave） | 已落地：`studio-sharing.json` |
+| 面板七页签 | 已落地（`ui-smoke-*.png`、`ui-key-audit.json`）；试用版本选择器**未实现**（仅 API） |
 | 退款接口、参考价、风险暂停（suspended 路由） | **未实现**（待办） |
 | 完整每周经济指标 | **未实现**（仅有运行指标） |
 | 真人可用性阈值 | **待测**（见[可用性](./usability/)） |

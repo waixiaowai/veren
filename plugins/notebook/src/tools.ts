@@ -8,7 +8,7 @@
  * `meta.tools`, so the registry composes the external `notebook__<local>`
  * names and a tool only ever reaches a session that opened a notebook page.
  * The owner is read from the live Agent on every call and is never a
- * parameter: a preset has no way to name another preset's notebook, because
+ * parameter: a caller has no way to name another person's notebook, because
  * the tool schema cannot express it and `notebookToolValue` composes every
  * key from the owner it resolved.
  *
@@ -171,7 +171,17 @@ async function callerOf(ctx: Context, agent: Agent | undefined): Promise<string 
   // （agent registry 的 enter() 校验），这里统一走 header.id 读取。
   // The binding is keyed by session id; dsh enforces `agent.id ===
   // agent.session.header.id`, so this reads the header id consistently.
-  const owner = await persons.ownerOf(agent.session.header.id)
+  let owner: string
+  try {
+    owner = await persons.ownerOf(agent.session.header.id)
+  } catch (error: unknown) {
+    // agent-person 的未绑人拒绝（AGENT_PERSON_UNBOUND）翻成记事本自己的稳定码：调用方
+    // 只该看到一个能力拒绝码，而不是另一层的错误类型。
+    // agent-person's unbound refusal folds into the notebook's own stable code: a
+    // caller sees one capability's refusal, not another layer's error type.
+    ctx.logger.warn(`notebook: no owner for session ${agent.session.header.id}: ${String(error)}`)
+    throw noPerson()
+  }
   if (!isPersonOwner(owner)) throw noPerson()
   return owner
 }
@@ -197,11 +207,11 @@ async function notebookToolValue<T>(
   }
 }
 
-/** 列表工具构建器：列出调用者预设的卡片，最新更新在前，可按类别过滤 / the list tool builder: the caller preset's cards, newest first, optional kind filter */
+/** 列表工具构建器：列出调用者所属之人的卡片，最新更新在前，可按类别过滤 / the list tool builder: the caller person's cards, newest first, optional kind filter */
 export function buildNotebookListDefinition(ctx: Context, port: () => NotebookToolsPort): ToolDefinition {
   return defineTool({
     name: 'list_notes',
-    description: 'List the cards in the caller preset\u2019s private card box, newest first; '
+    description: 'List the cards in the caller person\u2019s private card box, newest first; '
       + 'rows carry ids, titles, excerpts, timestamps, and the lifecycle kind (fleeting/permanent/project). '
       + 'Filter to fleeting to see the raw intake queue (process those first: promote or trash within a day '
       + 'or two of capture). Parameters: kind?.',
@@ -226,7 +236,7 @@ function parseKind(kind: unknown): 'fleeting' | 'permanent' | 'project' | undefi
 export function buildNotebookReadDefinition(ctx: Context, port: () => NotebookToolsPort): ToolDefinition {
   return defineTool({
     name: 'read_note',
-    description: 'Read one card of the caller preset\u2019s card box, including its whole body. Parameters: id.',
+    description: 'Read one card of the caller person\u2019s card box, including its whole body. Parameters: id.',
     parameters: NOTE_ID_PARAM,
     output: { schema: NOTE_SCHEMA, render: renderValue },
     execute: (args, exec) => notebookToolValue(ctx, exec.agent, async owner => ({ note: await port().read(owner, args.id) })),
@@ -238,7 +248,7 @@ export function buildNotebookReadDefinition(ctx: Context, port: () => NotebookTo
 export function buildNotebookWriteDefinition(ctx: Context, port: () => NotebookToolsPort): ToolDefinition {
   return defineTool({
     name: 'write_note',
-    description: 'Write a new PERMANENT card into the caller preset\u2019s card box \u2014 the compounded product: '
+    description: 'Write a new PERMANENT card into the caller person\u2019s card box \u2014 the compounded product: '
       + 'one card carries one idea and reads on its own; the title is a complete phrase and doubles as the '
       + 'card\u2019s link address, so it must be unique among link-target cards. Link related cards inline with '
       + '[[title]] \u2014 every target must already exist (fleeting cards are not targets), and the write is '
@@ -282,7 +292,7 @@ export function buildNotebookCaptureDefinition(ctx: Context, port: () => Noteboo
 export function buildNotebookRewriteDefinition(ctx: Context, port: () => NotebookToolsPort): ToolDefinition {
   return defineTool({
     name: 'rewrite_note',
-    description: 'Replace the title, the body, or both of one card of the caller preset\u2019s card box. '
+    description: 'Replace the title, the body, or both of one card of the caller person\u2019s card box. '
       + 'Pass the updatedAt you read as expectedUpdatedAt to be refused instead of overwriting a newer edit. '
       + 'Renaming the card retargets every inbound link automatically; a new body must still satisfy the '
       + '[[title]] link rules. Parameters: id, title?, body?, expectedUpdatedAt?.',
@@ -308,7 +318,7 @@ export function buildNotebookRewriteDefinition(ctx: Context, port: () => Noteboo
 export function buildNotebookDeleteDefinition(ctx: Context, port: () => NotebookToolsPort): ToolDefinition {
   return defineTool({
     name: 'delete_note',
-    description: 'Permanently delete one card of the caller preset\u2019s card box; confirm with the user '
+    description: 'Permanently delete one card of the caller person\u2019s card box; confirm with the user '
       + 'before calling. Refused while other cards still link to it \u2014 remove those [[title]] links first. '
       + 'On a fleeting card this is the method\u2019s throw-away step: only after the idea was distilled into a '
       + 'permanent card (promote_note) \u2014 an unprocessed fleeting card deleted here is an idea lost. '

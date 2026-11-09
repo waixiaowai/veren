@@ -79,12 +79,15 @@ describe('notebook bundle metadata', () => {
     for (const row of insertedRows()) expect(row.disabled).toBeUndefined()
   })
 
-  it('depends on the framework bundle plus the three members', () => {
+  it('depends on the identity and framework bundles plus the three members', () => {
     const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
       dependencies?: Readonly<Record<string, string>>
     }
+    // 身份层与框架层都由各自的组合包独占插行：记事本只声明依赖，不重复插行（G1）。
+    // Both the identity layer and the framework layer have their rows owned by their own
+    // bundles: the notebook only declares the dependencies, never re-inserts (G1).
     expect(Object.keys(manifest.dependencies ?? {}).sort()).toEqual([
-      '@veren/app-host-bundle', '@veren/notebook', '@veren/notebook-app', '@veren/notebook-ui',
+      '@veren/agent-person-bundle', '@veren/app-host-bundle', '@veren/notebook', '@veren/notebook-app', '@veren/notebook-ui',
     ])
   })
 })

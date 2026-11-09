@@ -17,7 +17,7 @@ import type { DataSource, EntityManager } from '@veren/orm'
 import type {
   CheckInResult, EngageStore, FollowOutcome, ReactionInput, SubjectFacts,
 } from '@veren/forum-engage'
-import type { EntityKind, MemberId, Timestamp } from '@veren/forum-domain'
+import type { ActorId, EntityKind, Timestamp } from '@veren/forum-domain'
 
 /** The published status code: only published content may be reacted to. 已发布状态码：只有已发布内容可被互动。 */
 const PUBLISHED = 0
@@ -59,10 +59,10 @@ export function createEngageStore(source: () => DataSource | undefined, now: () 
 async function readSubject(manager: EntityManager, kind: EntityKind, id: string): Promise<SubjectFacts> {
   const entity = kind === 'article' ? 'Article' : kind === 'comment' ? 'Comment' : 'Topic'
   const row = await manager.findOne(entity, { where: { id } as never })
-  if (row === null || row === undefined) return { exists: false, authorId: '' as MemberId }
+  if (row === null || row === undefined) return { exists: false, authorId: '' as ActorId }
   const stored = row as { author_id?: unknown, status?: unknown }
   const published = Number(stored.status ?? PUBLISHED) === PUBLISHED
-  return { exists: published, authorId: String(stored.author_id ?? '') as MemberId }
+  return { exists: published, authorId: String(stored.author_id ?? '') as ActorId }
 }
 
 /**
@@ -122,7 +122,7 @@ async function addFollow(manager: EntityManager, followerId: string, targetId: s
   const mutual = reverse !== null && reverse !== undefined
   if (existing !== null && existing !== undefined) {
     const already = Number((existing as { status?: unknown }).status ?? 0) === 2
-    return { unchanged: true, mutual: already, targetId: targetId as MemberId }
+    return { unchanged: true, mutual: already, targetId: targetId as ActorId }
   }
   await manager.insert('Follow', {
     id: `fl-${followerId}-${targetId}`, follower_id: followerId, target_id: targetId,
@@ -132,7 +132,7 @@ async function addFollow(manager: EntityManager, followerId: string, targetId: s
   // Mutual is two-sided: the reverse row's status has to rise to 2 as well, or only one
   // side knows about it.
   if (mutual) await manager.update('Follow', { follower_id: targetId, target_id: followerId }, { status: 2 })
-  return { unchanged: false, mutual, targetId: targetId as MemberId }
+  return { unchanged: false, mutual, targetId: targetId as ActorId }
 }
 
 /**
@@ -229,7 +229,7 @@ function isPreviousDay(earlier: string, later: string): boolean {
  */
 async function fanOut(
   manager: EntityManager,
-  input: { readonly authorId: MemberId, readonly dataId: string, readonly dataType: string, readonly at: Timestamp },
+  input: { readonly authorId: ActorId, readonly dataId: string, readonly dataType: string, readonly at: Timestamp },
 ): Promise<void> {
   const followers = await manager.find('Follow', { where: { target_id: String(input.authorId) } as never })
   for (const link of followers) {

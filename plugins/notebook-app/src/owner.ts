@@ -3,21 +3,16 @@
  * entry, and the honest shapes for "nobody is bound".
  *
  * The notebook used to answer "whose box is this?" with its own copy of the
- * person-first / preset-fallback rule, reading `getter('agent-person')` — a key
- * the service never registers (it registers `agent-person-service`), so the
- * person branch never fired and every session silently fell back to its preset.
- * That copy is gone: agent-person owns the answer, this module only translates
- * its refusal into a state the page states honestly. No preset is ever
- * substituted for a person — an unbound session reads as "unknown owner", with
- * the pointer to binding one.
+ * person-first / preset-fallback rule. That copy is gone: agent-person owns the
+ * answer, this module only translates its refusal into a state the page states
+ * honestly. No preset is ever substituted for a person — an unbound session
+ * reads as "unknown owner", with the pointer to binding one.
  *
  * 页面归属解析：一次调用 agent-person 的唯一归属入口，以及"未绑人"的如实形状。
  *
- * 记事本过去自带一份"人优先、预设兜底"的副本，读的是 `getter('agent-person')`——服务
- * 从不注册这个键（它注册的是 `agent-person-service`），于是人分支从未生效，每个会话都
- * 静默退回自己的预设。那份副本已删除：归属答案归 agent-person 所有，本模块只把它的
- * 拒绝翻译成页面如实陈述的状态。绝不拿预设顶替人——未绑人的会话读作"归属未知"，
- * 并给出绑定指引。
+ * 记事本过去自带一份"人优先、预设兜底"的副本。那份副本已删除：归属答案归 agent-person
+ * 所有，本模块只把它的拒绝翻译成页面如实陈述的状态。绝不拿预设顶替人——未绑人的会话读作
+ * "归属未知"，并给出绑定指引。
  *
  * @module @veren/notebook-app/owner
  */
@@ -48,10 +43,10 @@ export type OwnerState =
   | { readonly kind: 'unavailable'; readonly reason: string }
 
 /** The fixed pointer an unbound session receives: bind a person, never guess. 未绑会话收到的固定指引：去绑人，绝不自猜。 */
-export const UNBOUND_HINT = '归属未知：本会话没有绑定智能体人。请用户到「智能体人」页把本会话绑定到一个人，'
-  + '绑定后重开本页 URL 即生效。不要按预设猜测归属，也不要编造卡片。'
-  + ' / Owner unknown: this session is not bound to an agent person. Ask the user to bind this session'
-  + ' to one person in the agent-person page, then reopen this page url; never guess the owner from a preset, never invent cards.'
+export const UNBOUND_HINT = '本会话没有绑定智能体人。请用户到「智能体人」页把本会话绑定到一个人，绑定后重开本页 URL 即生效；'
+  + '在绑定之前不要猜测归属，也不要编造卡片。'
+  + ' / This session is not bound to an agent person. Ask the user to bind this session to one person in the'
+  + ' agent-person page, then reopen this page url; never guess the owner, never invent cards.'
 
 /** Translate one caught owner-resolution failure into the page's honest state. 把一次归属解析失败翻译成页面如实状态。 */
 function ownerFailure(error: unknown): OwnerState {

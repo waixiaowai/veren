@@ -2,9 +2,9 @@
  * Note rules that carry no Host: keys, validation, ownership, and projections.
  *
  * Every lookup goes through {@link noteKey}, which embeds the owner. That is the
- * structural half of notebook privacy: a preset that passes another preset's
+ * structural half of notebook privacy: a caller that passes another owner's
  * note id still composes a key under its own owner, so the row it reaches is a
- * miss, not the other preset's note. The service never accepts an owner from a
+ * miss, not the other owner's note. The service never accepts an owner from a
  * model-facing tool.
  *
  * 不依赖宿主的笔记规则：键、校验、归属与投影。
@@ -17,9 +17,9 @@
  */
 
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
-import type { NoteFields, NoteKind, NotePatch, NoteRecord, NotebookErrorCode, NoteSummary, NoteView, OwnerView } from './types.ts'
+import type { NoteFields, NoteKind, NotePatch, NoteRecord, NotebookErrorCode, NoteSummary, NoteView } from './types.ts'
 import type { NotebookTable } from './storage.ts'
-import { PERSON_OWNER_PREFIX, isPersonOwner, isLegacyOwner, ownerIdentity } from './owner.ts'
+import { isPersonOwner } from './owner.ts'
 
 /** Longest title accepted, in characters. */
 export const MAX_TITLE_CHARS = 200
@@ -43,7 +43,7 @@ export class NotebookError extends RemoteError<NotebookErrorCode> {
 
 /**
  * Compose the storage key for one owner's note.
- * @param owner - preset id that owns the note.
+ * @param owner - the owner ref (person:<id>, or a readable legacy spelling).
  * @param id - note id inside that owner's notebook.
  * @returns the owner-scoped storage key.
  */
@@ -101,7 +101,7 @@ export function requireWritableOwner(value: string): string {
 
 /**
  * Build one durable note.
- * @param owner - preset id that owns the note.
+ * @param owner - the owner ref (person:<id>, or a readable legacy spelling).
  * @param fields - validated title and body.
  * @param now - ISO instant used for both timestamps.
  * @param id - note id; minted when omitted.
@@ -168,7 +168,7 @@ function excerptOf(body: string): string {
 /**
  * Read one owner's notes, newest update first.
  * @param table - the notes table.
- * @param owner - preset id whose notebook is read.
+ * @param owner - the owner ref whose notebook is read.
  * @param kind - optional lifecycle filter; absent means every kind.
  * @returns that owner's notes, never another owner's.
  */
@@ -179,7 +179,7 @@ export function notesOf(table: NotebookTable<NoteRecord>, owner: string, kind?: 
 /**
  * Read one owner's notes as list rows, newest update first.
  * @param table - the notes table.
- * @param owner - preset id whose notebook is listed.
+ * @param owner - the owner ref whose notebook is listed.
  * @param kind - optional lifecycle filter; absent means every kind.
  * @returns that owner's summaries, never another owner's.
  */
@@ -205,7 +205,7 @@ function recordsOf(table: NotebookTable<NoteRecord>, owner: string, kind?: NoteK
  * 两个面永远共享同一套标题语义。标题是精确地址：匹配区分大小写、不做归一、
  * 绝不模糊，与链接解析器的语义一致。
  * @param table - the notes table.
- * @param owner - preset id whose box is searched.
+ * @param owner - the owner ref whose box is searched.
  * @param needle - the title fragment; trimmed here, empty yields nothing.
  * @returns the matching records, newest update first.
  */
@@ -227,7 +227,7 @@ export const FIND_LIMIT = 20
  * find_cards 背后的标题寻址查询：标题含片段的归属内卡片，最新在前，上限
  * {@link FIND_LIMIT}。按地址找旧卡与写前查重，是同一个廉价查询。
  * @param table - the notes table.
- * @param owner - preset id whose box is searched.
+ * @param owner - the owner ref whose box is searched.
  * @param query - the caller's title fragment.
  * @returns the matching summaries, newest first.
  */
@@ -236,70 +236,9 @@ export function findCards(table: NotebookTable<NoteRecord>, owner: string, query
 }
 
 /**
- * List every box the deployment can show: one per known person, plus every
- * legacy profession box the notes still remember.
- *
- * Persons come first so a person who has written nothing yet still sees their
- * own empty box; legacy boxes are added from the data itself and never invented.
- * A person-owned box whose person no longer exists stays listed with
- * `declared: false` — the cards are still that person's and must not vanish.
- *
- * 列出部署能展示的全部盒：每个已知的人一只，加上笔记仍然记得的每只历史职业盒。
- *
- * 人排在前面，因此一张卡都没写过的人也看得到自己的空盒；历史盒只从数据本身补出，绝不
- * 凭空造。人已不存在的「人归属」盒以 `declared: false` 继续列出——卡片仍属于那个人，
- * 绝不能消失。
- * @param table - the notes table. 笔记表。
- * @param declaredPresets - preset ids the registry still declares, for legacy boxes. 名册仍声明的 preset id，供历史盒使用。
- * @param persons - every person the deployment knows. 部署知道的全部人。
- * @returns person boxes first, then legacy boxes, each sorted by id. 先人的盒、后历史盒，各自按 id 排序。
- */
-export function ownersOf(
-  table: NotebookTable<NoteRecord>,
-  declaredPresets: readonly string[],
-  persons: readonly { readonly id: string; readonly name: string }[],
-): OwnerView[] {
-  const counts = new Map<string, number>()
-  const latest = new Map<string, string>()
-  for (const record of table.all()) {
-    counts.set(record.owner, (counts.get(record.owner) ?? 0) + 1)
-    const seen = latest.get(record.owner)
-    // ISO-8601 strings sort chronologically, so the plain `>` compare is exact.
-    // ISO-8601 字符串按时间排序，因此直接 `>` 比较即可。
-    if (seen === undefined || record.updatedAt > seen) latest.set(record.owner, record.updatedAt)
-  }
-  const declaredSet = new Set(declaredPresets)
-  const personBoxes: OwnerView[] = persons.map(person => ({
-    id: `${PERSON_OWNER_PREFIX}${person.id}`,
-    kind: 'person',
-    name: person.name,
-    declared: true,
-    noteCount: counts.get(`${PERSON_OWNER_PREFIX}${person.id}`) ?? 0,
-    lastActiveAt: latest.get(`${PERSON_OWNER_PREFIX}${person.id}`) ?? '',
-  }))
-  const knownPersonIds = new Set(persons.map(person => person.id))
-  const extra: OwnerView[] = []
-  for (const [owner, noteCount] of counts) {
-    const legacy = isLegacyOwner(owner)
-    // 已登册的人由上面的名录给出；只补「人已不在」与全部历史盒。
-    // Roster persons came from the list above; add only gone persons and every legacy box.
-    if (!legacy && knownPersonIds.has(ownerIdentity(owner))) continue
-    extra.push({
-      id: owner,
-      kind: legacy ? 'legacy' : 'person',
-      declared: legacy ? declaredSet.has(ownerIdentity(owner)) : false,
-      noteCount,
-      lastActiveAt: latest.get(owner) ?? '',
-    })
-  }
-  const byId = (left: OwnerView, right: OwnerView): number => left.id.localeCompare(right.id)
-  return [...personBoxes.sort(byId), ...extra.sort(byId)]
-}
-
-/**
  * Resolve one owner's note or refuse.
  * @param table - the notes table.
- * @param owner - preset id that must own the note.
+ * @param owner - the owner ref that must own the note.
  * @param id - note id inside that owner's notebook.
  * @returns the stored row.
  * @throws NotebookError `note-not-found` when the owner does not hold that id.
@@ -322,7 +261,7 @@ export const EXPORT_SEPARATOR = '\n\n---\n\n'
  * card is a `# title` section with its body verbatim ([[links]] stay links)
  * and an id/date footer; sections separate on a horizontal rule.
  * @param table - the notes table.
- * @param owner - preset id whose box is exported.
+ * @param owner - the owner ref whose box is exported.
  * @returns the card count and the document (empty string when the box is empty).
  *
  * 把某归属整只盒渲染成单份可携带 markdown 文档，最新在前——逃生门（Ahrens 10：

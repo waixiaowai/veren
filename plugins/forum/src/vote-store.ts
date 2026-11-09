@@ -15,7 +15,7 @@
 
 import type { EntityManager } from '@veren/orm'
 import type { BallotOutcome, VoteFacts } from '@veren/forum-discuss'
-import type { MemberId, Timestamp, VoteId } from '@veren/forum-domain'
+import type { ActorId, Timestamp, VoteId } from '@veren/forum-domain'
 
 /**
  * Read one vote's facts.
@@ -45,7 +45,7 @@ export async function readVote(manager: EntityManager, voteId: string): Promise<
  */
 export async function writeVote(
   manager: EntityManager,
-  input: { readonly voteId: VoteId, readonly memberId: MemberId, readonly optionIds: readonly string[], readonly at: Timestamp },
+  input: { readonly voteId: VoteId, readonly memberId: ActorId, readonly optionIds: readonly string[], readonly at: Timestamp },
 ): Promise<BallotOutcome> {
   const voteId = String(input.voteId)
   const memberId = String(input.memberId)

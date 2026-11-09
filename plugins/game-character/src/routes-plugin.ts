@@ -118,7 +118,8 @@ function testCaseInputOf(body: unknown): TestCaseInput {
   const feedbackId = optionalText(record, 'feedbackId')
   return {
     offerName: text(record, 'offer'), version: text(record, 'version'),
-    steps: text(record, 'steps'), expected: text(record, 'expected'), ...feedbackId === '' ? {} : { feedbackId },
+    steps: text(record, 'steps'), expected: text(record, 'expected'),
+    assertions: record['assertions'], ...feedbackId === '' ? {} : { feedbackId },
   }
 }
 
@@ -137,7 +138,9 @@ export const PLUGIN_ROUTES: readonly Route[] = [
   { method: 'POST', pattern: '/plugins/:name/publish', access: 'private', handle: async (service, req) => await service.plugins.publishOffer(personOf(req), req.params['name'] ?? '', optionalText(req.body, 'version'), requestId(req.body), policyOf(req.body)) },
   { method: 'POST', pattern: '/plugins/:name/delist', access: 'private', handle: async (service, req) => await service.plugins.delistOffer(personOf(req), req.params['name'] ?? '', requestId(req.body)) },
   { method: 'POST', pattern: '/plugins/:name/upgrade', access: 'private', handle: async (service, req) => await service.plugins.upgrade(personOf(req), req.params['name'] ?? '', text(req.body, 'version'), requestId(req.body)) },
-  { method: 'POST', pattern: '/plugins/:name/trials', access: 'private', handle: async (service, req) => await service.plugins.startTrial(personOf(req), req.params['name'] ?? '', requestId(req.body)) },
+  { method: 'POST', pattern: '/plugins/:name/trials', access: 'private', handle: async (service, req) => await service.plugins.startTrial(
+    personOf(req), req.params['name'] ?? '', requestId(req.body), optionalText(req.body, 'version'),
+  ) },
   { method: 'POST', pattern: '/orders', access: 'private', handle: async (service, req) => {
     const result = await service.plugins.purchase(personOf(req), text(req.body, 'offer'), text(req.body, 'version'), requestId(req.body))
     return { ...result, reused: result.alreadyOwned }

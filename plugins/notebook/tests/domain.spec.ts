@@ -15,8 +15,9 @@
 
 import { describe, expect, it } from 'vitest'
 import {
-  MAX_BODY_CHARS, NotebookError, applyUpdate, buildNote, noteKey, notesOf, ownersOf, requireOwned,
+  MAX_BODY_CHARS, NotebookError, applyUpdate, buildNote, noteKey, notesOf, requireOwned,
 } from '../src/notes.ts'
+import { ownersOf } from '../src/owner.ts'
 import { ensureExpected, validateCreate, validateUpdate } from '../src/validate.ts'
 import type { NotebookTable } from '../src/storage.ts'
 import type { NoteRecord } from '../src/types.ts'
@@ -72,14 +73,28 @@ describe('notebook ownership', () => {
     }
   })
 
-  it('keeps an orphaned owner visible after its preset is gone', async () => {
+  it('lists every person box first, then the legacy boxes the cards remember', async () => {
     const table = memoryTable()
-    await stored(table, 'gone', 'Still here', '2026-01-03T00:00:00.000Z')
+    await stored(table, 'preset:gone', 'Still here', '2026-01-03T00:00:00.000Z')
+    await stored(table, 'person:agent_ada', 'Ada one', '2026-01-04T00:00:00.000Z')
 
-    const owners = ownersOf(table, ['alice'])
+    // 人的盒先出、空盒也出：名册里每个人都看得到自己的盒。历史盒只由数据补出。
+    // Person boxes come first and empty ones count: every roster person sees their box.
+    // Legacy boxes are added only from the data itself.
+    const owners = ownersOf(table, ['gone'], [{ id: 'agent_ada', name: 'Ada' }])
     expect(owners).toEqual([
-      { id: 'alice', declared: true, noteCount: 0, lastActiveAt: '' },
-      { id: 'gone', declared: false, noteCount: 1, lastActiveAt: '2026-01-03T00:00:00.000Z' },
+      { id: 'person:agent_ada', kind: 'person', name: 'Ada', declared: true, noteCount: 1, lastActiveAt: '2026-01-04T00:00:00.000Z' },
+      { id: 'preset:gone', kind: 'legacy', declared: true, noteCount: 1, lastActiveAt: '2026-01-03T00:00:00.000Z' },
+    ])
+  })
+
+  it('keeps a deceased person box visible as gone instead of dropping it', async () => {
+    const table = memoryTable()
+    await stored(table, 'person:agent_late', 'Left behind', '2026-01-05T00:00:00.000Z')
+
+    const owners = ownersOf(table, [], [])
+    expect(owners).toEqual([
+      { id: 'person:agent_late', kind: 'person', declared: false, noteCount: 1, lastActiveAt: '2026-01-05T00:00:00.000Z' },
     ])
   })
 })

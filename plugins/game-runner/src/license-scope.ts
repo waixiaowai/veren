@@ -19,6 +19,9 @@ import { TRIAL_DENIED_TOOLS, type TrialLimits } from '@veren/game-domain'
 import type { RunFence } from '@veren/game-kernel'
 import type { LicenseSnapshot, LicenseSource, RunnerLicense } from './license-plan.ts'
 import { PluginScopeError, type PluginScopeCode, type PluginScopeOutcome } from './license-codes.ts'
+import type { SnapshotPort } from './license-install.ts'
+export type { SnapshotPort } from './license-install.ts'
+import { assertNoVersionConflict, rememberVersion } from './license-version-guard.ts'
 import { requireInstalled, type PluginFactsPort, type VerifiedInstall } from './license-install.ts'
 import { installPlugin, uninstallPlugins, visibleTools, type ToolScopeTarget } from './tool-scope.ts'
 
@@ -55,10 +58,12 @@ export interface PluginScopeRecord {
 export interface LicenseSeams {
   readonly snapshotOf: LicenseSource
   readonly facts: PluginFactsPort
+  /** The character side's immutable snapshots, when composed. 角色侧的不可变快照端口（已组合时）。 */
+  readonly snapshots?: SnapshotPort
   readonly now?: () => number
   readonly report?: (outcome: PluginScopeOutcome) => void
   /** Resolve the licence snapshot of one exact run, so two trials of one person never cross. 解析某个确切运行的授权快照，同一个人的两个试用因此不会串号。 */
-  readonly snapshotOfRun?: (runId: string, personId: string) => Promise<LicenseSnapshot | undefined>
+  readonly snapshotOfRun?: (runId: string, personId: string, pin?: unknown) => Promise<LicenseSnapshot | undefined>
   /** Persist one assembly fact on the run, so a failure is queryable from the kernel. 把一条装配事实落盘到运行，失败也可从内核查到。 */
   readonly record?: (runId: string, kind: string, payload: string) => Promise<void>
 }
@@ -117,6 +122,7 @@ export function reportOutcome(installed: LicenseSeams | undefined, outcome: Plug
 export async function applyLicenseScope(
   target: ToolScopeTarget, snapshot: LicenseSnapshot, facts: PluginFactsPort, runId: string, now: number,
   recordFacts?: (runId: string, kind: string, payload: string) => Promise<void>,
+  snapshots?: SnapshotPort,
 ): Promise<{ readonly record: PluginScopeRecord; readonly dispose: () => void; readonly trialDeadline?: number }> {
   const licenses = dedupeLicenses(snapshot.licenses)
   assertTrialTools(licenses, snapshot.trial)
@@ -125,15 +131,9 @@ export async function applyLicenseScope(
   const uninstallers: (() => void)[] = []
   try {
     for (const license of licenses) {
-      const fact = await requireInstalled(license, facts, runId, recordFacts)
-      uninstallers.push(await install(target, fact, license))
-      const missing = toolsOf(license).filter(name => !visibleTools(target).includes(name))
-      if (missing.length > 0) {
-        throw new PluginScopeError('PLUGIN_TOOL_NOT_REGISTERED', `${license.packageName} did not register ${missing[0] ?? ''}`, {
-          packageName: license.packageName, missing: missing[0] ?? '',
-        })
-      }
-      installed.push({ packageName: license.packageName, version: fact.version, tools: toolsOf(license) })
+      const one = await assembleOne(target, license, facts, runId, recordFacts, snapshots)
+      uninstallers.push(one.uninstaller)
+      installed.push(one.plugin)
     }
   } catch (error: unknown) {
     uninstallPlugins(uninstallers)
@@ -148,6 +148,26 @@ export async function applyLicenseScope(
     dispose: () => { uninstallPlugins(uninstallers) },
     ...trial === undefined ? {} : { trialDeadline: trial.deadline },
   }
+}
+
+/** Assemble one licensed package into the scope: refuse a mixed version, verify, install, prove its tools. 把一个授权包装进作用域：拒绝混装版本、校验、安装、证明其工具。 */
+async function assembleOne(
+  target: ToolScopeTarget, license: RunnerLicense, facts: PluginFactsPort, runId: string,
+  recordFacts: ((runId: string, kind: string, payload: string) => Promise<void>) | undefined, snapshots: SnapshotPort | undefined,
+): Promise<{ readonly plugin: PluginScopePlugin; readonly uninstaller: () => void }> {
+  assertNoVersionConflict(target, license)
+  const fact = await requireInstalled(license, facts, runId, recordFacts, snapshots)
+  const uninstaller = await install(target, fact, license)
+  if (fact.snapshot !== undefined && recordFacts !== undefined) await recordSnapshotFact(recordFacts, runId, license, fact.snapshot)
+  const missing = toolsOf(license).filter(name => !visibleTools(target).includes(name))
+  if (missing.length > 0) {
+    uninstaller()
+    throw new PluginScopeError('PLUGIN_TOOL_NOT_REGISTERED', `${license.packageName} did not register ${missing[0] ?? ''}`, {
+      packageName: license.packageName, missing: missing[0] ?? '',
+    })
+  }
+  rememberVersion(target, license)
+  return { plugin: { packageName: license.packageName, version: fact.version, tools: toolsOf(license) }, uninstaller }
 }
 
 /** Persist run.pluginScope for one run; a storage refusal is a warning, not a crash. 为一次运行落盘 run.pluginScope；存储拒绝只是告警，不崩溃。 */
@@ -253,3 +273,18 @@ async function install(target: ToolScopeTarget, fact: VerifiedInstall, license: 
 
 /** The install facts the assembly needs, re-exported for callers that build a port. 装配所需的安装事实类型，供构建端口的调用方复用。 */
 export type { PluginScopeCode as LicenseRefusalCode }
+
+/** Persist the verified snapshot identity of one assembled package. 落盘一个已装配包的已校验快照身份。 */
+async function recordSnapshotFact(
+  record: (runId: string, kind: string, payload: string) => Promise<void>, runId: string,
+  license: RunnerLicense, snapshot: { readonly contentHash: string; readonly entryLocator: string },
+): Promise<void> {
+  try {
+    await record(runId, 'run.pluginSnapshot', JSON.stringify({
+      packageName: license.packageName, version: license.version,
+      contentHash: snapshot.contentHash, entryLocator: snapshot.entryLocator, verified: true,
+    }))
+  } catch (error: unknown) {
+    void error
+  }
+}

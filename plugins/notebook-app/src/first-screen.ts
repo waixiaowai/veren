@@ -204,32 +204,40 @@ export async function listFirstScreenText(agent: Agent): Promise<string> {
   // 未绑人 / 服务缺席 = 归属未知：如实说明并给绑定指引，绝不取任何盒的数据。
   // / unbound or no identity service = unknown owner: say so with the binding
   // pointer and read no box at all.
-  if (resolved.kind !== 'bound') {
-    return renderListFirstScreen({
-      available: false, owner: null, personName: null, notes: [], hubs: [], stale: [], riddles: [],
-      intake: { fleet: [], overdue: [] },
-    })
-  }
+  if (resolved.kind !== 'bound') return renderListFirstScreen(emptyListScreen())
   const owner = resolved.owner
   const port = requireServices().port()
   try {
-    const [notes, hubs, stale, riddles, stats] = await Promise.all([
-      port.list(owner), port.hubs(owner), port.stale(owner), port.riddles(owner), port.stats(owner),
-    ])
-    return renderListFirstScreen({
-      available: true,
-      owner,
-      personName: (await personNameOf(agent, owner)) ?? null,
-      notes: notes.slice(0, FIRST_SCREEN_LIMIT).map((note) => ({
-        id: note.id, title: note.title, excerpt: note.excerpt, updatedAt: note.updatedAt, kind: note.kind,
-      })),
-      hubs,
-      stale: stale.map(card => ({ id: card.id, title: card.title, updatedAt: card.updatedAt })),
-      riddles: riddles.map(riddle => ({ aTitle: riddle.aTitle, bTitle: riddle.bTitle, shared: riddle.shared })),
-      intake: stats.intake,
-    })
+    return renderListFirstScreen(await readListScreen(agent, owner, port))
   } catch (error: unknown) {
     return `首屏读取失败：${error instanceof Error ? error.message : String(error)}。重开本页 URL 即可重取；也可用 list_notes 自行取列表。`
+  }
+}
+
+/** 归属未知时的空列表首屏形状：如实陈述，不编造数据。 / The empty list screen for an unknown owner: stated honestly, nothing faked. */
+function emptyListScreen(): NotebookListFirstScreen {
+  return {
+    available: false, owner: null, personName: null, notes: [], hubs: [], stale: [], riddles: [],
+    intake: { fleet: [], overdue: [] },
+  }
+}
+
+/** 一次读完某人的盒并铸成首屏快照（读半边，失败由调用方翻译）。 / Read one person's box once and mint the snapshot (the read half; the caller translates failures). */
+async function readListScreen(agent: Agent, owner: string, port: NotebookToolsPort): Promise<NotebookListFirstScreen> {
+  const [notes, hubs, stale, riddles, stats] = await Promise.all([
+    port.list(owner), port.hubs(owner), port.stale(owner), port.riddles(owner), port.stats(owner),
+  ])
+  return {
+    available: true,
+    owner,
+    personName: (await personNameOf(agent, owner)) ?? null,
+    notes: notes.slice(0, FIRST_SCREEN_LIMIT).map((note) => ({
+      id: note.id, title: note.title, excerpt: note.excerpt, updatedAt: note.updatedAt, kind: note.kind,
+    })),
+    hubs,
+    stale: stale.map(card => ({ id: card.id, title: card.title, updatedAt: card.updatedAt })),
+    riddles: riddles.map(riddle => ({ aTitle: riddle.aTitle, bTitle: riddle.bTitle, shared: riddle.shared })),
+    intake: stats.intake,
   }
 }
 

@@ -24,7 +24,7 @@ import type { Draft } from './editor.tsx'
 import type { NoteKind, NoteView, NotebookPanelInjected, NotebookSnapshot } from './remote.ts'
 import type { NotebookKey } from './locales.ts'
 import {
-  applyNoteSelection, applySelectionReset, promoteCard, removeCardById, removeCurrent, saveCurrent,
+  applyNoteSelection, applySelectionReset, claimBoxTo, promoteCard, removeCardById, removeCurrent, saveCurrent,
 } from './view-atoms.ts'
 
 /** Everything the page body needs, with the inject face already resolved. */
@@ -62,6 +62,14 @@ export interface NotebookView {
   promoteCard(id: string): Promise<void>
   /** Remove one card by id — the intake dock's confirmed trash. 按 id 删除一张卡——进料口确认过的「扔」。 */
   removeCard(id: string): Promise<void>
+  /**
+   * Claim the selected legacy box to one person, then show that person's box.
+   * A legacy box is read-only, so this is its only way back to writable.
+   * Resolves false when the Host refused (a title collision, say).
+   * 把选中的历史盒认领到一个人，然后显示那个人的盒。历史盒只读，因此这是它回到可写的
+   * 唯一途径。宿主拒绝时（例如标题撞车）解析为 false。
+   */
+  claimTo(personId: string): Promise<boolean>
 }
 
 /** A different owner means a different notebook: drop the old draft first.
@@ -172,6 +180,15 @@ function writeHandlers(atoms: Parameters<typeof applyNoteSelection>[0], openNote
 }
 
 /**
+ * 转移组处理器：认领历史盒到一个人（历史盒唯一的写入途径）。
+ * The transfer handlers: claim a legacy box to one person (a legacy box's only
+ * way back to writable).
+ */
+function claimHandlers(atoms: Parameters<typeof applyNoteSelection>[0]): Pick<NotebookView, 'claimTo'> {
+  return { claimTo: (personId: string): Promise<boolean> => claimBoxTo(atoms, personId) }
+}
+
+/**
  * 由状态原子铸出页面处理器；纯工厂，不含任何 hook。
  * Mint the page handlers from the state atoms; a pure factory with no hooks.
  */
@@ -186,6 +203,7 @@ function createNotebookHandlers(atoms: Parameters<typeof applyNoteSelection>[0])
     busy: atoms.busy, error: atoms.error, notice: atoms.notice, confirmDelete: atoms.confirmDelete,
     ...navigationHandlers(atoms, openNote, resetAll),
     ...writeHandlers(atoms, openNote),
+    ...claimHandlers(atoms),
   }
 }
 

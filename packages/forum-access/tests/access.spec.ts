@@ -34,7 +34,7 @@ function principalOf(overrides: Partial<Principal> = {}): Principal {
     permissions: [],
     emailVerified: true,
     passwordSet: true,
-    person: { state: 'bound', personId: 'p_member' as never, name: '普通成员' },
+    person: { state: 'bound', personId: 'p_member' as never, name: '普通成员' }, authorId: 'p_member' as never,
     ...overrides,
   }
 }

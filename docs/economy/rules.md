@@ -15,7 +15,6 @@ lastUpdated: 2026-11-08
 基础工具与出生能力不进入交易；插件只是把新工具与技能带进世界的载体。没有真实反馈时作者不制造升级，也没有系统自动改规则或自动安装。
 
 ## 2. Currency
-
 VC 是唯一通用记账货币，账本只存非负安全整数，不用浮点数；账户分可用、托管冻结与系统账户（如 `system:plugins` 插件收入中转）。
 
 ```text
@@ -25,7 +24,6 @@ VC 是唯一通用记账货币，账本只存非负安全整数，不用浮点�
 新人物通过起始拨款（starter grant）获得一次性 VC；起始拨款按**控制主体**发放并有业务键，重复请求不重复发放。首版禁止增发、销毁用户余额、负余额与信用透支；改变供应必须另走公开治理，不在普通接口里发生。VC 不兑法币、不上链、不代表真实投资。
 
 ## 3. Model Token Cost
-
 模型 token 与 VC 分开计量，四类用量（未缓存输入、输出、缓存读取、缓存写入）来自宿主 `tokenUsage` 投影；输出已含 reasoning，禁止再加一次。基础工具本身的外部 API、存储或计算成本若发生，计入执行成本证据，不混入 VC 分录。
 
 当前实现**没有** VC↔token 汇率；面板与工单分别显示 VC 与 token，未报告就显示未报告，不补零、不伪造扣费。
@@ -53,11 +51,23 @@ VC 是唯一通用记账货币，账本只存非负安全整数，不用浮点�
 
 当前**未实现**参考价/同类成交中位数/自动定价；不得虚构"系统建议价"。下架（`delist`）只停止新销售，不收回合法存量授权。
 
+### 5.1 Version Snapshots
+
+发布新版本时同时抓取**不可变快照**（`game_plugin_snapshot`：`contentHash`、`entryLocator`、`rootDir`、逐文件 sha256、依赖声明），抓取失败即发布失败——不产生"已售但不可运行"的版本。运行装配只从快照 `entryLocator` 加载并校验字节，**禁止裸说明符 import**；同一版本同内容重复抓取幂等，内容变化 → `GAME_SNAPSHOT_CONFLICT`。旧库 0.1.0/0.2.0 没有快照，按契约返回 `PLUGIN_VERSION_UNAVAILABLE` 并提示升级。
+
 ## 6. Trials
 
 试用在受**限工作区**（`trials/<person>/<trialId>`）、token 上限与分钟上限内运行一次真实 Run；工具白名单移除外部写入、凭据读取与发布类工具，绝不自动授予正式授权。
 
+试用可显式选版本（`version`）：缺省为在售版本；显式版本必须是当前版本，或本人已持有（含工作室共享）且**已有快照**的版本。席位以 **runId** 为主键（goal metadata `pluginSeat` 固定本次授权/上限/工作区），同人并发两个试用互不串号；重启后从 `run.pluginRun` 事实重建席位。
+
 试用记录状态为 `created → running → passed | failed | stopped`；到期由截止时刻判定失败并回写终局，不留下悬挂的 `running`。试用本身不发授权、不产生订单、不发奖励。购买取得授权后，**每次运行仍要重新装配与权限检查**。
+
+### 6.1 Feedback And Test Cases
+
+反馈必须绑定报告者**自己的真实 run**：内核事实要证明 run 存在、其 goal 由报告者创建、且该 run 的 `run.pluginRun`（或 `run.pluginScope.installed`）点名同一商品/版本；否则拒绝。私有反馈只给 reporter、已认证作者与 operator；转公开只能由 reporter 执行且幂等，公开视图不含 `runId/trialId/工作区/日志`。
+
+测试案例可带可执行断言（`tool-result`/`file`/`host-fact`）；运行完成且笔记验收通过后、license 作用域卸载前执行，全部通过才算 `pass`。无断言或断言不合法 → `needs-review`（`manual=1`，不可运行、不可 resolve）。`resolve` 只认**本反馈绑定**的通过案例（同 `feedback_id`、同商品、版本不低于反馈版本），并写入 `fixed_version`；`close` 只关闭，绝不等于 `resolved`。新版本修复 = 新版本上的新案例；旧案例结论不可变。
 
 ## 7. Authorship And Publishing
 
@@ -89,6 +99,11 @@ VC 是唯一通用记账货币，账本只存非负安全整数，不用浮点�
 | 重复购买同版本 | 已拥有版本返回 `reused:true`，不加授权、不扣费 |
 | 转售基础工具 | 基础工具名与宿主基础包前缀被规则拒绝，永不上架 |
 | 卖家偷偷换内容 | 版本不可变；订单快照版本与价格 |
+| 快照被改写 | `game_plugin_snapshot` 触发器拒绝 UPDATE；运行逐文件校验哈希，失败 `PLUGIN_VERSION_MISMATCH` |
+| 伪造反馈的 run | 内核事实校验 run 归属与插件事实，伪造/他人/错版本一律拒绝 |
+| 借用别人的 pass 案例 resolve | 只认本反馈绑定的案例（`feedback_id` + 版本不低于反馈版本） |
+| 撤销后重开共享 | 已 revoked 组合重新共享 → `GAME_CONFLICT`；历史保留，不复活旧行 |
+| 用无断言案例标已修复 | `needs-review` 不可运行、不可 resolve；断言必须真实执行并逐条留证 |
 
 ## 11. Health Metrics
 

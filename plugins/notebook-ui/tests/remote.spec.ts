@@ -39,7 +39,7 @@ function requestSchema(endpoint: string) {
 }
 
 describe('notebook remote contract / 记事本远端约定', () => {
-  it('publishes the eleven endpoints under the notebook service', () => {
+  it('publishes the twelve endpoints under the notebook service', () => {
     expect(notebookRemote.package).toBe('@veren/notebook')
     const endpoints = notebookRemote.descriptors
       .map(entry => `${entry.namespace}/${entry.method}`)
@@ -47,6 +47,7 @@ describe('notebook remote contract / 记事本远端约定', () => {
     expect(endpoints).toEqual([
       'notebook/boxGraph',
       'notebook/cardLinks',
+      'notebook/claimOwner',
       'notebook/create',
       'notebook/deleteNote',
       'notebook/exportAll',

@@ -57,7 +57,7 @@ const FIND_SCHEMA = {
 export function buildNotebookBacklinksDefinition(ctx: Context, port: () => NotebookToolsPort): ToolDefinition {
   return defineTool({
     name: 'list_backlinks',
-    description: 'List the cards of the caller preset\u2019s card box that link to one card \u2014 the box '
+    description: 'List the cards of the caller person\u2019s card box that link to one card \u2014 the box '
       + 'answering back. Read these before rewriting or deleting a card, and after writing one, to place the '
       + 'idea in its neighborhood. Parameters: id.',
     parameters: {
@@ -74,7 +74,7 @@ export function buildNotebookBacklinksDefinition(ctx: Context, port: () => Noteb
 export function buildNotebookHubsDefinition(ctx: Context, port: () => NotebookToolsPort): ToolDefinition {
   return defineTool({
     name: 'list_hubs',
-    description: 'List the most-linked cards of the caller preset\u2019s card box \u2014 its entry points. '
+    description: 'List the most-linked cards of the caller person\u2019s card box \u2014 its entry points. '
       + 'Start a tour of the box here when re-entering it after a break. Parameters: none.',
     parameters: {},
     output: { schema: HUBS_SCHEMA, render: renderValue },
@@ -97,7 +97,7 @@ const STATS_SCHEMA = {
 export function buildNotebookStatsDefinition(ctx: Context, port: () => NotebookToolsPort): ToolDefinition {
   return defineTool({
     name: 'box_stats',
-    description: 'Read the caller preset\u2019s box breathing readout \u2014 the flywheel\u2019s numbers: card '
+    description: 'Read the caller person\u2019s box breathing readout \u2014 the flywheel\u2019s numbers: card '
       + 'counts per kind (fleeting/permanent/project), link density over the graph citizens, the intake queue '
       + '(every fleeting card plus the overdue ones to process first), and the 7-day lifecycle rates (captured, '
       + 'promoted, trashed, archived, riddles closed). Consult it when deciding what the box needs next; a box '
@@ -114,7 +114,7 @@ export function buildNotebookStatsDefinition(ctx: Context, port: () => NotebookT
 export function buildNotebookFindDefinition(ctx: Context, port: () => NotebookToolsPort): ToolDefinition {
   return defineTool({
     name: 'find_cards',
-    description: 'Find the caller preset\u2019s cards whose TITLE contains a fragment \u2014 titles are link '
+    description: 'Find the caller person\u2019s cards whose TITLE contains a fragment \u2014 titles are link '
       + 'addresses, so this is the cheap way to locate an older card, survey a topic by its title prefix, or '
       + 'check for a near-duplicate title before writing. Exact contains-match (case- and normalization-'
       + 'sensitive, never fuzzy), newest first, at most 20 rows. Parameters: query.',

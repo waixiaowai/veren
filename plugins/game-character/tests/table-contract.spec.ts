@@ -12,14 +12,15 @@
 import { describe, expect, it } from 'vitest'
 import { DataSource } from '@veren/orm'
 import '../../../packages/orm/src/driver/sqlite.ts'
-import { CHARACTER_ENTITIES, JournalSchema, WalletAccountSchema } from '../src/entities.ts'
+import { CHARACTER_ENTITIES, JournalSchema, StudioLicenseSchema, WalletAccountSchema } from '../src/entities.ts'
 import {
-  JOURNAL_COLUMNS, JOURNAL_LEGACY_INDEX, JOURNAL_SCOPE_INDEX, JOURNAL_TABLE, WALLET_ACCOUNTS_TABLE,
+  JOURNAL_COLUMNS, JOURNAL_LEGACY_INDEX, JOURNAL_SCOPE_INDEX, JOURNAL_TABLE, STUDIO_LICENSE_TABLE, WALLET_ACCOUNTS_TABLE,
 } from '../src/table-contract.ts'
 
 /** The retired tables that must never return to the synchronised entity list. 绝不能再回到同步实体清单的退役表。 */
 const RETIRED_TABLES = [
-  'game_equipment', 'game_inventory', 'game_listings', 'game_studio_assets', 'game_skills', 'game_craft_cooldowns',
+  'game_equipment', 'game_inventory', 'game_listings', 'game_studio_assets', 'game_studio_capabilities',
+  'game_skills', 'game_craft_cooldowns',
 ] as const
 
 /** Open one in-memory source carrying the real character entities. 打开一个带真实角色实体的内存源。 */
@@ -42,6 +43,11 @@ describe('table contract', () => {
       expect(scoped?.properties).toEqual([JOURNAL_COLUMNS.scope, JOURNAL_COLUMNS.businessKey])
       expect(JOURNAL_LEGACY_INDEX).not.toBe(JOURNAL_SCOPE_INDEX)
       expect(source.getMetadata(WalletAccountSchema).tableName).toBe(WALLET_ACCOUNTS_TABLE)
+      expect(source.getMetadata(StudioLicenseSchema).tableName).toBe(STUDIO_LICENSE_TABLE)
+      const licenseMetadata = source.getMetadata(StudioLicenseSchema)
+      const combo = [...licenseMetadata.indices, ...licenseMetadata.uniques].find(index => index.name === 'game_studio_license_combo_uq')
+      expect(combo?.unique).toBe(true)
+      expect(combo?.properties).toEqual(['studio_id', 'offer_name', 'version'])
     } finally {
       await source.destroy()
     }

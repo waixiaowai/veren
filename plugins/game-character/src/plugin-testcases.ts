@@ -1,31 +1,32 @@
 /**
- * Test cases: a reproducible case that proves a fix. The offer author or the reporter of the
- * related feedback may write one, and every case names the exact offer version it runs against;
- * only the verified author may start that run, through the real runner port (503 without it) in
- * an isolated workspace. A case created without executable assertions lands as `needs-review`
- * with `manual=1`: it can neither run nor prove a fix until a human writes real assertions. The
- * status is written only from the runner's terminal callback: completed -> pass, failed -> fail,
- * stopped -> back to draft, needs-review -> manual review.
+ * Test-case commands: a reproducible case that proves a fix. The offer author or the reporter of
+ * the related feedback may write one, and every case names the exact offer version it runs
+ * against; only the verified author may start that run, through the real runner port (503 without
+ * it) in an isolated workspace. A case created without executable assertions lands as
+ * `needs-review` with `manual=1`: it can neither run nor prove a fix until a human writes real
+ * assertions. The status is written only from the runner's terminal callback: completed -> pass,
+ * failed -> fail, stopped -> back to draft, needs-review -> manual review.
  *
- * 测试案例：证明修复的可复现案例。商品作者或相关反馈的报告者可编写，每个案例点名它运行的确切商品版本；只有已认证
- * 作者能经真实运行器端口启动该运行（未接即 503），并在隔离工作区执行。未带可执行断言的案例落为 `needs-review`
- * 且 `manual=1`：在人工补上真实断言前既不可运行也不可证明修复。状态只由运行器终局回调写入：completed→pass、
- * failed→fail、stopped→回 draft、needs-review→人工复核。
+ * 测试案例命令：证明修复的可复现案例。商品作者或相关反馈的报告者可编写，每个案例点名它运行的确切商品版本；只有
+ * 已认证作者能经真实运行器端口启动该运行（未接即 503），并在隔离工作区执行。未带可执行断言的案例落为
+ * `needs-review` 且 `manual=1`：在人工补上真实断言前既不可运行也不可证明修复。状态只由运行器终局回调写入：
+ * completed→pass、failed→fail、stopped→回 draft、needs-review→人工复核。
  *
  * @module @veren/game-character/plugin-testcases
  */
 
 import type { EntityManager } from '@veren/orm'
-import {
-  assertionsAreMachineCheckable, parseAssertions, type TestCaseAssertion,
-} from '@veren/game-domain'
 import { PluginTestCaseSchema, type PluginTestCaseEntity } from './entities.ts'
 import { refuse, requireText } from './errors.ts'
 import { readOffer } from './plugin-drafts.ts'
 import { requireVerifiedAuthor } from './plugin-claims.ts'
 import { feedbackOf } from './plugin-feedback.ts'
+import { parsedAssertionsOf, testCaseViewOf, type TestCaseInput, type TestCaseView } from './plugin-testcase-model.ts'
 import { runnerInputOf, type TrialRunnerPort } from './plugin-run-port.ts'
 import type { AtomicWriter } from './tx.ts'
+
+export type { TestCaseInput, TestCaseView } from './plugin-testcase-model.ts'
+export { testCaseViewOf } from './plugin-testcase-model.ts'
 
 /** The dependencies test-case commands need. 测试案例命令所需的依赖。 */
 export interface PluginTestCaseDeps {
@@ -33,17 +34,6 @@ export interface PluginTestCaseDeps {
   readonly now: () => number
   readonly newId: (prefix: string) => string
   readonly runner?: TrialRunnerPort
-}
-
-/** What one case declares. 一个测试案例声明的内容。 */
-export interface TestCaseInput {
-  readonly offerName: string
-  readonly version: string
-  readonly feedbackId?: string
-  readonly steps: string
-  readonly expected: string
-  /** Executable assertions as an array or a JSON string; absent means a manual needs-review case. 可执行断言（数组或 JSON 字符串）；缺失即人工复核案例。 */
-  readonly assertions?: unknown
 }
 
 /**
@@ -65,43 +55,6 @@ export interface TestCaseOutcome {
   readonly actual?: string
   readonly evidence: readonly string[]
   readonly failureLog?: string
-}
-
-/** One test case as callers read it. 调用方读到的测试案例。 */
-export interface TestCaseView {
-  readonly id: string
-  readonly offerName: string
-  readonly version: string
-  readonly feedbackId: string
-  readonly authorPerson: string
-  readonly steps: string
-  readonly expected: string
-  readonly actual: string
-  readonly assertions: readonly TestCaseAssertion[]
-  readonly manual: boolean
-  readonly status: string
-  readonly runId: string
-  readonly goalId: string
-  readonly createTime: number
-}
-
-/** Map one case row onto its view; stored assertions are re-parsed and a broken row reads as none. 把案例行映射为视图；存储断言重新解析，坏行读作无断言。 */
-export function testCaseViewOf(row: PluginTestCaseEntity): TestCaseView {
-  return {
-    id: row.id, offerName: row.offer_name, version: row.version, feedbackId: row.feedback_id,
-    authorPerson: row.author_person, steps: row.steps, expected: row.expected, actual: row.actual,
-    assertions: storedAssertionsOf(row.assertions_json), manual: Number(row.manual) === 1,
-    status: row.status, runId: row.run_id, goalId: row.goal_id, createTime: Number(row.create_time),
-  }
-}
-
-/** Parse stored assertion JSON, reading a broken row as no assertions. 解析存储断言 JSON，坏行读作无断言。 */
-function storedAssertionsOf(text: string): readonly TestCaseAssertion[] {
-  try {
-    return parseAssertions(JSON.parse(text) as unknown)
-  } catch {
-    return []
-  }
 }
 
 /** Read one case row. 读一行案例。 */
@@ -126,41 +79,7 @@ async function mayWriteCase(manager: EntityManager, actor: string, input: TestCa
   }
 }
 
-/** The stored shape of one case's assertions plus whether it is a manual case. 一个案例断言的存储形状以及它是否为人工案例。 */
-interface ParsedCaseAssertions {
-  readonly assertions: readonly TestCaseAssertion[]
-  readonly assertionsJson: string
-  readonly status: 'draft' | 'needs-review'
-  readonly manual: number
-}
-
-/** Parse the declared assertions: absent means needs-review, malformed means 422. 解析声明的断言：缺失即 needs-review，非法即 422。 */
-function parsedAssertionsOf(input: TestCaseInput): ParsedCaseAssertions {
-  if (input.assertions === undefined) {
-    return { assertions: [], assertionsJson: '[]', status: 'needs-review', manual: 1 }
-  }
-  const declared = input.assertions
-  let value: unknown = declared
-  if (typeof declared === 'string') {
-    try {
-      value = JSON.parse(declared) as unknown
-    } catch {
-      throw refuse('GAME_INVALID_INPUT', 'assertions must be a JSON array when sent as a string', { field: 'assertions' })
-    }
-  }
-  let assertions: readonly TestCaseAssertion[]
-  try {
-    assertions = parseAssertions(value)
-  } catch (error: unknown) {
-    throw refuse('GAME_INVALID_INPUT', error instanceof Error ? error.message : 'invalid assertions', { field: 'assertions' })
-  }
-  if (!assertionsAreMachineCheckable(assertions)) {
-    throw refuse('GAME_INVALID_INPUT', 'a test case needs at least one machine-checkable assertion', { field: 'assertions' })
-  }
-  return { assertions, assertionsJson: JSON.stringify(assertions), status: 'draft', manual: 0 }
-}
-
-/** Refuse a second case for the same feedback and version; the unique index backs this too. 拒绝同一反馈同一版本的第二案例；唯一索引同样兜底。 */
+/** Refuse a second case for the same feedback and version; the partial unique index backs this too. 拒绝同一反馈同一版本的第二案例；部分唯一索引同样兜底。 */
 async function assertUniqueCase(manager: EntityManager, feedbackId: string, version: string): Promise<void> {
   if (feedbackId === '') return
   const rows = await manager.getRepository(PluginTestCaseSchema).findBy({ feedback_id: feedbackId, version })

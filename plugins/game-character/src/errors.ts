@@ -29,6 +29,10 @@ export type GameErrorCode =
   | 'GAME_PLAN_UNAVAILABLE'
   /** No real-run runner port is wired, so a trial or test-case run cannot be started honestly. 未接真实运行端口，试用/测试案例无法诚实启动。 */
   | 'GAME_TRIAL_UNAVAILABLE'
+  /** The plugin package a version names cannot be resolved in this host, or its version disagrees. 版本点名的插件包在本宿主无法解析，或版本不一致。 */
+  | 'GAME_SNAPSHOT_UNAVAILABLE'
+  /** The same offer version already has a snapshot with different content. 同一商品版本已有内容不同的快照。 */
+  | 'GAME_SNAPSHOT_CONFLICT'
 
 /** The HTTP status each code answers with. 每个错误码对应的 HTTP 状态。 */
 const STATUS: Readonly<Record<GameErrorCode, number>> = {
@@ -48,6 +52,8 @@ const STATUS: Readonly<Record<GameErrorCode, number>> = {
   GAME_IDENTITY_UNAVAILABLE: 503,
   GAME_PLAN_UNAVAILABLE: 503,
   GAME_TRIAL_UNAVAILABLE: 503,
+  GAME_SNAPSHOT_UNAVAILABLE: 422,
+  GAME_SNAPSHOT_CONFLICT: 409,
 }
 
 /** One refusal that survives serialization. 一个可跨序列化保留的拒绝。 */
@@ -57,7 +63,7 @@ export class GameError extends Error {
    * @param message - the human-readable reason.
    * @param details - machine-readable facts, such as the conflicting key.
    */
-  constructor(readonly code: GameErrorCode, message: string, readonly details: Readonly<Record<string, string>> = {}) {
+  constructor(readonly code: GameErrorCode, message: string, readonly details: Readonly<Record<string, unknown>> = {}) {
     super(message)
     this.name = 'GameError'
   }
@@ -69,7 +75,7 @@ export class GameError extends Error {
 }
 
 /** Build one refusal with a stable code. 用稳定错误码构造一个拒绝。 */
-export function refuse(code: GameErrorCode, message: string, details: Readonly<Record<string, string>> = {}): GameError {
+export function refuse(code: GameErrorCode, message: string, details: Readonly<Record<string, unknown>> = {}): GameError {
   return new GameError(code, message, details)
 }
 

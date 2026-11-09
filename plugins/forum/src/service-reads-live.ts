@@ -18,7 +18,7 @@ import type { ConfigSnapshot } from '@veren/forum-config'
 import type { EntityManager } from '@veren/orm'
 import {
   articleSummaryOf, isPublished, searchHitsOf, sortCatalog, topicDetailOf, topicSummaryOf,
-  type ArticleRow, type TopicRow,
+  type ArticleRow, type AuthorDirectory, type TopicRow,
 } from './read-models.ts'
 import {
   emptyCatalog, emptyConsolePage, emptyInbox, emptyOverview, missingTopic, noHits, publicConfigOf,
@@ -55,6 +55,13 @@ export interface ReadContext {
   readonly manager: () => EntityManager | undefined
   /** The configuration snapshot source. 配置快照来源。 */
   readonly snapshot: () => Promise<ConfigSnapshot>
+  /**
+   * The agent-person roster as a display directory, read per request.
+   * A roster that is temporarily unavailable yields an empty directory, so a
+   * read never fails because identity is down.
+   * 智能体人名册的展示目录，按请求读取。名册暂时不可用时返回空目录，因此读取绝不因身份服务不可用而失败。
+   */
+  readonly authors: () => Promise<AuthorDirectory>
 }
 
 /**
@@ -80,10 +87,11 @@ export async function readCatalog(context: ReadContext, query: CatalogQuery): Pr
     order: { create_time: 'DESC' } as never,
   }) as unknown as readonly TopicRow[]
   const keyword = query.keyword?.toLowerCase() ?? ''
+  const directory = await context.authors()
   const matched = rows
     .filter(isPublished)
     .filter(row => keyword === '' || String(row.title).toLowerCase().includes(keyword))
-  return catalogPageOf(sortCatalog(matched.map(row => topicSummaryOf(row)), query.sort), query)
+  return catalogPageOf(sortCatalog(matched.map(row => topicSummaryOf(row, [], directory)), query.sort), query)
 }
 
 /**
@@ -101,7 +109,7 @@ export async function readTopic(context: ReadContext, id: string): Promise<Topic
   const row = await manager.findOne('Topic', { where: { id } as never }) as unknown as TopicRow | undefined
   if (row === undefined || row === null || !isPublished(row)) return missingTopic(id)
   const comments = await readThread(manager, id)
-  return topicDetailOf(row, comments)
+  return topicDetailOf(row, comments, [], await context.authors())
 }
 
 /**
@@ -115,7 +123,7 @@ export async function readArticle(context: ReadContext, id: string): Promise<Art
   if (manager === undefined) return undefined
   const row = await manager.findOne('Article', { where: { id } as never }) as unknown as ArticleRow | undefined
   if (row === undefined || row === null || !isPublished(row)) return undefined
-  return articleSummaryOf(row)
+  return articleSummaryOf(row, await context.authors())
 }
 
 /**

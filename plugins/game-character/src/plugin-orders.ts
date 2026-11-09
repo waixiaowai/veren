@@ -9,7 +9,7 @@
  * @module @veren/game-character/plugin-orders
  */
 
-import { fingerprintOf } from '@veren/game-domain'
+import { fingerprintOf, type SharedLicenseOrigin } from '@veren/game-domain'
 import type { EntityManager } from '@veren/orm'
 import { PluginLicenseSchema, PluginOfferSchema, PluginOrderSchema, type PluginLicenseEntity, type PluginOrderEntity } from './entities.ts'
 import { refuse } from './errors.ts'
@@ -17,6 +17,7 @@ import { readOffer, readVersion } from './plugin-drafts.ts'
 import { requireVerifiedAuthor } from './plugin-claims.ts'
 import { onSale, policyOfOfferRow } from './plugin-publishing.ts'
 import { policyJsonOf, upgradeIsFree } from './plugin-rules.ts'
+import { sharedGrantsFor } from './studio-licenses.ts'
 import { SYSTEM_ACCOUNTS } from './wallet.ts'
 import type { AtomicWriter } from './tx.ts'
 
@@ -54,6 +55,8 @@ export interface LicenseGrant {
   readonly scope: LicenseScope
   readonly orderId: string
   readonly createTime: number
+  /** Where a studio-shared licence came from; absent on a personal grant. 工作室共享授权的来源；个人授权上没有。 */
+  readonly sharedFrom?: SharedLicenseOrigin
 }
 /** What one purchase returned. 一次购买返回的内容。 */
 export interface PluginPurchaseResult {
@@ -201,7 +204,7 @@ async function existingOrderView(manager: EntityManager, license: PluginLicenseE
     priceVc: 0, authorPerson: '', status: 'granted', createTime: Number(license.create_time),
   }
 }
-/** List one person's effective licenses, newest first: a suspended offer is isolated and not granted to runs, a delisted one still is. 列出某人的有效授权，新的在前：已隔离商品不参与运行，已下架商品仍然有效。 */
+/** List one person's effective licenses, newest first: a suspended offer is isolated and not granted to runs, a delisted one still is. The list also carries the active studio grants of every studio the person currently belongs to, each with its provenance; a combination the person already owns personally is not repeated. 列出某人的有效授权，新的在前：已隔离商品不参与运行，已下架商品仍然有效。列表还带上此人当前所属各工作室的 active 共享（含来源）；个人已拥有的同一组合不重复出现。 */
 export async function licensesOf(deps: PluginOrderDeps, personId: string): Promise<readonly LicenseGrant[]> {
   const manager = deps.writer.source.manager
   const rows = await manager.getRepository(PluginLicenseSchema).findBy({ person_id: personId })
@@ -210,6 +213,16 @@ export async function licensesOf(deps: PluginOrderDeps, personId: string): Promi
     const offer = await readOffer(manager, row.offer_name)
     if (offer !== undefined && offer.status === 'suspended') continue
     grants.push(licenseViewOf(row))
+  }
+  const owned = new Set(grants.map(grant => `${grant.offerName}@${grant.version}`))
+  for (const { grant, source } of await sharedGrantsFor(deps.writer, personId)) {
+    const key = `${grant.offer_name}@${grant.version}`
+    if (owned.has(key)) continue
+    owned.add(key)
+    grants.push({
+      ...licenseViewOf(source), personId, createTime: Number(grant.create_time),
+      sharedFrom: { studioId: grant.studio_id, grantId: grant.id, sourceLicenseId: grant.source_license_id },
+    })
   }
   return grants.sort((left, right) => right.createTime - left.createTime)
 }

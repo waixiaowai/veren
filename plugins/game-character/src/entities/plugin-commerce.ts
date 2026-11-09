@@ -53,7 +53,8 @@ export const PluginOrderSchema = new EntitySchema<PluginOrderEntity>({
     status: { type: 'varchar', length: 16 },
     create_time: { type: 'bigint', default: 0 },
   },
-  indices: [
+  indices: [],
+  uniques: [
     { name: 'game_order_business_uq', columns: ['business_key'], unique: true },
   ],
 })
@@ -84,7 +85,8 @@ export const PluginLicenseSchema = new EntitySchema<PluginLicenseEntity>({
     scope_json: { type: 'text', default: '{}' },
     create_time: { type: 'bigint', default: 0 },
   },
-  indices: [
+  indices: [],
+  uniques: [
     { name: 'game_license_version_uq', columns: ['person_id', 'offer_name', 'version'], unique: true },
   ],
 })
@@ -185,6 +187,8 @@ export const PluginFeedbackSchema = new EntitySchema<PluginFeedbackEntity>({
   },
   indices: [
     { name: 'game_feedback_offer', columns: ['offer_name', 'version'] },
+  ],
+  uniques: [
     { name: 'game_feedback_run_uq', columns: ['offer_name', 'version', 'reporter', 'run_id'], unique: true },
   ],
 })

@@ -5,9 +5,16 @@
  * the command refuses with 503 instead of inventing an id; the finished trial never becomes a
  * license or an order, and the runner reports the outcome through a callback that applies once.
  *
+ * Every read that resolves the version — the storefront row, the buyer's licenses and the stored
+ * snapshot — happens before the booking transaction, so the transaction only inserts one row and
+ * two concurrent trials can never nest a second BEGIN on the single SQLite connection.
+ *
  * 试用：一次受限的真实运行，让人在购买前判断商品。角色侧登记受限条款（token 预算、分钟、隔离工作区、工具
  * 白名单），再向注入的 `TrialRunnerPort` 请求真实 run 与 goal。没有该端口就以 503 拒绝而不是编造 id；试用结束
  * 绝不变成授权或订单，运行器通过回调回报结果且每个试用只生效一次。
+ *
+ * 解析版本所需的一切读取——在售行、买家授权与已存快照——都在登记事务之前完成，因此事务只插入一行，两个并发
+ * 试用绝不可能在单条 SQLite 连接上嵌套第二个 BEGIN。
  *
  * @module @veren/game-character/plugin-trials
  */
@@ -15,28 +22,17 @@
 import type { EntityManager } from '@veren/orm'
 import { PluginTrialSchema, PluginVersionSchema, type PluginTrialEntity } from './entities.ts'
 import { refuse } from './errors.ts'
-import { readOffer } from './plugin-drafts.ts'
-import { currentVersionWithin, onSale } from './plugin-publishing.ts'
-import { BASE_TOOL_NAMES } from './plugin-rules.ts'
+import { readOffer, readVersion } from './plugin-drafts.ts'
+import type { LicenseGrant } from './plugin-orders.ts'
+import { onSale } from './plugin-publishing.ts'
 import { runnerInputOf, type TrialRunnerPort } from './plugin-run-port.ts'
+import type { PluginSnapshotPort } from './plugin-snapshot-store.ts'
+import { trialLimitsOf, trialViewOf, type TrialLimits, type TrialView } from './plugin-trial-model.ts'
 import type { AtomicWriter } from './tx.ts'
 
 export type { PluginRunKind, TrialRunnerInput, TrialRunnerPort } from './plugin-run-port.ts'
-
-/** The base tools a trial may always use because every preset owns them. 试用始终可用的基础工具，因为每个 preset 都拥有。 */
-const TRIAL_SAFE_TOOLS: readonly string[] = ['read', 'write', 'edit', 'glob', 'grep', 'todo_write']
-
-/** Tool-name fragments a trial never gets: publishing, credentials, external writes. 试用绝不获得的工具名片段：发布、凭据、外部写入。 */
-const TRIAL_DENIED_FRAGMENTS: readonly string[] = ['publish', 'credential', 'secret', 'external', 'deploy', 'web_fetch']
-
-/** The bounded terms of one trial. 一次试用的受限条款。 */
-export interface TrialLimits {
-  readonly tokens: number
-  readonly minutes: number
-  /** The isolated workspace root of this trial. 本次试用的隔离工作区根。 */
-  readonly workspace: string
-  readonly tools: readonly string[]
-}
+export { trialLimitsOf, trialViewOf } from './plugin-trial-model.ts'
+export type { TrialLimits, TrialView } from './plugin-trial-model.ts'
 
 /** What the runner reports when a trial run reaches a terminal state. 试用运行到达终局时运行器回报的内容。 */
 export interface TrialOutcome {
@@ -49,35 +45,16 @@ export interface TrialOutcome {
   readonly failureLog?: string
 }
 
-/** One trial as callers read it. 调用方读到的试用。 */
-export interface TrialView {
-  readonly id: string
-  readonly personId: string
-  readonly offerName: string
-  readonly version: string
-  readonly runId: string
-  readonly goalId: string
-  readonly workspace: string
-  readonly status: string
-  readonly tokens: number
-  readonly durationMs: number
-}
-
 /** The dependencies trial commands need. 试用命令所需的依赖。 */
 export interface PluginTrialDeps {
   readonly writer: AtomicWriter
   readonly now: () => number
   readonly newId: (prefix: string) => string
   readonly runner?: TrialRunnerPort
-}
-
-/** Map one trial row onto its view. 把试用行映射为视图。 */
-export function trialViewOf(row: PluginTrialEntity): TrialView {
-  return {
-    id: row.id, personId: row.person_id, offerName: row.offer_name, version: row.version,
-    runId: row.run_id, goalId: row.goal_id, workspace: row.workspace, status: row.status,
-    tokens: Number(row.tokens), durationMs: Number(row.duration_ms),
-  }
+  /** The effective licenses of a person, including studio-shared grants, used to allow an owned old version. 某人的有效授权（含工作室共享），用于允许已持有的旧版本。 */
+  readonly licensesOf?: (personId: string) => Promise<readonly LicenseGrant[]>
+  /** The snapshot store; an explicit version without a stored snapshot is refused. 快照存储；显式版本缺快照即拒绝。 */
+  readonly snapshots?: PluginSnapshotPort
 }
 
 /** Read one trial row. 读一行试用。 */
@@ -85,48 +62,101 @@ async function trialOf(manager: EntityManager, trialId: string): Promise<PluginT
   return await manager.getRepository(PluginTrialSchema).findOneBy({ id: trialId })
 }
 
-/**
- * Compute the limited terms of one trial from the offer policy and the declared tools.
- * 从商品政策与声明工具计算一次试用的受限条款。
- * @param trialTokens - the token budget cap.
- * @param trialMinutes - the wall-clock cap.
- * @param declaredTools - the tools the version declares.
- * @param personId - whose workspace the trial runs in.
- * @param trialId - the trial whose isolated directory this is.
- * @returns the bounded terms, with dangerous tools removed rather than trusted.
- */
-export function trialLimitsOf(input: {
-  readonly trialTokens: number
-  readonly trialMinutes: number
-  readonly declaredTools: readonly string[]
-  readonly personId: string
-  readonly trialId: string
-}): TrialLimits {
-  const candidates = [...TRIAL_SAFE_TOOLS, ...input.declaredTools]
-  const safe = candidates.filter(name => TRIAL_SAFE_TOOLS.includes(name)
-    || (!BASE_TOOL_NAMES.has(name) && !TRIAL_DENIED_FRAGMENTS.some(fragment => name.toLowerCase().includes(fragment))))
-  return {
-    tokens: input.trialTokens, minutes: input.trialMinutes,
-    workspace: `trials/${input.personId}/${input.trialId}`, tools: [...new Set(safe)].sort(),
-  }
+/** The version one trial really runs plus what a refusal lists as owned. 一次试用真正运行的版本，以及拒绝时列出的已持有版本。 */
+interface ResolvedTrialVersion {
+  readonly version: string
+  readonly currentVersion: string
+  readonly owned: readonly string[]
+}
+
+/** Read the versions of one offer this person already owns, including studio-shared grants. 读此人已持有的该商品版本，含工作室共享授权。 */
+async function ownedVersionsOf(deps: PluginTrialDeps, personId: string, offerName: string): Promise<readonly string[]> {
+  if (deps.licensesOf === undefined) return []
+  const licenses = await deps.licensesOf(personId)
+  return [...new Set(licenses.filter(grant => grant.offerName === offerName).map(grant => grant.version))].sort()
+}
+
+/** Refuse one version that cannot be run, with the version lists in details. 拒绝一个无法运行的版本，details 带版本清单。 */
+function refuseVersion(requestedVersion: string, currentVersion: string, owned: readonly string[], reason: string): never {
+  throw refuse('GAME_RULE_REFUSED', `trial version ${requestedVersion} is not runnable (${reason})`, {
+    requestedVersion, currentVersion, owned, reason,
+  })
 }
 
 /**
- * Start one bounded trial of a public offer version; it grants nothing by itself.
- * 启动一次公开商品版本的受限试用；它本身不授予任何东西。
- * @param deps - the writer, clock, id factory and runner port.
+ * Resolve which version one trial runs: absent means current, an explicit version must be current
+ * or owned, and both must have a version row (plus a stored snapshot when the store is wired).
+ * It runs entirely outside the booking transaction.
+ * 解析一次试用运行的版本：缺省为当前版本；显式版本必须是当前版本或已持有；两者都必须有版本行（接线快照存储时
+ * 还必须有已存快照）。该函数完全在登记事务之外运行。
+ * @param deps - the trial dependencies.
+ * @param manager - the read manager.
+ * @param personId - the trial taker.
+ * @param offerName - the public offer.
+ * @param requested - the requested version, empty for current.
+ * @returns the exact version to run and the version lists used by refusals.
+ */
+async function resolveTrialVersion(
+  deps: PluginTrialDeps, manager: EntityManager, personId: string, offerName: string, requested: string,
+): Promise<ResolvedTrialVersion> {
+  const offer = await readOffer(manager, offerName)
+  if (offer === undefined || !onSale(offer)) throw refuse('GAME_NOT_FOUND', `no public plugin ${offerName}`, { offerName })
+  const currentVersion = offer.current_version.trim()
+  const owned = await ownedVersionsOf(deps, personId, offerName)
+  const version = requested === '' ? currentVersion : requested
+  if (version === '') refuseVersion(version, currentVersion, owned, 'no-current-version')
+  if (requested !== '' && version !== currentVersion && !owned.includes(version)) {
+    refuseVersion(version, currentVersion, owned, 'not-current-and-not-owned')
+  }
+  if (await readVersion(manager, offerName, version) === undefined) refuseVersion(version, currentVersion, owned, 'no-version-row')
+  if (deps.snapshots !== undefined && await deps.snapshots.snapshotOf(offerName, version) === undefined) {
+    refuseVersion(version, currentVersion, owned, 'no-snapshot')
+  }
+  return { version, currentVersion, owned }
+}
+
+/**
+ * Start one bounded trial of a public offer version; it grants nothing by itself. The version is
+ * optional: absent means the offer's current storefront version, and an explicit version must be
+ * either that current version or one this person already owns (a personal or studio-shared
+ * license). An owned old version is what lets a buyer keep running what they paid for after the
+ * host upgrades; the trial stays bounded and never turns into a license.
+ * 启动一次公开商品版本的受限试用；它本身不授予任何东西。版本可选：缺省为商品在售当前版本；显式版本必须是在售
+ * 当前版本或此人已持有（个人或工作室共享授权）的版本。已购旧版本正是宿主升级后买家仍能运行已付费内容的入口；
+ * 试用始终受限，且绝不转为授权。
+ * @param deps - the writer, clock, id factory, runner port, license reader and snapshot store.
  * @param personId - the trial taker.
  * @param offerName - the public offer.
  * @param requestId - the idempotency key.
+ * @param version - the optional explicit version; empty means current.
  * @returns the booked trial and its limits.
  */
 export async function startTrial(
-  deps: PluginTrialDeps, personId: string, offerName: string, requestId: string,
+  deps: PluginTrialDeps, personId: string, offerName: string, requestId: string, version = '',
 ): Promise<{ readonly trial: TrialView; readonly limits: TrialLimits }> {
   if (deps.runner === undefined) throw refuse('GAME_TRIAL_UNAVAILABLE', 'no real runner is wired, so a trial cannot start', { offerName })
+  const requested = version.trim()
+  const manager = deps.writer.source.manager
+  const resolved = await resolveTrialVersion(deps, manager, personId, offerName, requested)
+  const offer = await readOffer(manager, offerName)
+  if (offer === undefined) throw refuse('GAME_NOT_FOUND', `no public plugin ${offerName}`, { offerName })
+  const trialId = deps.newId('trial')
+  const declaredTools = await toolsOfVersion(manager, offerName, resolved.version)
+  const limits = trialLimitsOf({
+    trialTokens: Number(offer.trial_tokens), trialMinutes: Number(offer.trial_minutes),
+    declaredTools, personId, trialId,
+  })
+  const row: PluginTrialEntity = {
+    id: trialId, person_id: personId, offer_name: offerName, version: resolved.version,
+    run_id: '', goal_id: '', workspace: limits.workspace, status: 'created', tokens: 0, duration_ms: 0,
+    result_json: JSON.stringify(limits), create_time: deps.now(), update_time: deps.now(),
+  }
   const booked = await deps.writer.run({
-    businessKey: requestId, kind: 'plugin-trial', parts: [offerName, personId], scope: `person:${personId}`,
-  }, async manager => await startTrialCore(deps, manager, personId, offerName))
+    businessKey: requestId, kind: 'plugin-trial', parts: [offerName, personId, requested], scope: `person:${personId}`,
+  }, async transaction => {
+    await transaction.getRepository(PluginTrialSchema).insert({ ...row })
+    return { trial: trialViewOf(row), limits }
+  })
   if (!booked.applied) return { trial: await currentTrial(deps, booked.value.trial.id), limits: booked.value.limits }
   if (booked.value.trial.runId !== '') return { trial: booked.value.trial, limits: booked.value.limits }
   return await startOnRunner(deps, booked.value.trial, booked.value.limits)
@@ -161,30 +191,8 @@ async function startOnRunner(
   return { trial: trialViewOf(running), limits }
 }
 
-/** The transaction body of one trial booking; it writes the trial row only. 一次试用登记的事务体；只写试用行。 */
-async function startTrialCore(
-  deps: PluginTrialDeps, manager: EntityManager, personId: string, offerName: string,
-): Promise<{ readonly trial: TrialView; readonly limits: TrialLimits }> {
-  const offer = await readOffer(manager, offerName)
-  if (offer === undefined || !onSale(offer)) throw refuse('GAME_NOT_FOUND', `no public plugin ${offerName}`, { offerName })
-  const resolved = await currentVersionWithin(manager, offerName)
-  const declaredTools = await currentToolsOf(manager, offerName, resolved.version)
-  const trialId = deps.newId('trial')
-  const limits = trialLimitsOf({
-    trialTokens: Number(offer.trial_tokens), trialMinutes: Number(offer.trial_minutes),
-    declaredTools, personId, trialId,
-  })
-  const row: PluginTrialEntity = {
-    id: trialId, person_id: personId, offer_name: offerName, version: resolved.version,
-    run_id: '', goal_id: '', workspace: limits.workspace, status: 'created', tokens: 0, duration_ms: 0,
-    result_json: JSON.stringify(limits), create_time: deps.now(), update_time: deps.now(),
-  }
-  await manager.getRepository(PluginTrialSchema).insert({ ...row })
-  return { trial: trialViewOf(row), limits }
-}
-
-/** The declared tool names of the offer's current version, read from its version row. 从版本行读取商品当前版本声明的工具名。 */
-async function currentToolsOf(manager: EntityManager, offerName: string, version: string): Promise<readonly string[]> {
+/** The declared tool names of one exact offer version, read from its version row. 从版本行读取某个确切商品版本声明的工具名。 */
+async function toolsOfVersion(manager: EntityManager, offerName: string, version: string): Promise<readonly string[]> {
   const row = await manager.getRepository(PluginVersionSchema).findOneBy({ offer_name: offerName, version })
   if (row === undefined) return []
   try {

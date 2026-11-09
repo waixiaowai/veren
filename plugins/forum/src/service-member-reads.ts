@@ -14,7 +14,7 @@
 
 import type { DataSource, EntityManager } from '@veren/orm'
 import { checkIn, type EngageStore } from '@veren/forum-engage'
-import type { EntityKind, MemberId, Timestamp } from '@veren/forum-domain'
+import type { ActorId, EntityKind, Timestamp } from '@veren/forum-domain'
 import { createEngageStore } from './engage-store.ts'
 
 /**
@@ -27,7 +27,7 @@ import { createEngageStore } from './engage-store.ts'
  * @param memberId - the member.
  * @returns the resulting streak.
  */
-export async function checkInOver(source: DataSource | undefined, memberId: MemberId): Promise<unknown> {
+export async function checkInOver(source: DataSource | undefined, memberId: ActorId): Promise<unknown> {
   const store = createEngageStore(() => source, () => Date.now()) as EngageStore
   // 日期名由 `checkIn` 从时钟取，不由调用方给出：能指名日期的客户端可以补上它从未挣到的连续天数。
   // The day name comes from the clock inside `checkIn`, never from the caller: a client that
@@ -45,7 +45,7 @@ export async function checkInOver(source: DataSource | undefined, memberId: Memb
  * @param memberId - the member.
  * @returns the favourited subjects.
  */
-export async function favoritesOver(source: DataSource | undefined, memberId: MemberId): Promise<readonly unknown[]> {
+export async function favoritesOver(source: DataSource | undefined, memberId: ActorId): Promise<readonly unknown[]> {
   const manager = source?.manager
   if (manager === undefined) return []
   const rows = await manager.find('Favorite', { where: { member_id: String(memberId) } as never })
@@ -94,7 +94,7 @@ async function subjectBrief(manager: EntityManager, row: Record<string, unknown>
  */
 export async function likedIdsOver(
   source: DataSource | undefined,
-  memberId: MemberId,
+  memberId: ActorId,
   kind: EntityKind,
   ids: readonly string[],
 ): Promise<readonly string[]> {

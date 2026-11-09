@@ -33,7 +33,8 @@ function member(memberId: string): Principal {
   return {
     memberId: memberId as never, nickname: memberId, status: 'active', forbiddenUntil: 0, observedUntil: 0,
     roles: [], permissions: [], emailVerified: true, passwordSet: true,
-    person: { state: 'bound', personId: `p_${memberId}` as never, name: memberId },
+    person: { state: 'bound', personId: memberId as never, name: memberId },
+    authorId: memberId as never,
   }
 }
 

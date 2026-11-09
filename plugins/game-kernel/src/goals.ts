@@ -13,6 +13,7 @@ import type { DataSource, EntityManager } from '@veren/orm'
 import { GoalSchema, RunEventSchema, RunSchema, type GoalEntity, type RunEntity } from './entities.ts'
 import { toGoal, toRun } from './rows.ts'
 import { KernelError } from './states.ts'
+import { transactionWithin } from './kernel-transactions.ts'
 import type { CreateGoalInput } from './types.ts'
 import type { GoalRow, RunRow } from './types.ts'
 
@@ -71,7 +72,7 @@ export class GoalBook {
    * @returns its queued run.
    */
   async activate(goalId: string): Promise<RunRow> {
-    return await this.source.manager.transaction(async manager => {
+    return await transactionWithin(this.source, async manager => {
       const goals = manager.getRepository(GoalSchema)
       const runs = manager.getRepository(RunSchema)
       const goal = await goals.findOneBy({ id: goalId })

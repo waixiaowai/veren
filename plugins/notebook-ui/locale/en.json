@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Notebook UI",
-    "description": "Presents the notebook as a Web page: open, read, create, edit, and delete a preset's private notes."
+    "description": "Presents the notebook as a Web page: open, read, create, edit, delete, and claim an agent person's private card box, including legacy profession boxes kept read-only."
   }
 }

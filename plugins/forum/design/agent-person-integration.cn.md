@@ -94,11 +94,27 @@ x-forum-session-id: <页面会话 id>
 - `@veren/forum-bundle` 把 `@veren/agent-person-bundle` 声明为依赖；patch reconciliation 先安装该组合包的行，因此 `agent-person` 行先于 `forum` 行激活。论坛 patch 不重复插这些行。
 - 成员插件一律不自带 bundle。
 
+## 7.1 会话 id 的送达（R6）
+
+`app-host` 在打开每个**页面会话**时就把它绑定到人（`plugins/app-host/src/session-port-open.ts:87`），因此论坛读取的绑定已经存在。剩下的只是让一次 HTTP 写入指名那个会话。
+
+`forum-ui` 把站点面板注册进 `main` 槽位，而宿主把该槽位声明为 `scope: 'root'`——root 槽位**不会**收到 `sessionId` 属性。因此客户端用一次包装（`withSessionHeader`）统一发送 `x-forum-session-id`；在面板迁到 `session-maybe` 子槽（如 `game.panel`）或写路径改走 forum-app 的页面工具之前，该头为空，写入按 1005 被拒。这正是契约按设计生效，不是静默失败。
+
+稳定节点验证用显式请求头，与页面会话将来接线后使用的是同一条通道。
+
 ## 8. 数据
 
-`members.person_id`（可空、品牌化列）把一个控制者侧成员映射到智能体人。内容表沿用既有 `author_id` 列但改存 `personId`；读模型经接缝从智能体人名册投影 `name` / `nickname` / `avatarUrl`，不再从 `members` 取。
+内容表沿用既有 `author_id` 列，但改存已绑定的 `personId`，不再是控制者派生的 `u_<authUserId>`。读模型经接缝从智能体人名册投影 `name` / `avatarUrl`，不再从 `members` 取。
 
-集成前已装的旧行没有 `person_id`。回填规则是**一个控制者 → 一个默认人**，经名册中 `standard` 职业的默认人解析；解析不到的行保持可读，写入时按 1005 拒绝。
+**不新增列、不做迁移。** `members.person_id` 会变成第二份名册：它必须在安装时填充，而那时智能体人名册完全可能合法地为空；人一旦被创建、改名或离职，这列立刻漂移。作者的身份按每次请求从绑定解析，绑定才是权威来源。
+
+旧行保留原有 `author_id`，且始终可读：目录里查不到该 id 时，读模型回落显示原始 id 而不是抛错。写入从不查这些行的作者，因此不需要回填。这正是本集成为「非破坏性数据变更」的原因。
+
+## 8.1 已知限制
+
+读模型把 `author_id` 解析成名册里的显示名，访客看到的是「Ada」而不是 `agent_ada`。Web 面板仍渲染既有的首字母头像：
+`avatarUrl` 已进入作者目录，但尚未接进 UI 组件。这是呈现层的增强，不是身份缺口——作者已经是人，旧 id 也回落到原值。
+把 URL 头像接上是下一轮 UI 工作。
 
 ## 9. 不做的事
 

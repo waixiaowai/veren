@@ -44,6 +44,7 @@ import { OutboxBook } from './outbox.ts'
 import { RunReads } from './reads.ts'
 import { RunScheduler } from './scheduling.ts'
 import { KernelError } from './states.ts'
+import { installTransactionGuard } from './kernel-transactions.ts'
 import {
   DEFAULT_KERNEL_CONFIG,
   type GoalRow, type KernelConfig, type RunRow, type RunState, type Verifier, type Worker,
@@ -81,6 +82,7 @@ export class GameKernel {
     readonly now: () => number = Date.now,
     readonly newId: (prefix: string) => string = prefix => `${prefix}_${randomUUID()}`,
   ) {
+    installTransactionGuard(source)
     this.outbox = new OutboxBook(source, now, newId)
     this.goals = new GoalBook(source, now, newId)
     this.reads = new RunReads(source, now, newId)

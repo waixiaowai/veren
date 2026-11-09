@@ -2,11 +2,13 @@
 
 
 import type { GameCharacterService } from '@veren/game-character'
-import type { LearnedSkill, TrialLimits } from '@veren/game-domain'
+import type { LearnedSkill, PackageSnapshot, TestCaseAssertion, TrialLimits } from '@veren/game-domain'
 import { trialLimits } from '@veren/game-domain'
-import type { PluginFactsPort } from './license-scope.ts'
+import type { PluginFactsPort, SnapshotPort } from './license-scope.ts'
+import { licenseSnapshotOf, skillSpecOf } from './economy-license-view.ts'
+export { licenseOf, licenseSnapshotOf, snapshotPortOf } from './economy-license-view.ts'
 import { installLicenseSeams, type PluginScopeOutcome } from './license-scope.ts'
-import type { LicenseSnapshot, RunnerLicense } from './license-plan.ts'
+import type { RunnerLicense } from './license-plan.ts'
 
 export interface EconomyToolFact {
   readonly name: string
@@ -49,12 +51,14 @@ export interface EconomyTrialInput {
   readonly versionSpec: EconomyVersionSpec
   readonly caseSteps?: readonly string[]
   readonly caseExpected?: string
+  /** The executable assertions a test-case run must really perform afterwards. 测试案例运行事后必须真正执行的可执行断言。 */
+  readonly assertions?: readonly TestCaseAssertion[]
 }
 
 export interface EconomyTrialOutcome {
   readonly trialId: string
   readonly runId: string
-  readonly status: 'completed' | 'failed' | 'stopped'
+  readonly status: 'completed' | 'failed' | 'stopped' | 'needs-review'
   readonly tokens: number
   readonly durationMs: number
   readonly evidence: readonly string[]
@@ -66,7 +70,7 @@ export interface EconomyTestCaseOutcome {
   readonly runId: string
   readonly passed: boolean
   /** The real terminal state, so a stopped run can be re-run instead of counted as a failure. 真实终局状态，停止的运行因此可重跑而不是算失败。 */
-  readonly status?: 'completed' | 'failed' | 'stopped'
+  readonly status?: 'completed' | 'failed' | 'stopped' | 'needs-review'
   readonly evidence: readonly string[]
   readonly failureLog?: string
 }
@@ -120,6 +124,10 @@ export interface CharacterEconomy {
     readonly licensesOf?: (personId: string) => Promise<readonly EconomyLicense[]>
     readonly reportTrialOutcome?: (outcome: EconomyTrialOutcome) => Promise<void> | void
     readonly reportTestCaseOutcome?: (outcome: EconomyTestCaseOutcome) => Promise<void> | void
+    /** Read the published snapshot of one exact version. 读取某个确切版本的已发布快照。 */
+    readonly snapshotOf?: (offer: string, version: string) => Promise<PackageSnapshot | undefined>
+    /** Capture the published snapshot of one exact version. 抓取某个确切版本的已发布快照。 */
+    readonly ensureSnapshot?: (offer: string, version: string) => Promise<PackageSnapshot>
   }
 }
 
@@ -147,6 +155,8 @@ export interface EconomyWiring {
   readonly trialRunner: EconomyTrialRunner
   readonly report: (outcome: PluginScopeOutcome) => void
   readonly recordFacts?: (runId: string, kind: string, payload: string) => Promise<void>
+  /** The character snapshot port the assembly verifies published bytes through. 装配校验已发布字节所用的角色快照端口。 */
+  readonly snapshots?: SnapshotPort
   readonly trialSeatOf: (personId: string) => TrialSeat | undefined
   /** The seat of one exact run; the per-run path wins over the people-keyed fallback. 某个确切运行的席位；按 run 的路径优先于按人的回退。 */
   readonly seatOfRun?: (runId: string) => TrialSeat | undefined
@@ -198,53 +208,12 @@ async function refreshDrafts(surface: CharacterEconomy, log: (message: string) =
 function installSeams(wiring: EconomyWiring): void {
   installLicenseSeams({
     snapshotOf: async personId => await licenseSnapshotOf(wiring, personId),
-    snapshotOfRun: async (runId, personId) => await licenseSnapshotOf(wiring, personId, runId),
+    snapshotOfRun: async (runId, personId, pin) => await licenseSnapshotOf(wiring, personId, runId, pin),
     facts: wiring.facts as PluginFactsPort,
+    ...wiring.snapshots === undefined ? {} : { snapshots: wiring.snapshots },
     report: wiring.report,
     ...wiring.recordFacts === undefined ? {} : { record: wiring.recordFacts },
   })
-}
-
-  /** Derive one person license snapshot; a live trial seat wins over bought licenses, and neither means no snapshot. 推导某人的授权快照；进行中的试用席位优先于已购授权，两者皆无则没有快照。 */
-export async function licenseSnapshotOf(
-  wiring: Pick<EconomyWiring, 'character' | 'surface' | 'trialSeatOf' | 'seatOfRun'>, personId: string, runId?: string,
-): Promise<LicenseSnapshot | undefined> {
-  const seat = runId === undefined ? undefined : wiring.seatOfRun?.(runId)
-  const resolvedSeat = seat ?? wiring.trialSeatOf(personId)
-  const licenses = resolvedSeat === undefined ? await boughtLicenses(wiring, personId) : [resolvedSeat.license]
-  if (licenses.length === 0) return undefined
-  const state = await readState(wiring.character, personId)
-  if (state === undefined) return undefined
-  return {
-    personId, preset: state.profession, profession: state.profession, focus: state.attributes.focus,
-    licenses, skills: state.skills ?? [],
-    ...resolvedSeat === undefined ? {} : { trial: resolvedSeat.limits, trialWorkspace: resolvedSeat.workspaceRoot },
-  }
-}
-
-async function boughtLicenses(
-  wiring: Pick<EconomyWiring, 'surface'>, personId: string,
-): Promise<readonly RunnerLicense[]> {
-  const plugins = wiring.surface.plugins
-  if (plugins === undefined || plugins.licensesOf === undefined) return []
-  return (await plugins.licensesOf(personId)).map(license => licenseOf(license.offerName, license))
-}
-
-export function licenseOf(offerName: string, license: EconomyLicense): RunnerLicense {
-  return {
-    packageName: offerName, version: license.version,
-    tools: license.scope.tools.map(tool => ({ name: tool.name })),
-    skills: (license.scope.skills ?? []).map(skill => skillSpecOf(skill, offerName)),
-  }
-}
-
-function skillSpecOf(skill: EconomySkillFact, offerName: string) {
-  return {
-    id: skill.id, plugin: offerName, name: skill.name, minProficiency: 0,
-    levelSteps: numericSteps(skill.levelSteps),
-    ...skill.budgetBp === undefined ? {} : { budgetBonusBp: skill.budgetBp },
-    ...skill.checks === undefined ? {} : { checks: skill.checks },
-  }
 }
 
 /** Map one trial request onto the domain version spec the trial limit rule reads. 把一次试用请求映射为试用上限规则读取的 domain 版本声明。 */
@@ -255,30 +224,6 @@ function domainVersionOf(input: EconomyTrialInput) {
     permissions: { writesOutsideWorkspace: false, credentials: [], network: [], externalWrites: false },
     compatibility: { dsh: '' }, knownIssues: [], changes: '', issues: [], testEvidence: [],
     tokenCost: input.versionSpec.tokenCost ?? 0, upgradeAdvice: '',
-  }
-}
-
-function numericSteps(steps: Readonly<Record<string, readonly string[]>>): Readonly<Record<number, readonly string[]>> {
-  const numeric: Record<number, readonly string[]> = {}
-  for (const [key, value] of Object.entries(steps)) {
-    const level = Number(key)
-    if (Number.isInteger(level)) numeric[level] = value
-  }
-  return numeric
-}
-
-async function readState(character: GameCharacterService, personId: string): Promise<EconomyCharacterState | undefined> {
-  try {
-    const reads = character.reads as unknown as {
-      state(personId: string): Promise<Partial<EconomyCharacterState> & { readonly attributes?: { readonly focus?: number } } | undefined>
-    } | undefined
-    if (reads === undefined) return undefined
-    const raw = await reads.state(personId)
-    if (raw === undefined || raw === null) return undefined
-    return { profession: typeof raw.profession === 'string' ? raw.profession : '', attributes: { focus: raw.attributes?.focus ?? 0 }, skills: raw.skills ?? [] }
-  } catch (error: unknown) {
-    void error
-    return undefined
   }
 }
 

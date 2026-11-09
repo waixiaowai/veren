@@ -1,17 +1,8 @@
-/**
- * Republish the offer policy as the verified author: the trial budget must be large enough
- * for one real agent session, and only the author may change it. Same host browser session
- * as the panel, so the author identity is the host identity.
- *
- * 以已认证作者身份重新发布商品政策：试用预算必须够跑一次真实 agent 会话，且只有作者能改。与面板同一宿主浏览器
- * 会话，作者身份就是宿主身份。
- *
- * Usage: node scripts/game/plugin-update-policy.mjs [trialTokens] [trialMinutes]
- */
+/** Republish the offer policy as the verified author at the offer's current version. 以作者身份按当前版本重发政策。 */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 
-const trialTokens = Number(process.argv[2] ?? '300000')
+const trialTokens = Number(process.argv[2] ?? '600000')
 const trialMinutes = Number(process.argv[3] ?? '10')
 const PACKAGE = '@veren/game-demo-tool'
 const ENCODED = encodeURIComponent(PACKAGE)
@@ -39,21 +30,18 @@ await page.waitForSelector('.game-panel', { timeout: 30_000 })
 await page.waitForTimeout(2_500)
 const cookie = (await context.cookies()).map(item => `${item.name}=${item.value}`).join('; ')
 
+const detail = await (await fetch(`${API}/plugins/${ENCODED}`)).json()
+const version = String(detail?.data?.currentVersion ?? '')
+if (version === '') throw new Error('the offer has no current version')
 const response = await fetch(`${API}/plugins/${ENCODED}/publish`, {
   method: 'POST',
   headers: { 'content-type': 'application/json', cookie, 'x-game-session': session },
   body: JSON.stringify({
-    requestId: `policy-${String(Date.now())}`,
-    version: '0.1.0',
-    priceVc: 10,
-    trialTokens,
-    trialMinutes,
+    requestId: `policy-${String(Date.now())}`, version, priceVc: 10, trialTokens, trialMinutes,
     upgradeNotes: 'same-major upgrades are free; a new major version is a new purchase',
   }),
 })
 const body = await response.json()
-console.log('publish policy ::', response.status, JSON.stringify(body).slice(0, 600))
-const detail = await (await fetch(`${API}/plugins/${ENCODED}`)).json()
-console.log('store detail ::', JSON.stringify(detail).slice(0, 500))
-writeFileSync('artifacts/game-browser/economy-policy.json', JSON.stringify({ trialTokens, trialMinutes, status: response.status, body, detail }, null, 2))
+console.log('publish policy ::', response.status, JSON.stringify(body).slice(0, 400))
+writeFileSync('artifacts/game-browser/economy-policy.json', JSON.stringify({ version, trialTokens, trialMinutes, status: response.status, body }, null, 2))
 await browser.close()

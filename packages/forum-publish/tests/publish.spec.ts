@@ -32,9 +32,12 @@ const QA = asCategoryId('cat-qa')
  * @returns the principal.
  */
 function principalOf(overrides: Partial<Principal> = {}): Principal {
+  const who = overrides.memberId ?? author
   return {
-    memberId: author, nickname: 'author', status: 'active', forbiddenUntil: 0, observedUntil: 0,
-    roles: [], permissions: [], emailVerified: true, passwordSet: true, ...overrides,
+    memberId: who, nickname: 'author', status: 'active', forbiddenUntil: 0, observedUntil: 0,
+    roles: [], permissions: [], emailVerified: true, passwordSet: true,
+    person: { state: 'bound', personId: who as never, name: 'author' }, authorId: who as never,
+    ...overrides,
   }
 }
 

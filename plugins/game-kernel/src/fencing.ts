@@ -17,6 +17,7 @@
 
 import type { DataSource } from '@veren/orm'
 import { GoalSchema, RunEventSchema, RunSchema, type RunEntity } from './entities.ts'
+import { transactionWithin } from './kernel-transactions.ts'
 import type { OutboxBook } from './outbox.ts'
 import { toRun } from './rows.ts'
 import { KernelError, assertTransition, isTerminal } from './states.ts'
@@ -107,7 +108,7 @@ export class RunWrites {
    * @returns the run with its lease extended.
    */
   async renewLease(runId: string, fence?: RunFence): Promise<RunRow> {
-    return await this.source.manager.transaction(async manager => {
+    return await transactionWithin(this.source, async manager => {
       const runs = manager.getRepository(RunSchema)
       const row = await runs.findOneBy({ id: runId })
       if (row === undefined) throw new KernelError('GAME_NOT_FOUND', `no run ${runId}`)
@@ -138,7 +139,7 @@ export class RunWrites {
   async complete(
     runId: string, evidence: readonly string[], delivery: Delivery, fence: RunFence,
   ): Promise<RunRow> {
-    return await this.source.manager.transaction(async manager => {
+    return await transactionWithin(this.source, async manager => {
       const runs = manager.getRepository(RunSchema)
       const row = await runs.findOneBy({ id: runId })
       if (row === undefined) throw new KernelError('GAME_NOT_FOUND', `no run ${runId}`)
@@ -216,7 +217,7 @@ export class RunWrites {
    * @returns how many rows were cancelled.
    */
   async cancelDeliveries(reference: string, reason: string): Promise<number> {
-    return await this.source.manager.transaction(async manager => await this.outbox.cancelWithin(manager, reference, reason))
+    return await transactionWithin(this.source, async manager => await this.outbox.cancelWithin(manager, reference, reason))
   }
 
   /**
@@ -247,7 +248,7 @@ export class RunWrites {
     runId: string, to: RunState, patch: Partial<RunEntity>, delivery?: Delivery, fence?: RunFence,
     requireLiveLease = false, cancelDeliveries = false,
   ): Promise<RunRow> {
-    return await this.source.manager.transaction(async manager => {
+    return await transactionWithin(this.source, async manager => {
       const runs = manager.getRepository(RunSchema)
       const row = await runs.findOneBy({ id: runId })
       if (row === undefined) throw new KernelError('GAME_NOT_FOUND', `no run ${runId}`)

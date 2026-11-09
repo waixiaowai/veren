@@ -32,6 +32,8 @@ export interface Config {
   readonly browserSessionAuth: boolean
   /** Kernel SQLite file used to attribute legacy metric rows; empty skips the repair. 用于回填历史指标的内核库文件；为空则跳过。 */
   readonly kernelDatabaseFile: string
+  /** Where published-version snapshots are copied; empty means `<dirname(databaseFile)>/plugin-snapshots`. 已发布版本快照的拷贝位置；为空表示 `<dirname(databaseFile)>/plugin-snapshots`。 */
+  readonly snapshotDir: string
 }
 
 /** The schema the Loader validates. Loader 校验的 schema。 */
@@ -42,4 +44,5 @@ export const Config: z<Config> = z.object({
   operatorToken: z.string().default(''),
   browserSessionAuth: z.boolean().default(false),
   kernelDatabaseFile: z.string().default('game-kernel.sqlite'),
+  snapshotDir: z.string().default(''),
 })

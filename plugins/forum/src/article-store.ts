@@ -15,7 +15,7 @@
 
 import type { EntityManager } from '@veren/orm'
 import type { ArticleDraft, ArticleEdit, ArticleFacts } from '@veren/forum-publish'
-import type { ArticleId, MemberId } from '@veren/forum-domain'
+import type { ActorId, ArticleId } from '@veren/forum-domain'
 
 /** The numeric code each status stores (data.md §3.1). 每种状态存储的数字码。 */
 export const ARTICLE_STATUS = { published: 0, deleted: 1, pendingReview: 2 } as const
@@ -44,7 +44,7 @@ export async function readArticleFacts(manager: EntityManager, id: string): Prom
   const stored = row as Record<string, unknown>
   return {
     id: String(stored.id) as ArticleId,
-    authorId: String(stored.author_id) as MemberId,
+    authorId: String(stored.author_id) as ActorId,
     status: articleStatusOf(stored.status),
   }
 }

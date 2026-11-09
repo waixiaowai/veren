@@ -99,6 +99,8 @@ export interface VerifyPorts {
   readonly logger: () => { warn(message: string): void }
   /** Release one run's resources after its verdict. 裁决后释放该运行的资源。 */
   readonly release: (runId: string) => void
+  /** Run while the run scope is still alive, before release; test-case assertions execute here. 在运行作用域仍存活、释放之前执行；测试案例断言在此运行。 */
+  readonly beforeRelease?: (outcome: VerifyOutcome) => Promise<void>
   /** Read one session's token buckets; unknown stays zero. 读取一个会话的 token 桶；未知为 0。 */
   readonly tokensOf: (sessionId: string) => TokenBuckets
 }
@@ -156,6 +158,7 @@ export class VerificationRunner {
     const verdict = await kernel.verify(runId, new FileVerifier(this.ports.settings), value => this.deliveryOf(goal, value), fenceOf(owned))
     await this.recordMetrics(goal, verdict.run, verdict.passed)
     await this.replayOutbox()
+    if (this.ports.beforeRelease !== undefined) await this.ports.beforeRelease(verdict)
     this.ports.release(verdict.run.id)
     return verdict
   }
@@ -203,6 +206,7 @@ export class VerificationRunner {
     const failed = await this.ports.kernel().failWithDelivery(run.id, reason, delivery, fenceOf(run))
     await this.recordMetrics(goal, failed, false)
     await this.replayOutbox()
+    if (this.ports.beforeRelease !== undefined) await this.ports.beforeRelease({ passed: false, run: failed })
     this.ports.release(failed.id)
     return { passed: false, run: failed }
   }

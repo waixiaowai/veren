@@ -23,7 +23,7 @@ import type { DataSource, EntityManager } from '@veren/orm'
 import type {
   PublishStore, PublishedTopic, TopicDraft, TopicEdit, TopicFacts, VoteToCreate,
 } from '@veren/forum-publish'
-import type { ArticleId, CategoryId, ContentStatus, MemberId, TopicId } from '@veren/forum-domain'
+import type { ActorId, ArticleId, CategoryId, ContentStatus, TopicId } from '@veren/forum-domain'
 import { bindTags } from './tags.ts'
 import {
   approveArticle as approveArticleRow, editArticle as editArticleRow,
@@ -53,7 +53,7 @@ export function createPublishStore(source: () => DataSource | undefined, now: ()
   return {
     category: async (id: CategoryId) => await readCategory(manager(), String(id)),
     defaultCategory: async () => await readDefaultCategory(manager()),
-    scoreOf: async (memberId: MemberId) => await readScore(manager(), String(memberId)),
+    scoreOf: async (authorId: ActorId) => await readScore(manager(), String(authorId)),
     publishTopic: async (draft: TopicDraft, vote: VoteToCreate | undefined) => await commitTopic(manager(), draft, vote, now()),
     topicFacts: async (id: TopicId) => await readTopicFacts(manager(), String(id)),
     editTopic: async (id: TopicId, patch: TopicEdit) => await applyEdit(manager(), String(id), patch, now()),

@@ -26,7 +26,7 @@ import type { DataSource, EntityManager } from '@veren/orm'
 import type {
   AcceptanceFacts, AcceptanceOutcome, AnswerFacts, DiscussStore,
 } from '@veren/forum-discuss'
-import type { CommentId, MemberId, Timestamp, TopicId } from '@veren/forum-domain'
+import type { ActorId, CommentId, Timestamp, TopicId } from '@veren/forum-domain'
 import { readVote, writeVote } from './vote-store.ts'
 import {
   factsOf, insertComment, readOwner, readTarget, softDeleteComment,
@@ -90,7 +90,7 @@ function topicFactsOf(stored: Record<string, unknown>): AcceptanceFacts {
   const accepted = String(stored.accepted_comment_id ?? '')
   return {
     topicId: String(stored.id) as TopicId,
-    authorId: String(stored.author_id) as MemberId,
+    authorId: String(stored.author_id) as ActorId,
     kind: stored.kind === 'qa' ? 'qa' : stored.kind === 'tweet' ? 'tweet' : 'topic',
     status: statusOf(stored.status),
     qaStatus: stored.qa_status === 'solved' ? 'solved' : 'unsolved',
@@ -119,7 +119,7 @@ async function answerFactsOf(
   const depth = (await factsOf(manager, String(stored.id)))?.depth ?? 1
   return {
     id: String(stored.id) as CommentId,
-    authorId: String(stored.author_id) as MemberId,
+    authorId: String(stored.author_id) as ActorId,
     status: Number(stored.status ?? 0) === 0 ? 'active' : 'deleted',
     // 只有挂在这个话题上的评论才算这条问题的答案。
     // Only a comment hanging off this topic counts as an answer to it.
@@ -154,8 +154,8 @@ async function settle(
     readonly topicId: TopicId
     readonly acceptedCommentId: CommentId | null
     readonly at: Timestamp
-    readonly pay: { readonly memberId: MemberId, readonly amount: number } | undefined
-    readonly reclaim: { readonly memberId: MemberId, readonly amount: number } | undefined
+    readonly pay: { readonly memberId: ActorId, readonly amount: number } | undefined
+    readonly reclaim: { readonly memberId: ActorId, readonly amount: number } | undefined
   },
 ): Promise<AcceptanceOutcome> {
   const topicId = String(input.topicId)
@@ -180,7 +180,7 @@ async function settle(
  */
 async function moveBounty(
   manager: EntityManager,
-  award: { readonly memberId: MemberId, readonly amount: number } | undefined,
+  award: { readonly memberId: ActorId, readonly amount: number } | undefined,
   at: number,
   reason: string,
 ): Promise<number> {

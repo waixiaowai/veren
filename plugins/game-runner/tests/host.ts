@@ -281,13 +281,22 @@ export class FakeCharacterService extends Service {
    * really installs and restricts without a deployment-specific equipment package.
    * 一份所需工具全部由基础工具面提供的计划，因此运行真的会安装并限制，而不需要部署专属装备包。
    */
-  get reads(): { plan: () => Promise<{
-    fingerprint: string; tokenBudget: number; steps: readonly string[]
-    assets: readonly { id: string; label: string; slot: string }[]
-    skills: readonly { skillId: string; level: number; installRef: string }[]
-    refused: readonly { id: string; label: string; reason: string }[]
-  }> } {
+  get reads(): {
+    plan: () => Promise<{
+      fingerprint: string; tokenBudget: number; steps: readonly string[]
+      assets: readonly { id: string; label: string; slot: string }[]
+      skills: readonly { skillId: string; level: number; installRef: string }[]
+      refused: readonly { id: string; label: string; reason: string }[]
+    }>
+    state: (personId: string) => Promise<{
+      profession: string; attributes: { readonly focus: number }
+      skills: readonly { skillId: string; level: number }[]
+    }>
+  } {
     return {
+      state: async personId => ({
+        profession: 'researcher', attributes: { focus: 500 }, skills: [],
+      }),
       plan: async () => {
         if (this.state.planFails) throw new Error('the character plan seam is broken')
         return {

@@ -28,6 +28,36 @@ import { installStyles } from './styles.ts'
 import { useLiveFeed } from './live.ts'
 import { PANEL_ID, type ForumPanelInjected } from './panel-types.ts'
 
+/**
+ * The header naming the host page session a write acts for.
+ *
+ * Must match `FORUM_SESSION_HEADER` in `@veren/forum`'s person seam: the
+ * server resolves the agent-person binding from this session id, and refuses a
+ * write that carries none with the structured code 1005.
+ * 指明一次写入所代表的宿主页面会话的请求头。必须与 `@veren/forum` 身份接缝里的 `FORUM_SESSION_HEADER` 一致：
+ * 服务端由这个会话 id 解析智能体人绑定，缺失时以结构化码 1005 拒绝写入。
+ */
+export const FORUM_SESSION_HEADER = 'x-forum-session-id'
+
+/**
+ * Wrap fetch so every forum request names the page session it acts for.
+ *
+ * A single wrapper keeps the header out of the five API modules and their
+ * signatures. An empty session id is still sent as an empty header: the server
+ * then answers 1005 instead of the request looking malformed.
+ * 包一层 fetch，使每个论坛请求都指明它所代表的页面会话。单一包装让这个头不进入五个 API 模块及其签名。
+ * 会话 id 为空时仍发送空头：服务端于是回答 1005，而不是让请求看起来格式错误。
+ * @param fetchImpl - the bound host fetch.
+ * @param sessionId - the framework-resolved page session id, or `''`.
+ * @returns a fetch carrying the header.
+ */
+export function withSessionHeader(fetchImpl: typeof fetch, sessionId: string): typeof fetch {
+  return (input, init) => fetchImpl(input, {
+    ...init,
+    headers: { ...Object.fromEntries(new Headers(init?.headers).entries()), [FORUM_SESSION_HEADER]: sessionId },
+  })
+}
+
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Forum page copy. 论坛页面文案。 */
@@ -101,7 +131,13 @@ export function apply(ctx: Context): void {
     name: 'main',
     key: PANEL_ID,
     locale: NS,
-    inject: () => ({ fetchImpl }),
+    // `main` is a root-scoped slot, so the framework supplies no `sessionId`
+    // prop here. The forum therefore carries an empty session header and the
+    // server refuses writes with the structured code 1005 until the panel is
+    // moved to a session-maybe child slot (see the integration contract).
+    // `main` 是 root 作用域槽位，框架不会在这里提供 `sessionId` 属性。因此论坛暂携带空的会话头，
+    // 服务端以结构化码 1005 拒绝写入，直到面板被迁到 session-maybe 子槽（见集成契约）。
+    inject: () => ({ fetchImpl: withSessionHeader(fetchImpl, '') }),
   }, ForumPanel))
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
     name: 'sidebar.panellist',

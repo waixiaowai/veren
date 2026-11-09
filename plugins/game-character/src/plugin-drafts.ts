@@ -17,6 +17,7 @@ import {
 } from './entities.ts'
 import { refuse } from './errors.ts'
 import type { PluginFactsEntry, PluginFactsPort } from './plugin-facts.ts'
+import { contentHashesOf } from './plugin-snapshot-store.ts'
 import { isBaseHostPackage, isPubliclyListable, statusForUnclaimedOffer, type OfferPolicy } from './plugin-rules.ts'
 import type { AtomicWriter } from './tx.ts'
 
@@ -190,6 +191,8 @@ export interface VersionView {
   readonly tokenCost: number
   readonly publishedBy: string
   readonly upgradeAdvice: string
+  /** The immutable content hash of this version's snapshot; empty when it was never captured. 该版本快照的不可变内容哈希；从未抓取时为空。 */
+  readonly contentHash: string
 }
 
 /** Parse one stored version row into its public view. 把一行已存版本解析为公开视图。 */
@@ -198,13 +201,13 @@ export function versionViewOf(row: {
   readonly compatibility_json: string; readonly known_issues_json: string; readonly changes: string
   readonly issues_json: string; readonly test_evidence_json: string; readonly token_cost: number
   readonly published_by: string; readonly upgrade_advice: string
-}): VersionView {
+}, contentHash = ''): VersionView {
   return {
     version: row.version, tools: jsonOf(row.tools_json, []), skills: jsonOf(row.skills_json, []),
     permissions: jsonOf(row.permissions_json, {}), compatibility: jsonOf(row.compatibility_json, {}),
     knownIssues: jsonOf(row.known_issues_json, []), changes: row.changes, issues: jsonOf(row.issues_json, []),
     testEvidence: jsonOf(row.test_evidence_json, []), tokenCost: Number(row.token_cost),
-    publishedBy: row.published_by, upgradeAdvice: row.upgrade_advice,
+    publishedBy: row.published_by, upgradeAdvice: row.upgrade_advice, contentHash,
   }
 }
 
@@ -231,8 +234,10 @@ export async function offerDetail(deps: PluginDraftDeps, name: string): Promise<
   const row = await readOffer(manager, name)
   if (row === undefined || !isPubliclyListable(row.status)) throw refuse('GAME_NOT_FOUND', `no public plugin ${name}`, { name })
   const card = await cardOf(deps, row)
+  const hashes = await contentHashesOf(manager, [name])
   const versions = (await manager.getRepository(PluginVersionSchema).findBy({ offer_name: name }))
-    .sort((left, right) => right.version.localeCompare(left.version)).map(versionViewOf)
+    .sort((left, right) => right.version.localeCompare(left.version))
+    .map(version => versionViewOf(version, hashes.get(`${name}@${version.version}`) ?? ''))
   const feedback = await manager.getRepository(PluginFeedbackSchema).findBy({ offer_name: name, visibility: 'public' })
   const tests = await manager.getRepository(PluginTestCaseSchema).findBy({ offer_name: name, status: 'pass' })
   const current = versions.find(version => version.version === row.current_version)

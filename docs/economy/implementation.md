@@ -1047,3 +1047,178 @@ agent-person 身份与职业、真实 Agent 会话与持久 Goal/Run、租约与
 3. `docs/economy/.design-doc/dist` 是文档站旧构建产物（未入库），发布前需重跑文档站构建。
 4. 真人可用性阈值（usability/usability-trial）仍未实测，文档已标注待测。
 5. 示范插件 `demo_assemble` 只返回版本前缀，是验收用真实插件，不是正式商品。
+
+## 27. 工作室共享插件授权与测试案例路由补口（第十四轮）
+
+### 27.1 工作室共享授权（followup-contracts §6）
+
+- 新表 `game_studio_license`（实体 `entities/studio.ts` 的 `StudioLicenseSchema`，纳入 `CHARACTER_ENTITIES`）：
+  `id / studio_id / offer_name / version / source_license_id / granted_by / status(active|revoked) / create_time / update_time`，
+  唯一键 `game_studio_license_combo_uq (studio_id, offer_name, version)`；启动迁移 `schema-migration.ts` 对早于共享功能的
+  数据库补建表与唯一索引（`STUDIO_LICENSE_TABLE` 进 `table-contract.ts`）。旧 `StudioCapabilitySchema` 已从实体与
+  `CHARACTER_ENTITIES` 移除（保留既有库中的 `game_studio_capabilities` 作为只读历史，测试钉住它不再回到同步清单）。
+- 命令：`shareStudioLicense / revokeStudioLicense / studioLicensesOf`（`src/studio-licenses.ts`），
+  `leaveStudio / removeStudioMember`（`src/studio-membership.ts`）；共享/撤销/离开都经 `AtomicWriter.run` 写 journal，
+  同一 requestId 重放返回首次结果，`manager.delete/update` 的 affected 让并发重复请求不产生第二行。
+- 路由（`src/routes.ts`）：`GET /studios/:id/licenses`（成员/operator）、`POST /studios/:id/licenses`
+  body `{offer, version, requestId}`、`POST /studios/:id/licenses/:grantId/revoke`、`POST /studios/:id/leave`、
+  `POST /studios/:id/members/:personId/remove`。共享要求 actor 拥有该精确个人授权且是工作室成员/所有者；已撤销组合
+  重新共享返回 `GAME_CONFLICT`（提示需要新版本），撤销只改 `status` 且历史保留。
+- 生效：`plugin-orders.licensesOf` 在个人授权之后追加 `sharedGrantsFor` 算出的当前所属工作室 active 共享（带
+  `sharedFrom:{studioId,grantId,sourceLicenseId}`，个人已拥有的同一组合不重复），并对已隔离商品跳过；离开/撤销后
+  下一次 `licensesOf` 不再包含，因不写任何运行事实，历史 `run.pluginScope` 不变。
+
+### 27.2 测试案例创建路由补口
+
+`routes-plugin.ts` 的 `testCaseInputOf` 之前没有转发 body 的 `assertions`，导致经 HTTP 创建的案例永远丢失可执行断言。
+现补 `assertions: record['assertions']`：数组与 JSON 字符串两种形态都进 `createTestCase`，可机器校验的断言列表落
+`assertions_json` 且 `manual=0`；不带断言仍是 `needs-review`/`manual=1`。
+
+### 27.3 本轮证据（2026-11-09 实测）
+
+- 新增测试 `tests/studio-licenses.spec.ts`（11 条：共享幂等/非所有者拒绝/撤销后不再包含/离开后不再包含/历史快照不变/
+  重复请求不重复行/两条独立连接竞争同组合只一行/5 条路由存在/启动迁移补表）与 `tests/testcase-route.spec.ts`（3 条：
+  数组断言、JSON 字符串断言、无断言人工案例）；`table-contract.spec.ts` 增加 licence 表/唯一索引断言与
+  `game_studio_capabilities` 退役断言。
+- 命令：`pnpm --dir plugins/game-character test`（见任务回报的实际数字）、`typecheck`、`build` 全绿；
+  `node scripts/check-function-length.mjs` 游戏包 0 命中；`node scripts/check-src-artifacts.mjs` clean。
+- 待真机（发布后由 Lead 执行）：成员 A 购 0.1.0 → 共享给工作室 → 成员 B 的运行 `run.pluginScope` 含该包；owner
+  撤销 → B 新运行不含且历史 run 事实不变；B `POST /studios/:id/leave` → 新运行也不再含；重复 POST 同 requestId 只有
+  一条 `game_studio_license` 行。
+
+## 28. 后续收尾：快照装配、反馈归属、断言、席位与共享授权（第十五轮）
+
+> 本轮把"买到的确切版本"从数据库声明变成**可重建的字节**：发布即抓快照，运行只从快照 `entryLocator` import；
+> 反馈必须绑定报告者自己的真实 run；测试案例用可执行断言判定；试用席位按 runId 隔离；工作室可共享授权。
+> 契约依据 `followup-contracts.md`，实现与证据以本节为准。
+
+### 28.1 版本快照与快照装配
+
+| 层 | 落地 |
+| --- | --- |
+| domain | `packages/game-domain/src/plugin-snapshot.ts`：`PackageFileFact {path, sha256, bytes}`、`PackageSnapshot {offerName, version, contentHash, entryLocator, rootDir, files, dependencies, capturedAt}`、`contentHashOf`（对排序后的 `path\0sha256\n` 求 sha256）、`snapshotMatches` |
+| character 表 | `game_plugin_snapshot`（`entities/plugin-snapshot.ts`）：`offer_name + version` 复合主键、`content_hash`、`entry_locator`、`root_dir`、`files_json`、`deps_json`、`captured_by`、`create_time`；启动迁移补建 `game_plugin_snapshot_version_uq` 与 `game_plugin_snapshot_immutable` 触发器（`BEFORE UPDATE` 直接 `RAISE(ABORT)`），没有代码路径更新行 |
+| 抓取 | 从宿主 profile 的自身模块解析定位包（`createRequire(<profile>/package.json)`，`exports` 限制时回退包目录），校验 manifest 的 name/version 与请求一致；文件集 = `package.json` + `dist/**` + `lib/**`；逐文件 sha256 后拷到 `<snapshotDir>/<offer>/<version>/`（`snapshotDir` 默认 `<数据库目录>/plugin-snapshots`）；拷贝中源变化 → `GAME_SNAPSHOT_UNAVAILABLE`；同版本已存且哈希一致幂等返回，哈希不一致 → `GAME_SNAPSHOT_CONFLICT` |
+| 模块根 | 快照副本的 `<rootDir>/node_modules` 是一条加载基础设施链接，指向宿主 profile 的 `node_modules`（link 安装的包依赖在 profile 外时退化为镜像目录并按名链上）；它**不在**被哈希的文件集内，内容身份仍只覆盖已发布包字节 |
+| 发布 | `publishVersion` 在写版本行之前 `ensureSnapshot`；抓取失败即发布失败（不产生"已售但不可运行"的版本） |
+| 运行装配 | `requireInstalled` 先要快照：校验每个文件哈希与声明的 `metadata.version`，再从 `entryLocator`（绝对文件路径 → file URL）import，**禁止对已授权包用裸说明符**；成功记 `run.pluginSnapshot {packageName, version, contentHash, entryLocator, verified:true}` 并写 `run.pluginFacts`；快照缺失且宿主当前版本 ≠ 授权版本 → `PLUGIN_VERSION_UNAVAILABLE`（details 带 `upgradeAvailable:'true'`）；哈希/模块版本不符 → `PLUGIN_VERSION_MISMATCH`；同内容冲突 → `PLUGIN_VERSION_CONFLICT` |
+| 旧版本 | 旧库中 0.1.0/0.2.0 没有快照，按契约返回 `PLUGIN_VERSION_UNAVAILABLE` 并给升级提示；0.3.0 起有快照（证据见下） |
+
+失败码闭集（`license-codes.ts`）：`PLUGIN_NOT_INSTALLED`、`PLUGIN_NOT_LICENSED`、`PLUGIN_VERSION_INCOMPATIBLE`、
+`PLUGIN_VERSION_UNAVAILABLE`、`PLUGIN_VERSION_MISMATCH`、`PLUGIN_VERSION_CONFLICT`、`PLUGIN_PERMISSION_DENIED`、
+`PLUGIN_TOOL_NOT_REGISTERED`。
+
+真机证据（`artifacts/game-browser/old-license-run-0.3.0.json`）：运行 `run_222844d5-757d-49d1-ad35-a194f4530cb9`
+（quest-artisan-order）虽因 token 预算耗尽 `failed`，但 `run.pluginSnapshot` 记录 0.3.0 的
+`contentHash=286c27a2…f741a341a` 与快照内 `entryLocator`，`run.pluginScope.installed` 为该确切版本，
+`matchesExpected=true`；事实序列含 `run.pluginSnapshot` 与 `run.pluginScope`。
+
+### 28.2 反馈归属
+
+- 端口：`plugins/game-character/src/run-facts.ts` 的 `RunFactPort { run, goalCreatedBy, lastFact }`，部署用可选
+  `ctx.gameKernel` 适配；未接线时反馈上报 503 `GAME_TRIAL_UNAVAILABLE`（fail loud，不跳过归属证明）。
+- 事务内校验（`plugin-feedback-ownership.ts`）：run 必须存在（否则 `GAME_NOT_FOUND`）；`goalCreatedBy(run.goalId)`
+  必须等于 reporter（否则 `GAME_NOT_OWNER`）；`run.pluginRun` 存在时其 `personId/offerName/version` 必须与反馈一致；
+  否则 `run.pluginScope.installed[]` 必须含 `{packageName, version}`；不一致 → `GAME_INVALID_INPUT` 并带
+  `{runId, expected, actual}`。`game_feedback_run_uq (offer_name, version, reporter, run_id)` 防同一 run 重复上报。
+- 可见性：`GET /feedback/:id` 仅 reporter、该商品已认证作者、operator；其他人 403 `GAME_NOT_OWNER`。
+  `POST /feedback/:id/share` 仅 reporter，幂等（第二次返回已公开行且 `shared_at` 不变）。
+  公开列表 `GET /feedback?offer=<包名>` 使用不含 `runId/trialId/工作区/日志` 的公开形状；正文与标题由报告者公开授权。
+- 证据（`feedback-ownership.json`）：反馈 `feedback_a32202b6…`（@veren/game-demo-tool@0.2.0，run
+  `run_80a4c373…`）本人上报成功；伪造 run → `GAME_NOT_FOUND`；错误版本 → `GAME_INVALID_INPUT`（expected/actual 齐全）；
+  伪造他人 run 被拒（`foreignRun`）；私读 buyer/author/operator 均 200；share 两次 200 且行转 `visibility=public`；
+  公开行不含 `runId`。
+
+### 28.3 案例-反馈绑定
+
+- 列：`game_test_case.feedback_id` 保留，新增 `assertions_json`、`manual` 与 `game_feedback.fixed_version`。
+- 部分唯一索引：`game_test_case_feedback_version_uq (feedback_id, version) WHERE feedback_id <> ''`——一个反馈的一个版本
+  只由一个案例证明；空 feedback id 的作者回归案例不参与。
+- `resolve` 只认**本反馈绑定**的通过案例：`feedback_id = 该反馈`、`status='pass'`、同 `offer_name`、且案例版本
+  `>= 反馈版本`（SemVer），取最高版本写入 `fixed_version`；找不到 → `GAME_CONFLICT`（details `{feedbackId, neededVersion}`）。
+- `close` 只写 `closed`/resolution，绝不写 `resolved`、不写 `fixed_version`；新版本修复 = 新案例（同 `feedback_id`、新
+  `version`），旧案例结论不可变。
+- 证据（`feedback-case-resolve.json`）：案例 `testcase_da338ce1…` 为 pass 且 `feedback_id` 绑定
+  `feedback_9b4d43ea…`（0.3.0），resolve 后 `fixedVersion=0.3.0`；另一条无绑定案例的反馈（0.2.0）resolve 返回
+  `GAME_CONFLICT` + `neededVersion=0.2.0`。
+
+### 28.4 可执行测试断言
+
+- domain：`parseAssertions`（三种 kind；`expect` 至少含 `contains/equals/regex` 之一，非法正则/未知 kind 直接拒绝）、
+  `assertionsAreMachineCheckable`、`evaluateExpect`；空数组合法但不可运行。
+- 创建：完全不提供 `assertions` → `status='needs-review'`、`manual=1`；提供但非法/空列表 → `GAME_INVALID_INPUT`；
+  合法 → `draft`/`manual=0`。`needs-review` 案例**不可启动运行**（`GAME_RULE_REFUSED`）、**不可用于 resolve**。
+- 执行（`plugins/game-runner/src/economy-assertions.ts`）：在运行自己的 agent 作用域内、会话终局后、license 作用域卸载前
+  执行；`tool-result` 经 `ctx.tools.execute` 真实调用工具并比较结果文本；`file` 在受限工作区内读取（`resolveInside`，
+  可判 `absent`）；`host-fact` 读 `kernel.lastFact(runId, fact)[field]`。每条断言写一行证据；任一失败即案例失败；
+  作用域已释放 → 失败（绝不静默通过）。
+- 判定：运行 `completed` 且笔记验收通过且**全部断言通过** → `pass`；任一失败 → `fail`；无断言 → `needs-review`。
+- 证据：`trial-assertion-flow.json`——案例 `testcase_dbebdcb4…` 带 `tool-result`（`demo_assemble` 结果含 `v4:`）与
+  `file`（`testcase-notes.md` 含 `#`）两条断言，run `run_579287a3…` completed，结果 `pass`，`actual.evidence` 逐条记录
+  `assertion[1] … pass` / `assertion[2] … pass`；`testcase-assertion-negative.json`——故意错误期望 `v9:` 得到
+  `fail`（`assertion[1] tool-result … fail`），人工案例 `needs-review` 且启动运行返回 `GAME_RULE_REFUSED`。
+
+### 28.5 试用席位（按 runId）
+
+- `SeatRegistry`（`economy-seats.ts`）按 **runId** 存席位，人物索引只用于兼容旧"按人"调用；终局只释放到达终局的那个 run，
+  同人可同时持有不同版本/工作区的两个试用。
+- 席位落盘：goal metadata 的 `pluginSeat` = `seatFactOf(seat, workspace)`（kind/runKey/person/offer/version/limits/license/
+  workspace/root）；启动恢复从非终局 run 的 `run.pluginRun` 事实用 `seatFromFact` 重建，残缺事实不恢复（运行大声失败）；
+  `host-worker` 读 `goal.metadata['pluginSeat']` 并优先用 `snapshotOfRun(runId, personId, pin)`，其次个人授权。
+- 证据（`concurrent-trials.json`）：同一买家并发两个试用——`trial_09363bf3…`（0.3.0，run `run_b410730b…`）与
+  `trial_84a0a01e…`（0.4.0，run `run_13bbd8ca…`），两条 run 各自 completed/passed，工作区与 runId 互不串号；
+  两条 `run.pluginSnapshot` 分别为 **0.3.0**（`contentHash=286c27a2…`）与 **0.4.0**（`ea5e37d8…`），各自 `verified=true`，
+  与各自 goal metadata 的 `pluginSeat` 一致（早先一次运行因适配器丢 pin 曾串版本，已定位修复并以此轮为最终证据）。
+  `buyer-pinned-trial-old.json`（0.3.0，trial `trial_0dea1183…`，notes 前缀 `v3:`）与
+  `buyer-pinned-trial-new.json`（0.4.0，trial `trial_14135c55…`，前缀 `v4:`）证明显式版本试用的真实输出。
+
+### 28.6 工作室共享授权
+
+- 表：`game_studio_license`（`studio.ts` 的 `StudioLicenseSchema`：id、studio_id、offer_name、version、
+  source_license_id、granted_by、status(active/revoked)、时间），唯一 `game_studio_license_combo_uq (studio_id,
+  offer_name, version)`；启动迁移为旧库补表与唯一索引；旧 `game_studio_capabilities` 已移出实体清单（只读历史）。
+- 路由：`GET /studios/:id/licenses`（成员）、`POST /studios/:id/licenses`（`{offer, version}`）、
+  `POST /studios/:id/licenses/:grantId/revoke`、`POST /studios/:id/leave`、`POST /studios/:id/members/:personId/remove`。
+- 规则：共享者必须拥有该**确切版本**的个人授权且是工作室成员/所有者；同组合重复共享幂等返回同一行；已 revoked 的组合
+  重新共享 → `GAME_CONFLICT`（需新版本）；撤销只改 status 且历史保留；撤销者只能是 `granted_by` 或工作室所有者。
+- 生效：`licensesOf` 在个人授权后追加上"当前所属工作室的 active 共享"，带 `sharedFrom:{studioId, grantId,
+  sourceLicenseId}`，同一组合不重复；离开/撤销后下一次运行不再包含，历史 `run.pluginScope` 不变；共享/撤销/离开都走
+  journal（业务键幂等）与 `game_studio_license` 行，审计可查。
+- 证据（`studio-sharing.json`）：工作室 `studio_8a93735a…`；共享 `@veren/game-demo-tool@0.2.0` 得
+  `studio-license_c2a2cd24…`（active），重复共享返回同一 id；成员授权列表含 `sharedFrom`；撤销后
+  `status=revoked` 且成员列表为空；`POST /studios/:id/leave` 后成员授权为空；所有者个人授权（0.1.0/0.2.0/0.3.0）不受影响。
+
+### 28.7 唯一索引修复（真 UNIQUE）
+
+- 实体改为 `uniques` 声明：`game_order_business_uq (business_key)`、`game_license_version_uq (person_id,
+  offer_name, version)`、`game_feedback_run_uq (offer_name, version, reporter, run_id)`；启动迁移
+  （`schema-migration.ts`）把"存在但无 UNIQUE"的声明索引先查重复：无重复 → DROP 重建为 UNIQUE，有重复 →
+  `GAME_SCHEMA_REPAIR` 带重复键样本 fail loud；新库直接建 UNIQUE。
+- 真实库 DDL 证据：`artifacts/game-browser/plugin-unique-indexes.json`（三索引 `CREATE UNIQUE INDEX`，其余唯一索引/触发器完好）。
+- 一次性真实库修复：`node scripts/game/repair-plugin-unique-indexes.mjs --db deepseek/.dsh/game-character.sqlite`
+  （默认自动备份；`--dry-run` 只打印；输出修复前后 `sqlite_master` 的 PLAIN/UNIQUE 状态，并核对
+  `game_test_case_feedback_version_uq`、`game_plugin_snapshot_version_uq`、`game_plugin_snapshot_immutable` 完好）。
+- 用例：`plugins/game-character/tests/plugin-unique-indexes.spec.ts`、`tests/unique-indexes.spec.ts`（DDL 含 UNIQUE、
+  旧普通索引重建、重复行拒绝修复、两连接同键恰好一行）。
+
+### 28.8 本轮真机证据清单
+
+| 主题 | 证据文件（`artifacts/game-browser/`） | 关键真实 id |
+| --- | --- | --- |
+| 旧授权跑快照版本 | `old-license-run-0.3.0.json` | run `run_222844d5…`；0.3.0 contentHash `286c27a2…` |
+| 试用 0.3.0 / 0.4.0 | `buyer-pinned-trial-old.json`、`buyer-pinned-trial-new.json` | `trial_0dea1183…`（v3）、`trial_14135c55…`（v4） |
+| 并发试用不串号 | `concurrent-trials.json`、`followup-acceptance.json` | `trial_09363bf3…`/`run_b410730b…`（0.3.0 快照）、`trial_84a0a01e…`/`run_13bbd8ca…`（0.4.0 快照） |
+| 断言真实通过/失败 | `trial-assertion-flow.json`、`testcase-assertion-negative.json` | `testcase_dbebdcb4…` pass、`testcase_bf1c5b8b…` fail、`testcase_de0998ee…` needs-review |
+| 反馈归属与公开 | `feedback-ownership.json` | `feedback_a32202b6…`、run `run_80a4c373…` |
+| 案例-反馈绑定 | `feedback-case-resolve.json` | `feedback_9b4d43ea…`、`testcase_da338ce1…`、run `run_6aec4ad8…` |
+| 工作室共享 | `studio-sharing.json` | studio `studio_8a93735a…`、grant `studio-license_c2a2cd24…` |
+| UI key 审计 | `ui-key-audit.json`、`key-audit-01..04-*.png` | 无 duplicate key 警告；多版本授权 0.2.0/0.1.0 |
+
+### 28.9 已知限制与未完成
+
+1. 试用版本选择目前只到 API 级（`POST /plugins/:name/trials` 的 `version` 字段）；面板尚未加版本选择器。
+2. 旧库 0.1.0/0.2.0 没有快照，按契约返回 `PLUGIN_VERSION_UNAVAILABLE` 并提示升级；0.3.0 起才具备可重建字节。
+3. 事务队列只覆盖 kernel 自己的单数据源（`installTransactionGuard` 按 data source 安装）；character 的独立库不在同一队列。
+4. 最终测试基线（2026-11-09 实测）：game-domain 49、game-kernel 48(+1 skip)、game-runner 150(+1 skip)、game-character 208、game-ui 50、game-auth 5、agent-person 28、game-demo-tool 5 → **543 passed / 2 skipped**；门禁 `check:plugins` 92/59、`check:entries` 148、`check:docs` 262/26、`check:locales` 87=87、`check:hardcoded-labels` 0、`check:four-states`、`check:dead-exports`、`check:function-length` 游戏包 0、`check:src-artifacts` clean。可复跑用例：`plugins/game-character/tests/{plugin-snapshot,plugin-feedback,plugin-unique-indexes,studio-licenses,testcase-route,unique-indexes}.spec.ts`、`plugins/game-runner/tests/{snapshot-assembly,assembly-run-snapshot,assertions,seats,license-scope}.spec.ts`、`plugins/game-kernel/tests/{transactions,snapshot-links}.spec.ts`。
+5. `ui-key-audit.json` 的 console 仍有一条与本轮无关的启动告警（`@veren/baidu-pan-ui` client API 冲突），不是 React duplicate key。
+6. 真人可用性阈值仍未实测（见 `usability.md` / `usability-trial.md`）。

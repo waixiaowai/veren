@@ -13,6 +13,7 @@
  * @module @veren/game-character/tx
  */
 
+import { AsyncLocalStorage } from 'node:async_hooks'
 import type { DataSource, EntityManager } from '@veren/orm'
 import { fingerprintOf, stableMap } from '@veren/game-domain'
 import { stateWithin, type CharacterView } from './state-actions.ts'
@@ -52,6 +53,11 @@ function isJournalRace(error: Error): boolean {
 
 /** The atomic writer over one character data source. 建在角色数据源上的原子写入器。 */
 export class AtomicWriter {
+  /** The async context marking one running write, so a nested attempt fails loud instead of deadlocking. 标记正在运行写入的异步上下文，使嵌套尝试明确失败而不是死锁。 */
+  private readonly inside = new AsyncLocalStorage<boolean>()
+  /** The tail of the write queue that keeps BEGIN from nesting on one connection. 保持 BEGIN 不在单条连接上嵌套的写入队列尾部。 */
+  private writeTail: Promise<void> = Promise.resolve()
+
   /** The journal over the same connection. 同一连接上的写入日志。 */
   readonly journal: WriteJournal
 
@@ -79,12 +85,30 @@ export class AtomicWriter {
    * @returns whether this call applied the action, and the value.
    */
   async run<T>(key: AtomicKey, action: (manager: EntityManager) => Promise<T>): Promise<AtomicResult<T>> {
-    if (key.businessKey === '') {
-      const value = await this.source.manager.transaction(action)
-      return { applied: true, value }
+    if (this.inside.getStore() === true) {
+      throw refuse('GAME_CONFLICT', 'a character write cannot nest another character write', { reason: 'nested-write' })
     }
-    const fingerprint = fingerprintOfRequest(key)
-    return await this.runJournaled(key, key.scope ?? '', fingerprint, action)
+    return await this.serialize(async () => await this.inside.run(true, async () => {
+      if (key.businessKey === '') {
+        const value = await this.source.manager.transaction(action)
+        return { applied: true, value }
+      }
+      const fingerprint = fingerprintOfRequest(key)
+      return await this.runJournaled(key, key.scope ?? '', fingerprint, action)
+    }))
+  }
+
+  /** Run one write after the previous one settled; the single SQLite connection cannot nest BEGIN. 在上一次写入结束后运行本次写入；单条 SQLite 连接不能嵌套 BEGIN。 */
+  private async serialize<T>(task: () => Promise<T>): Promise<T> {
+    const previous = this.writeTail
+    let release: () => void = () => {}
+    this.writeTail = new Promise<void>(resolve => { release = resolve })
+    await previous
+    try {
+      return await task()
+    } finally {
+      release()
+    }
   }
 
   /** Run the journaled action through the shared lock-retry policy. 通过共享的锁重试策略执行带日志的动作。 */

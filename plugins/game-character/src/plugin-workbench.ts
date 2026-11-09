@@ -15,8 +15,9 @@ import {
   AuthorClaimSchema, PluginFeedbackSchema, PluginOfferSchema, PluginOrderSchema, PluginTestCaseSchema,
   PluginTrialSchema, PluginVersionSchema, type PluginOfferEntity, type PluginOrderEntity,
 } from './entities.ts'
-import { feedbackViewOf, type FeedbackView } from './plugin-feedback.ts'
+import { feedbackViewOf, type FeedbackView } from './plugin-feedback-model.ts'
 import { versionViewOf, type VersionView } from './plugin-drafts.ts'
+import { contentHashesOf } from './plugin-snapshot-store.ts'
 import { testCaseViewOf, type TestCaseView } from './plugin-testcases.ts'
 import { trialViewOf, type TrialView } from './plugin-trials.ts'
 import type { AtomicWriter } from './tx.ts'
@@ -63,8 +64,10 @@ export async function workbenchOf(deps: PluginWorkbenchDeps, personId: string): 
     .filter(row => row.author_person === personId && (row.status === 'open' || row.status === 'acked'))
   const cases = (await manager.getRepository(PluginTestCaseSchema).find())
     .filter(row => row.author_person === personId || offerNames.has(row.offer_name))
+  const hashes = await contentHashesOf(manager, offerNames)
   const versions = (await manager.getRepository(PluginVersionSchema).find())
-    .filter(row => offerNames.has(row.offer_name)).map(versionViewOf)
+    .filter(row => offerNames.has(row.offer_name))
+    .map(row => versionViewOf(row, hashes.get(`${row.offer_name}@${row.version}`) ?? ''))
   return {
     personId,
     offers: offers.map(row => offerOf(row, orders)),

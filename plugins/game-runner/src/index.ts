@@ -47,7 +47,8 @@ export type {
   EconomyPolicy, EconomySkillFact, EconomyTestCaseOutcome, EconomyToolFact, EconomyTrialInput, EconomyTrialOutcome,
   EconomyTrialRunner, EconomyVersionSpec, PluginRunKind, TrialSeat,
 } from './character-economy.ts'
-export { boundedGoalOf, EconomyBridge } from './economy-bridge.ts'
+export { EconomyBridge } from './economy-bridge.ts'
+export { boundedGoalOf } from './economy-goals.ts'
 export type { BridgeDeps, BridgeKernel, BridgeStartInput } from './economy-bridge.ts'
 export type { EntryFact, FactsReads } from './plugin-facts.ts'
 export type {

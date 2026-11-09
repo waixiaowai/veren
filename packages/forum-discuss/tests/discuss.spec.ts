@@ -30,9 +30,12 @@ const TOPIC = asTopicId('t1')
  * @returns the principal.
  */
 function principalOf(overrides: Partial<Principal> = {}): Principal {
+  const who = overrides.memberId ?? asker
   return {
-    memberId: asker, nickname: 'asker', status: 'active', forbiddenUntil: 0, observedUntil: 0,
-    roles: [], permissions: [], emailVerified: true, passwordSet: true, ...overrides,
+    memberId: who, nickname: 'asker', status: 'active', forbiddenUntil: 0, observedUntil: 0,
+    roles: [], permissions: [], emailVerified: true, passwordSet: true,
+    person: { state: 'bound', personId: who as never, name: 'asker' }, authorId: who as never,
+    ...overrides,
   }
 }
 

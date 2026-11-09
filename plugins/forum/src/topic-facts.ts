@@ -15,7 +15,7 @@
 
 import type { EntityManager } from '@veren/orm'
 import type { CategoryDefinition, TopicFacts } from '@veren/forum-publish'
-import type { CategoryId, ContentStatus, MemberId, TopicId } from '@veren/forum-domain'
+import type { ActorId, CategoryId, ContentStatus, TopicId } from '@veren/forum-domain'
 import { readTagsOf } from './tags.ts'
 
 /** The numeric code each status stores (data.md §3.1). 每种状态存储的数字码。 */
@@ -111,7 +111,7 @@ export async function readTopicFacts(manager: EntityManager, id: string): Promis
   return {
     id: String(stored.id) as TopicId,
     kind: asKind(stored.kind),
-    authorId: String(stored.author_id) as MemberId,
+    authorId: String(stored.author_id) as ActorId,
     status: statusOf(stored.status),
     qaStatus: stored.qa_status === 'solved' ? 'solved' : 'unsolved',
     acceptedCommentId: stored.accepted_comment_id === '' ? null : String(stored.accepted_comment_id ?? ''),

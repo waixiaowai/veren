@@ -1,40 +1,69 @@
 # @veren/notebook
 
-One private, durable card box per agent preset — the Zettelkasten contract on
-the notebook domain (design: [docs/notebook-zettelkasten-design.cn.md](../../docs/notebook-zettelkasten-design.cn.md)):
+One private, durable card box per **agent person** — the Zettelkasten contract on
+the notebook domain:
 cards are atomic, the title is the card's link address, bodies carry `[[title]]`
 links, and the derived `links` cache answers the backlink/hub queries — the box
-talking back. Served to people through the `notebook` Remote namespace and to
-models through exported tool builders that a mounter registers.
+talking back. A person is the durable identity layer from
+`@veren/agent-person`; a profession (an agent preset) only says what that person
+can do. The same record set is served to people through the `notebook` Remote
+namespace and to models through exported tool builders that a mounter registers.
 
 ## When to use it
 
-Use this package when presets should be able to keep private cards that follow
-the preset rather than the workspace, link them into a knowledge network, and a
-person should be able to open the same box in the Web GUI. Do not use it for
-shared notes, team notes, notes attached to a project, a task list, or a
-full-text search engine. This package registers no tools itself; if models
-should reach the box at all, install **`@veren/notebook-app`** (or mount the
-exported builders from your own host code).
+Use this package when a deployment runs sessions as agent persons and each person
+should keep a private card box that follows the person — not the workspace, not
+the profession — link the cards into a knowledge network, and a person should be
+able to open the same box in the Web GUI. Do not use it for shared notes, team
+notes, notes attached to a project, a task list, or a full-text search engine.
+This package does not register the page-scoped application face; it can register
+its optional global consult/write face (`globalTools.enabled`, on by default).
+If models should reach the box through `/apps/notebook` page sessions, install
+**`@veren/notebook-app`** (or mount the exported builders from your own host
+code).
 
-## Breaking change in 0.2.0
+## Breaking change in 4.0.0-rc.4 (with @veren/agent-person 0.2.0)
 
-The global `notebook_*` tools are **retired**. Ordinary sessions no longer see
-any notebook tool; the five tools now live only inside notebook page sessions
-as `notebook__*`, mounted by `@veren/notebook-app` — so a preset uses its
-notebook by opening `/apps/notebook/list` (the list page) and works from
-there. This is a 0.x breaking change by design: one capability, one
-registration face, one place to look.
+Ownership changed from "person first, preset fallback" to **the person only, with
+no fallback**. Before this release the box could fall back to the session's pinned
+profession (a preset); that fallback is gone. This is the whole change in one
+place:
 
-**Since 3.0.0 the global face is back, behind a switch**: `globalTools.enabled`
-(on by default) mounts the four consult/write tools (`notebook__list_notes`,
-`notebook__find_cards`, `notebook__read_note`, `notebook__write_note`) into
-**every session of the preset** — the box as the always-available second
-memory. Page sessions shadow the globals with same-name agent-scope
-registrations (the registry's documented semantics), so every capability keeps
-exactly one name. `rewrite_note` and `delete_note` remain page-only (deletion
-is the L2 contract). Flip the switch off and the box goes back to
-page-only.
+- **One writable owner: `person:<personId>`.** It is resolved through
+  agent-person's `ownerOf(sessionId)`. There is no second writable namespace and
+  no default owner.
+- **No person, no notebook.** A session with no bound person — or a deployment
+  that does not compose agent-person at all — is refused with
+  `notebook/no_person`, whose message tells the caller to bind a person to the
+  session and retry. The tool face never quietly files data under a profession.
+- **Existing data is kept read-only.** Rows written under `preset:<presetId>` or a
+  bare preset id stay readable: nothing is deleted, nothing is migrated, nothing
+  is auto-claimed. A write into such a box is refused with
+  `notebook/legacy-owner-read-only`.
+- **A legacy box can be claimed to a person.** `claimOwner({ from, personId })`
+  moves every card, every derived link row and every ledger row to
+  `person:<id>` in one storage write. A title collision refuses the whole move
+  with `notebook/claim-target-conflict` (nothing is dropped); claiming a box that
+  is already person-owned is refused with `notebook/legacy-owner-read-only`; an
+  unknown target person is refused with `notebook/claim-target-conflict`.
+- **Storage stays put.** The domain is still version 1 with zero migration. The
+  owner list now returns one box per known person plus every remembered legacy
+  box, with the person boxes first.
+- **Both faces follow.** The application pages no longer derive an owner from the
+  session header's preset: an unbound page session states "owner unknown" with
+  the binding pointer and reads no box. The Web panel's owner selector lists
+  person boxes plus legacy boxes and offers a claim control only while a legacy
+  box is selected.
+
+Earlier breaking changes, kept for readers upgrading from further back: **0.2.0**
+retired the global `notebook_*` tools (the five tools then lived only in notebook
+page sessions as `notebook__*`); **3.0.0** brought the global face back behind
+`globalTools.enabled` (on by default) as five consult/write tools —
+`notebook__list_notes`, `notebook__find_cards`, `notebook__read_note`,
+`notebook__write_note`, `notebook__capture_note` — mounted into every session and
+shadowed by same-name page-scope registrations. `rewrite_note`, `delete_note`,
+`promote_note` and `archive_note` remain page-only (deletion and the transitions
+that rewrite or remove cards are the L2 contract).
 
 ## Three lifecycle types (Ahrens, since 4.0.0)
 
@@ -48,20 +77,64 @@ Title uniqueness narrows to "unique among link-target (non-fleeting) cards" — 
 
 ## Ownership and isolation
 
-The owner of a card is always the preset id of the Agent that wrote it. The
-tool builders have no owner parameter: `src/tools.ts` resolves the owner from
-the live Agent on every call. The storage key is composed as
-`encodeURIComponent(owner) + "/" + cardId`, so a preset that passes another
-preset's card id composes a key under its own owner and reaches no row. The Web
-page does let a person choose whose box to read; that is the point of the page,
-not a tool capability.
+A card is owned by the person its session is bound to, always as
+`person:<personId>`. The tool builders have no owner parameter: `src/tools.ts`
+resolves the owner from the live Agent on every call — `callerOf(ctx, agent)`
+reads `ctx.get(AGENT_PERSON_SERVICE)`, calls `persons.ownerOf(sessionId)`, and
+requires the returned ref to carry the `person:` prefix. A missing service and an
+unbound session both fold into `notebook/no_person`; there is no fallback branch.
 
-A card is not attached to a workspace. The same preset keeps one box in every
-workspace and in every session.
+The storage key is composed as `encodeURIComponent(owner) + "/" + cardId`, so a
+caller that passes another person's card id composes a key under its own owner
+and reaches no row. The Web page does let a person choose whose box to read; that
+is the point of the page, not a tool capability.
+
+A profession names a capability, not an identity: data filed under a profession
+outlives its author and leaks across everyone running that preset — which is
+exactly why the fallback was retired. A card is not attached to a workspace
+either: the same person keeps one box in every workspace and in every session.
+
+`agent-person` is deliberately **not** injected by this host. The domain's Remote
+reads take an explicit owner and stay usable in a headless deployment without an
+identity layer; the tool face resolves the caller's person at call time and
+refuses when the deployment has none, which is the earliest point the answer is
+needed. The host's own inject list therefore remains `storageDomain`,
+`agentPresets`, `tools`.
+
+## Legacy profession boxes and claiming
+
+Two legacy spellings stay readable and are never written again:
+`preset:<presetId>` and a bare preset id (the pre-person contract stored both).
+`src/owner.ts` owns the whole namespace contract:
+
+- `PERSON_OWNER_PREFIX` (`person:`) is the only writable namespace;
+  `PRESET_OWNER_PREFIX` (`preset:`) is the retired historical spelling.
+- `isPersonOwner()`, `isLegacyOwner()` (every non-person spelling is legacy),
+  `ownerIdentity()` and `ownerLabel()` classify and label owners.
+- `ownersOf(table, declaredPresets, persons)` returns the page's owner list: one
+  `OwnerView` per known person (`kind: 'person'`, `name`, `declared: true`,
+  `noteCount`, `lastActiveAt`), then one per remembered legacy box
+  (`kind: 'legacy'`, `declared` = the preset registry still declares that
+  profession). Person boxes come first, so a person who has written nothing yet
+  still sees their own empty box; legacy boxes are derived from the data itself
+  and never invented.
+
+`src/notes.ts` splits reading from writing: `requireOwner()` accepts both
+spellings (an upgrading deployment keeps every card), while
+`requireWritableOwner()` accepts only `person:` and refuses a legacy box with
+`notebook/legacy-owner-read-only`, naming the remedy (claim the box to a person).
+
+`src/claims.ts` provides the one sanctioned transfer: `claimLegacyBox(tables,
+from, to)` moves the box's notes, derived link rows and ledger rows to the target
+person inside the caller's single storage write. A refused claim leaves the
+legacy box exactly as it was, and nothing is automatic — a human names the target
+person, because only a human knows who wrote those cards. A person-owned box
+whose person has left the roster stays listed with `declared: false`; the cards
+are still that person's and never vanish.
 
 ## Cards, titles, and links
 
-- **The title is the link address.** Titles are unique per owner
+- **The title is the link address.** Titles are unique inside one person's box
   (`notebook/title-conflict` on a clash) and every `[[title]]` occurrence in a
   body must resolve to an existing card of the same owner when the card is
   written (`notebook/link-unresolved` with the closest existing titles
@@ -81,17 +154,16 @@ workspace and in every session.
 
 ## Tool builders
 
-The package exports one builder per operation — the five CRUD builders plus
-the box's two talking-back builders
-(`buildNotebookBacklinksDefinition`, `buildNotebookHubsDefinition`). Each
+The package exports one builder per operation — twelve builders in all. Each
 returns a `defineTool` product scoped to its caller at execution time; nothing
 registers here. A mounter defines the products into an app catalog and mounts
 them into page sessions, where the registry composes the external
-`notebook__<local>` names.
+`notebook__<local>` names. Every tool acts on the calling person's box; none of
+them takes an owner parameter.
 
 | Builder | Tool (local) | Purpose |
 | --- | --- | --- |
-| `buildNotebookListDefinition` | `list_notes` | List the calling preset's cards, newest update first. |
+| `buildNotebookListDefinition` | `list_notes` | List the calling person's cards, newest update first. |
 | `buildNotebookFindDefinition` | `find_cards` | Find cards by a title fragment (exact contains, 20-row cap) — a pre-write duplicate check and an address lookup are the same cheap query. |
 | `buildNotebookReadDefinition` | `read_note` | Read one card's whole body. |
 | `buildNotebookWriteDefinition` | `write_note` | Write a card (unique title required; `[[title]]` links must resolve). |
@@ -108,17 +180,20 @@ them into page sessions, where the registry composes the external
 card has moved on, the tool refuses with `notebook/conflict` instead of
 overwriting a newer edit.
 
-## The notebook application: the only registration face
+## The notebook application: the only application registration face
 
 The application face (the `notebook` app with `/apps/notebook/...` pages and
 the `notebook__*` page tools) lives in the separate **`@veren/notebook-app`**
-package (G2 package split), and it is the only face that registers anything.
-This host declares no application-framework inject at all (G2): it activates
+package (G2 package split), and it is the only face that registers an
+application (catalog entries and pages). This host declares no
+application-framework inject at all (G2): it activates
 even in headless deployments where the framework is absent, and
 `tests/app.spec.ts` locks that contract (activation with no `apps` service
-present, nothing registered into any tools registry, and no inject/wait
-warning). Installing `@veren/notebook-app` is what turns the notebook into an
-app; that package hard-injects the framework and the `notebook` service.
+present, no registration into the application catalog, and no inject/wait
+warning; its tools-registry assertion runs with the optional global face
+switched off, because that face does register into `ctx.tools` when enabled).
+Installing `@veren/notebook-app` is what turns the notebook into an app; that
+package hard-injects the framework and the `notebook` service.
 
 | Page | URL | Page tools |
 | --- | --- | --- |
@@ -148,9 +223,19 @@ reports `notebook/storage-unavailable`; the rest of the Harness keeps running.
 
 ## Known boundaries
 
-- **A preset is deleted.** Its notes are kept, not dropped. The Web page lists
-  the owner as `preset removed; notes retained`, and a person can still read or
-  delete those notes. A preset id that is declared again sees the same notebook.
+- **No person is bound.** Every tool call is refused with `notebook/no_person`
+  and the "bind a person to this session, then retry" pointer; page sessions
+  state "owner unknown" and read no box. There is no preset-derived owner to
+  fall back to.
+- **A legacy profession box after the move.** It stays readable but read-only:
+  writes are refused with `notebook/legacy-owner-read-only`, and claiming it to
+  a person is the way back to writable. If the target person already holds a
+  card with the same title, the claim is refused whole with
+  `notebook/claim-target-conflict` and names the colliding titles.
+- **A person leaves the roster.** Their cards are kept, not dropped. The Web page
+  lists the owner as "no longer on the roster; notes retained", and a person can
+  still read or delete those cards. A person id that appears again sees the same
+  notebook.
 - **A note is too long.** Title limit: 200 characters. Body limit: 100,000
   characters. The Host refuses with `notebook/body-too-long` and names the actual
   length; the page shows a live counter.
@@ -183,5 +268,9 @@ runs against the checkout's sources through `tsconfig.paths.json`.
 
 ## Verification
 
-See [docs/notebook-verification.md](../../docs/notebook-verification.md) for the
-non-engineer click-through and the known boundaries.
+The pinned behaviours live in the package's specs under `tests/`: the card and
+link rules, the lifecycle state machine, the ownership contract
+(`owner-contract.spec.ts`), the ownership composition with agent-person
+(`ownership-composition.spec.ts`), and the framework-absent activation face
+(`app.spec.ts`). The application-layer acceptance face lives in
+`plugins/notebook-app/tests/`.

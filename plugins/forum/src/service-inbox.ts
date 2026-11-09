@@ -39,7 +39,7 @@ const UNREAD = 0
  * @param memberId - the recipient.
  * @returns how many messages changed.
  */
-export async function markAllReadOver(source: DataSource | undefined, memberId: MemberId | string): Promise<unknown> {
+export async function markAllReadOver(source: DataSource | undefined, memberId: ActorId | string): Promise<unknown> {
   if (String(memberId) === '') throw domainError('请先登录')
   const manager = source?.manager
   if (manager === undefined) return { marked: 0 }
@@ -69,7 +69,7 @@ export async function markAllReadOver(source: DataSource | undefined, memberId: 
  */
 export async function markReadOver(
   source: DataSource | undefined,
-  memberId: MemberId | string,
+  memberId: ActorId | string,
   messageId: string,
 ): Promise<unknown> {
   const manager = source?.manager
@@ -95,7 +95,7 @@ export const INBOX_ROUTE_ROWS: readonly { readonly key: string, readonly method:
  * 收件箱的路由处理器，按路由表的键命名。
  */
 export const INBOX_HANDLERS: Readonly<Record<string, (
-  input: { readonly principal: { readonly memberId: string } | null, readonly params: Readonly<Record<string, string>> },
+  input: { readonly principal: Principal | null, readonly params: Readonly<Record<string, string>> },
   service: { inboxWrite: (action: 'all' | 'one', memberId: string, id?: string) => Promise<unknown> },
 ) => Promise<unknown>>> = {
   'user.markAllRead': async (input, service) => await service.inboxWrite('all', String(input.principal?.authorId ?? '')),

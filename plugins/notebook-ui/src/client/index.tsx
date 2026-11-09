@@ -94,6 +94,7 @@ function panelInjected(api: NotebookRemoteApi, notebook: NotebookSource): Notebo
     onPromote: async input => unwrap(api.promoteNote(input)),
     onCardLinks: async input => unwrap(api.cardLinks(input)),
     onExport: owner => downloadMarkdown(api, owner),
+    onClaim: async input => unwrap(api.claimOwner(input)),
   }
 }
 

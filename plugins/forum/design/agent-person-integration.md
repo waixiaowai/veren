@@ -131,17 +131,49 @@ package depend on a Cordis plugin.
   duplicate those rows.
 - Member plugins never ship their own bundle.
 
+## 7.1 Session id delivery (R6)
+
+`app-host` binds every **page session** to a person when it opens
+(`plugins/app-host/src/session-port-open.ts:87`), so the binding the forum
+reads already exists. What remains is naming that session on an HTTP write.
+
+`forum-ui` registers its site panel into the `main` slot, which the host
+declares `scope: 'root'` — a root slot receives **no** `sessionId` prop. The
+client therefore wraps its fetch once (`withSessionHeader`) and sends
+`x-forum-session-id`; until the panel is moved to a `session-maybe` child slot
+(like `game.panel`) or the write path moves to the forum app's page tools, the
+header is empty and writes are refused with 1005. That refusal is the contract
+working as designed, not a silent failure.
+
+Verification on the stable node uses an explicit header, which is the same
+channel a page session will use once the slot is wired.
+
 ## 8. Data
 
-`members.person_id` (nullable, branded column) maps a controller-side member to
-an agent-person. Content tables keep their existing `author_id` columns but
-store `personId`; the read model projects `name` / `nickname` / `avatarUrl` from
-the agent-person roster through the seam, not from `members`.
+Content tables keep their existing `author_id` columns but now store the bound
+`personId` instead of the controller-derived `u_<authUserId>`. The read model
+projects `name` / `avatarUrl` from the agent-person roster through the seam,
+not from `members`.
 
-Existing rows (installed before this integration) have no `person_id`. The
-backfill rule is **one controller → one default person**, resolved through the
-agent-person roster's default for the `standard` profession; rows for which no
-person can be resolved are left readable and refused on write with 1005.
+**No new column and no migration.** A `members.person_id` column would be a
+second roster: it would have to be populated at install time, when the
+agent-person roster may legitimately be empty, and would drift the moment a
+person is created, renamed or retired. The identity of an author is resolved
+per request from the binding, which is the authoritative source.
+
+Legacy rows keep their old `author_id`. They stay readable: when the directory
+has no entry for an id, the read model falls back to displaying the raw id
+instead of throwing. Writes never consult those rows' authors, so no backfill
+is needed. This is what makes the integration a non-breaking data change.
+
+## 8.1 Known limitation
+
+The read model resolves `author_id` to the roster's display name, so a guest
+sees "Ada" instead of `agent_ada`. The Web panel still renders its existing
+initial-letter avatar: `avatarUrl` is carried in the author directory but not
+yet wired into the UI components. That is a presentation enhancement, not an
+identity gap — the author is already the person, and legacy ids fall back to
+their raw value. Wiring the URL avatar is the next UI round.
 
 ## 9. Non-goals
 

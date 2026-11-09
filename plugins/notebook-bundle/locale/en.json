@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Notebook Bundle",
-    "description": "Compose the private notebook Host service, its model-facing tools, and the Web page as one profile bundle."
+    "description": "Compose the person-owned notebook Host service, its model-facing tools, the application layer, and the Web page as one profile bundle, with the identity and framework layers pulled in as companion-bundle dependencies."
   }
 }

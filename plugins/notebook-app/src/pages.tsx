@@ -4,8 +4,9 @@
  * 直接导出，不做工厂封装。组件体在页面会话的真实 Agent 上执行恰好一次，产物
  * 成型为 PAGE 块正文；工具由组件体直接 `agent.ctx.tools.register` 登记（全名
  * `notebook__<本地名>`，随 agent fiber 生灭）。
- * 首屏读取是组件体自己的生命周期：归属解析自绑定的人，未绑定时取会话头 `agentPreset`（与工具取
- * 调用者同源——身份走会话头，不进 URL）；异步读经 `agent.ctx.effect` 发起，
+ * 首屏读取是组件体自己的生命周期：归属经 agent-person 的 `ownerOf` 解析自绑定的人，未绑人时
+ * 如实陈述「归属未知」并给绑定指引（与工具取调用者同源——身份只来自会话绑定，不进 URL，
+ * 也不从职业预设推断）；异步读经 `agent.ctx.effect` 发起，
  * 读到的首屏（含失败态）经 `agent.followup` 以新消息进上下文。正文是打开时刻
  * 的静态框，绝不留白。首屏文本的形状与渲染在 `first-screen.ts`；本文件只留
  * 页面本体与元数据。
@@ -14,9 +15,11 @@
  * and its output becomes the PAGE block body; tools register via
  * `agent.ctx.tools.register` (full names `notebook__<local>`, living and dying
  * with the agent fiber).
- * The first-screen read is the body's own lifecycle: the owner resolves from
- * the session header's `agentPreset` (the same face the tools read their caller
- * from — identity rides the session header, never the url); the async read
+ * The first-screen read is the body's own lifecycle: the owner resolves from the
+ * person the session is bound to, through agent-person's `ownerOf`; an unbound
+ * session states "owner unknown" with the binding pointer (the same face the
+ * tools read their caller from — identity comes only from the session binding,
+ * never the url, and is never inferred from a profession preset); the async read
  * starts via `agent.ctx.effect` and its result (failure states included) rides
  * `agent.followup` as a new message. The body itself is the static frame at
  * open time, never a blank. The first-screen shapes and rendering live in
@@ -93,18 +96,18 @@ export const ListPage: PageFC = (_props, agent) => {
 export const ListMeta: ComponentPageMeta = {
   name: 'list',
   url: `${URL_PREFIX}/list`,
-  description: '记事本列表页：浏览当前预设的全部卡片与盒的入口（枢纽），并可新建卡片',
+  description: '记事本列表页：浏览当前智能体人的全部卡片与盒的入口（枢纽），并可新建卡片',
   // 本页登记了写工具（write_note），如实声明写意图
   // / this page registers a write tool (write_note); declare the intent honestly
   writes: true,
   unattended: {
-    serves: '卡片新建与列表盘点类投递任务（归属 = 会话头预设）',
+    serves: '卡片新建与列表盘点类投递任务（归属 = 会话绑定的智能体人）',
     level: 'L1',
     evidence: '一句话点名新卡片的 id 与标题（write_note 返回值）；投递任务以 task_complete 的 summary+artifacts 收口',
     escape: '归属未知、存储失败或写入被拒（title-conflict/link-unresolved）时如实回报并停在该任务，不悬置；列表为空就如实说空；投递任务做不完用 task_fail 带稳定码',
   },
-  instructions: '这是记事本的首页（卡片列表）。首屏在打开后以一条消息送达：owner（归属预设）、'
-    + 'notes（该预设的卡片，id/title/excerpt/updatedAt/kind）、hubs（被链接最多的卡片——盒的入口）、'
+  instructions: '这是记事本的首页（卡片列表）。首屏在打开后以一条消息送达：owner（归属的智能体人）、'
+    + 'notes（该人的卡片，id/title/excerpt/updatedAt/kind）、hubs（被链接最多的卡片——盒的入口）、'
     + '进料口（闪念队列，过期者优先）与待加工区、谜面；'
     + '归属未知或读取失败会在消息里如实说明——不要编造卡片。'
     + '此后变化以你调用工具返回的结果为准。'
@@ -150,7 +153,7 @@ export const NoteMeta: ComponentPageMeta<{ noteId: string }> = {
   description: '卡片详情页：查看并改写单张卡片的标题与正文（含其链接），或删除它',
   writes: true,
   unattended: {
-    serves: '单张卡片读取/改写/炼成/归档类投递任务（归属 = 会话头预设）',
+    serves: '单张卡片读取/改写/炼成/归档类投递任务（归属 = 会话绑定的智能体人）',
     level: 'L2',
     evidence: '一句话点名卡片 id 与动作结果（rewrite 带 expectedUpdatedAt；archive 点名 distilledInto 证据）；投递以 task_complete 的 summary+artifacts 收口',
     escape: 'delete_note 与 archive_note 皆 L2：投递点名动作才执行，否则回报 unattended/l2-refused；拒绝经 task_fail 带稳定码，绝不静默重试',

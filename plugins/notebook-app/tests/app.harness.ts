@@ -25,6 +25,7 @@ import { Config as AppConfig } from '../src/index.ts'
 import { defineComponentPage } from '@veren/prompt-page'
 import NotebookService, { Config as HostConfig } from '@veren/notebook'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
+import { AGENT_PERSON_SERVICE } from '@veren/agent-person'
 
 /** The roots one spec's temp storage lives under, removed after the spec. 每条用例的临时存储根，测后删除。 */
 const roots: string[] = []
@@ -45,6 +46,37 @@ export function tempRoot(): string {
   return root
 }
 
+/** The roster the harness's agent-person stub answers with. 夹具 agent-person 桩回答的名册。 */
+const PEOPLE = [{ id: 'agent_ada', name: 'Ada' }, { id: 'agent_bob', name: 'Bob' }] as const
+
+/**
+ * The harness's agent-person stub: every `sess-<personId>` session belongs to
+ * `person:<personId>`, and `unbound` sessions belong to nobody. It is the one
+ * ownership provider the tool face and the pages read.
+ * 夹具的 agent-person 桩：每个 `sess-<personId>` 会话属于 `person:<personId>`，
+ * `unbound` 会话不属于任何人。工具面与页面读的就是这个唯一归属提供者。
+ */
+const personBook = {
+  list: async () => PEOPLE.map(person => ({ ...person })),
+  personOf: async (sessionId: string) => {
+    const id = personOfSession(sessionId)
+    const found = PEOPLE.find(person => person.id === id)
+    return found === undefined ? null : { ...found }
+  },
+  ownerOf: async (sessionId: string) => {
+    const id = personOfSession(sessionId)
+    if (id === '' || !PEOPLE.some(person => person.id === id)) {
+      throw new Error(`no person bound to ${sessionId}`)
+    }
+    return `person:${id}`
+  },
+}
+
+/** The person id one harness session belongs to: `sess-<personId>`. 夹具会话所属于的人。 */
+function personOfSession(sessionId: string): string {
+  return sessionId.startsWith('sess-') ? sessionId.slice('sess-'.length) : ''
+}
+
 /**
  * Mount the full stack: real storage, the real notebook service, and the real
  * registries with the mirror seam wired exactly as the host assembly does.
@@ -57,12 +89,13 @@ export async function mount(): Promise<{
   pageRegistry: PageRegistryService
 }> {
   const ctx = new Context()
-  // 页面工具经这一服务面解析调用者的预设。
-  // The page tools resolve their caller's preset through this face.
+  // 归属的唯一来源：工具面与页面经 agent-person 解析调用者所属的人。
+  // The one ownership source: the tool face and the pages resolve the caller's person via agent-person.
   ctx.provide('agentPresets', {
     list: async () => [],
-    composedPreset: (agentContext: { preset?: string }) => agentContext.preset,
+    composedPreset: () => undefined,
   })
+  ctx.provide(AGENT_PERSON_SERVICE, personBook)
   // 任务中心声明 inject ['storageDomain','tools']：宿主工具注册表的最小替身
   // / task center declares inject ['storageDomain','tools']: a minimal host tool-registry stand-in
   ctx.provide('tools', {
@@ -97,25 +130,35 @@ export async function mount(): Promise<{
 }
 
 /** The execution context one tool call carries. 一次工具调用携带的执行上下文。 */
-export function execution(preset: string): { agent: unknown } {
-  return { agent: { ctx: { preset }, session: { header: { agentPreset: preset } } } }
+export function execution(personId: string): { agent: unknown } {
+  return {
+    agent: {
+      ctx: { get: (name: string) => name === AGENT_PERSON_SERVICE ? personBook : undefined },
+      session: { header: { id: `sess-${personId}` } },
+    },
+  }
 }
 
 /**
  * 假会话 agent：记录组件体直登的定义与首屏 followup（工具面与首屏的断言源）。
  * A fake session agent: records the body's direct registrations and first-screen
  * followups (the assertion source of the tool face and the first screen).
+ *
+ * `personId` decides which person the session is bound to; omitting it leaves the
+ * session unbound, which is the state the "unknown owner" path must state honestly.
+ * `personId` 决定会话绑定到哪个人；省略即未绑人，这正是「归属未知」路径必须如实陈述的状态。
  */
-export function fakeAgent(preset?: string) {
+export function fakeAgent(personId?: string) {
   const registered: string[] = []
   const followups: string[] = []
   const agent = {
     ctx: {
+      get: (name: string) => name === AGENT_PERSON_SERVICE ? personBook : undefined,
       tools: { register: (definition: { name: string }) => { registered.push(definition.name); return () => undefined } },
       effect: (run: () => unknown) => { void run(); return async () => undefined },
       on: () => () => undefined,
     },
-    session: { id: 'spec', ...(preset === undefined ? {} : { header: { agentPreset: preset } }) },
+    session: { id: personId === undefined ? 'spec-unbound' : `sess-${personId}`, header: { id: personId === undefined ? 'spec-unbound' : `sess-${personId}` } },
     followup: (message: { content: ReadonlyArray<{ type: string; text?: string }> }) => {
       followups.push(...message.content.map((block) => block.text ?? ''))
     },

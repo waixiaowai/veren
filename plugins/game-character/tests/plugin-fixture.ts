@@ -15,8 +15,11 @@ import '../../../packages/orm/src/driver/sqlite.ts'
 import { CHARACTER_ENTITIES, CharacterSchema, ProficiencySchema } from '../src/entities.ts'
 import { factsEntryOf, StaticPluginFacts, type PluginFactsEntry } from '../src/plugin-facts.ts'
 import { PluginEconomyBook } from '../src/plugin-economy.ts'
+import type { PluginSnapshotPort } from '../src/plugin-snapshot-store.ts'
 import type { RunFactPort } from '../src/run-facts.ts'
+import type { PluginSnapshotPort } from '../src/plugin-snapshot-store.ts'
 import { FakeRunFacts } from './fake-run-facts.ts'
+import { fakeSnapshotPort } from './fake-snapshot.ts'
 import type { VersionInput } from '../src/plugin-publishing.ts'
 import { AtomicWriter } from '../src/tx.ts'
 import { GameWallet } from '../src/wallet.ts'
@@ -29,6 +32,8 @@ export interface PluginFixture {
   readonly book: PluginEconomyBook
   /** The fake kernel facts port the book's feedback path validates against. 反馈路径据以校验的 fake 内核事实端口。 */
   readonly runFacts: FakeRunFacts
+  /** The snapshot port a trial with an explicit version validates against. 显式版本试用据以校验的快照端口。 */
+  readonly snapshots: PluginSnapshotPort
   createCharacter(personId: string, credit?: number): Promise<void>
   fund(personId: string, amount: number): Promise<void>
   dispose(): Promise<void>
@@ -55,9 +60,10 @@ export async function openPluginFixture(
   const wallet = new GameWallet(dataSource)
   const writer = new AtomicWriter(dataSource, wallet)
   const runFacts = new FakeRunFacts()
+  const snapshots = options.snapshots ?? fakeSnapshotPort()
   return {
-    source: dataSource, wallet, writer, runFacts,
-    book: new PluginEconomyBook(writer, { facts: new StaticPluginFacts(entries), runFacts: options.runFacts ?? runFacts }),
+    source: dataSource, wallet, writer, runFacts, snapshots,
+    book: new PluginEconomyBook(writer, { facts: new StaticPluginFacts(entries), runFacts: options.runFacts ?? runFacts, snapshots }),
     createCharacter: async (personId, credit = 100) => {
       await dataSource.manager.getRepository(CharacterSchema).save({
         person_id: personId, name: personId, profession: 'engineer', energy: 80, focus: 500, credit, mood: 60,
@@ -73,6 +79,8 @@ export async function openPluginFixture(
 /** Options one fixture may override. 夹具可覆盖的选项。 */
 export interface PluginFixtureOptions {
   readonly runFacts?: RunFactPort
+  /** The snapshot port; defaults to the deterministic fake. 快照端口；默认使用确定性假实现。 */
+  readonly snapshots?: PluginSnapshotPort
 }
 
 /** Boot one fixture with a single publishable package. 启动一个带单个可发布包的夹具。 */

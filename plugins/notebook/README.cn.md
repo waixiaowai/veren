@@ -1,31 +1,50 @@
 # @veren/notebook
 
-给每个 agent 预设一只私密、持久的卡片盒——落在记事本域上的卡片笔记法契约（设计书：
-[docs/notebook-zettelkasten-design.cn.md](../../docs/notebook-zettelkasten-design.cn.md)）：
-卡片原子化，标题就是卡片的链接地址；列表页首屏带「待加工区」——无入链且超过 7 天的迷失卡片会浮出来提醒加工，正文携带 `[[标题]]` 链接，派生的 `links` 缓存应答
-反链/枢纽查询——盒在回话。人通过 `notebook` 远端命名空间读写，模型通过由挂载方注册的
-导出工具构建器读写。
+给每个**智能体人**一只私密、持久的卡片盒——落在记事本域上的卡片笔记法契约：
+卡片原子化，标题就是卡片的链接地址，正文携带 `[[标题]]` 链接，派生的 `links` 缓存应答
+反链/枢纽查询——盒在回话。人就是 `@veren/agent-person` 提供的持久身份层；职业（agent
+preset）只说明这个人能做什么。同一份记录集合既经 `notebook` 远端命名空间提供给人，也经
+由挂载方注册的导出工具构建器提供给模型。
 
 ## 什么情况下用它
 
-当预设需要保存「跟着预设走、不跟着工作区走」的私密卡片，把它们连成知识网络，并且人也
-要在 Web GUI 里打开同一只盒时，用这个包。共享笔记、团队笔记、挂在项目上的笔记不要用它；
-它也不是任务清单，更不是全文搜索引擎。本包自己不注册任何工具；如果模型需要够到卡片盒，
-装 **`@veren/notebook-app`**（或在自己的宿主代码里挂载导出的构建器）。
+当部署以「智能体人」运行会话，并且每个人需要一只跟着人走（不跟工作区、不跟职业）的私密
+卡片盒，把卡片连成知识网络，人还要在 Web GUI 里打开同一只盒时，用这个包。共享笔记、团队
+笔记、挂在项目上的笔记不要用它；它也不是任务清单，更不是全文搜索引擎。本包不注册页面
+作用域的应用面；它可以注册可选的全局咨询/写入面（`globalTools.enabled`，默认开）。如果
+模型需要经 `/apps/notebook` 页面会话够到卡片盒，装 **`@veren/notebook-app`**（或在自己的
+宿主代码里挂载导出的构建器）。
 
-## 0.2.0 破坏性变更
+## 4.0.0-rc.4 破坏性变更（与 @veren/agent-person 0.2.0 同步）
 
-全局 `notebook_*` 工具**已退役**。普通会话再也看不到任何记事本工具；七件工具只活在
-记事本页面会话里，以 `notebook__*` 的形态由 `@veren/notebook-app` 挂载——预设要用
-卡片盒，就打开 `/apps/notebook/list`（列表页）从那里干活。这是刻意为之的 0.x 破坏性
-变更：一个能力，一个注册面，一个可查之处。
+归属从「人优先、预设兜底」改成**只认人、没有兜底**。在这次发布之前，盒可以退回会话钉住的
+职业（一个预设）；那条兜底分支已经删除。整次变更一次说清：
 
-**3.0.0 起全局面回归（可关）**：`globalTools.enabled`（默认开）把四件咨询/写入工具
-（`notebook__list_notes`、`notebook__find_cards`、`notebook__read_note`、
-`notebook__write_note`）挂进**预设的每个会话**——盒作为随时在场的第二记忆；页面
-会话以同名 agent 作用域注册遮蔽全局件（注册表文档语义），每个能力仍然只有一个
-名字。`rewrite_note` 与 `delete_note` 仍只在详情页（删除是 L2 契约）。关掉开关，
-盒子就回到仅页面可用。
+- **唯一可写归属：`person:<personId>`。** 经 agent-person 的 `ownerOf(sessionId)` 解析。
+  不存在第二个可写命名空间，也没有默认归属。
+- **没有绑人就没有记事本。** 未绑人的会话——或根本没有组合 agent-person 的部署——以
+  `notebook/no_person` 拒绝；文案要求调用方先给会话绑定一个人再重试。工具面绝不悄悄把数据
+  按职业归档。
+- **存量数据只读保留。** 写在 `preset:<presetId>` 或裸 preset id 下的行保持可读：不删除、
+  不迁移、不自动认领。往这类盒写入以 `notebook/legacy-owner-read-only` 拒绝。
+- **历史盒可以认领到人。** `claimOwner({ from, personId })` 在一次存储写入里把每张卡、
+  每条派生链接行与每条账表行搬到 `person:<id>`。标题撞车时整次拒绝，码
+  `notebook/claim-target-conflict`（一张卡都不丢）；认领已是人归属的盒以
+  `notebook/legacy-owner-read-only` 拒绝；目标人不存在以 `notebook/claim-target-conflict`
+  拒绝。
+- **存储原地不动。** 域仍是 version 1，零迁移。归属列表现在返回「每个已知的人一只盒 +
+  数据仍然记得的每只历史盒」，人的盒排在前。
+- **两个面都跟随。** 应用页面不再从会话头的预设推出归属：未绑人的页面会话如实陈述
+  「归属未知」并给出绑定指引，不读任何盒。Web 面板的归属选择器列出人盒与历史盒，并且只在
+  选中历史盒时出现「认领到某人」控件。
+
+更早的破坏性变更（给从更老版本升级的读者）：**0.2.0** 退役全局 `notebook_*` 工具（五件
+工具只活在记事本页面会话里，形如 `notebook__*`）；**3.0.0** 让全局面在
+`globalTools.enabled`（默认开）后面回归，五件咨询/写入工具——
+`notebook__list_notes`、`notebook__find_cards`、`notebook__read_note`、
+`notebook__write_note`、`notebook__capture_note`——挂进每个会话，并被页面同名的页面作用域
+注册遮蔽。`rewrite_note`、`delete_note`、`promote_note` 与 `archive_note` 仍只在页面
+（删除与改写/移除卡片的转移是 L2 契约）。
 
 ## 三类生命周期（Ahrens，4.0.0 起）
 
@@ -39,17 +58,49 @@
 
 ## 归属与隔离
 
-卡片的归属永远是写入它的 Agent 的预设 id。工具构建器没有归属参数：`src/tools.ts`
-在每次调用时从活着的 Agent 解析归属。存储键由
-`encodeURIComponent(owner) + "/" + cardId` 组成，因此预设即使传了另一个预设的卡片 id，
-也只会按自己的归属拼出键，命中的是「不存在」。Web 页面确实允许人选择看谁的卡片盒；
-这正是页面的职责，不是工具的能力。
+卡片的归属是会话绑定的人，永远是 `person:<personId>`。工具构建器没有归属参数：
+`src/tools.ts` 在每次调用时从活着的 Agent 解析归属——`callerOf(ctx, agent)` 读
+`ctx.get(AGENT_PERSON_SERVICE)`、调用 `persons.ownerOf(sessionId)`，并要求返回的引用带
+`person:` 前缀。服务缺席与未绑人两种情形都收敛为 `notebook/no_person`；不存在兜底分支。
 
-卡片不挂在任何工作区上。同一个预设在任何工作区、任何会话里都是同一只盒。
+存储键由 `encodeURIComponent(owner) + "/" + cardId` 组成，因此拿着别人卡片 id 的调用者
+只会按自己的归属拼出键，命中的是「不存在」。Web 页面确实允许人选择看谁的卡片盒；这正是
+页面的职责，不是工具的能力。
+
+职业命名的是能力，不是身份：按职业归档的数据会活得比作者更久，并在所有跑该预设的人之间
+串门——这正是兜底被退役的原因。卡片也不挂在任何工作区上：同一个人在任何工作区、任何会话
+里都是同一只盒。
+
+本宿主刻意**不** inject `agent-person`：本域的远端读接受显式归属，在没有身份层的 headless
+部署里依然可用；工具面在调用时解析调用者的人，部署没有时拒绝——那正是需要答案的最早时点。
+因此本宿主的 inject 列表仍是 `storageDomain`、`agentPresets`、`tools`。
+
+## 历史职业盒与认领
+
+两种历史拼法保持可读、永不再写：`preset:<presetId>` 与裸 preset id（人之前的契约两种都
+写过）。`src/owner.ts` 拥有整套归属命名空间契约：
+
+- `PERSON_OWNER_PREFIX`（`person:`）是唯一可写命名空间；`PRESET_OWNER_PREFIX`（`preset:`）
+  是已退役的历史拼法。
+- `isPersonOwner()`、`isLegacyOwner()`（一切非人拼法都是历史）、`ownerIdentity()` 与
+  `ownerLabel()` 负责分类与展示标签。
+- `ownersOf(table, declaredPresets, persons)` 返回页面的归属列表：每个已知的人一只
+  `OwnerView`（`kind: 'person'`、`name`、`declared: true`、`noteCount`、`lastActiveAt`），
+  然后每只数据记得的历史盒一只（`kind: 'legacy'`、`declared` = 预设名册是否仍声明该职业）。
+  人的盒在前，因此一张卡都没写过的人也看得到自己的空盒；历史盒只从数据本身补出，绝不凭空造。
+
+`src/notes.ts` 把读与写分开：`requireOwner()` 接受两种拼法（升级中的部署一张卡都不丢），
+`requireWritableOwner()` 只接受 `person:`，对历史盒以 `notebook/legacy-owner-read-only`
+拒绝并点名补救办法（把盒认领到一个人）。
+
+`src/claims.ts` 提供唯一合法的易手途径：`claimLegacyBox(tables, from, to)` 在调用方的
+单次存储写入内，把盒的笔记、派生链接行与账表行搬到目标人。被拒的认领把历史盒原样留着，
+并且没有一步是自动的——人由人来点，因为只有人知道那些卡片是谁写的。人已离开名册的「人归属」
+盒以 `declared: false` 继续列出；卡片仍属于那个人，绝不能消失。
 
 ## 卡片、标题与链接
 
-- **标题即链接地址。** 标题在归属内唯一（撞题以 `notebook/title-conflict` 拒绝），
+- **标题即链接地址。** 标题在一个人自己的盒内唯一（撞题以 `notebook/title-conflict` 拒绝），
   写卡时正文里的每个 `[[标题]]` 都必须解析到同归属的既有卡片（否则以
   `notebook/link-unresolved` 拒绝，并给出相近的既有标题）。悬挂链接永不入库。
 - **改名自动跟随。** 改名会重写每张引用卡的正文并重指缓存行，`[[旧标题]]` 永不悬挂；
@@ -62,10 +113,10 @@
 
 ## 工具构建器
 
-本包为每个操作导出一个构建器——五件 CRUD 加盒的两件「回话」构建器
-（`buildNotebookBacklinksDefinition`、`buildNotebookHubsDefinition`）。每个构建器返回一个
-执行时按调用者限定的 `defineTool` 产物；本文件不做任何注册。挂载方把产物 define 进应用
-目录并挂进页面会话，注册表由此拼出对外名 `notebook__<本地名>`。
+本包为每个操作导出一个构建器——一共十二个。每个构建器返回一个执行时按调用者限定的
+`defineTool` 产物；本文件不做任何注册。挂载方把产物 define 进应用目录并挂进页面会话，
+注册表由此拼出对外名 `notebook__<本地名>`。每个工具都作用于调用者自己的盒；没有一个接受
+归属参数。
 
 | 构建器 | 工具（本地名） | 用途 |
 | --- | --- | --- |
@@ -85,14 +136,15 @@
 `rewrite_note` 接受可选的 `expectedUpdatedAt`。传入后，如果卡片在读取之后又被改过，
 工具会以 `notebook/conflict` 拒绝，而不是覆盖更新的版本。
 
-## 记事本应用：唯一的注册面
+## 记事本应用：唯一的应用注册面
 
 应用面（带 `/apps/notebook/...` 页面与 `notebook__*` 页面工具的 `notebook` 应用）住在
-独立的 **`@veren/notebook-app`** 包里（G2 拆包），它是唯一注册任何东西的面。本宿主完全
-不声明应用框架 inject（G2）：即使在框架缺席的 headless 部署里也照常激活；
-`tests/app.spec.ts` 钉死了这条契约（在没有 `apps` 服务的上下文上激活、不向任何工具
-注册表登记、全程无注入等待告警）。把记事本变成应用要装 `@veren/notebook-app`——该包
-硬注入应用框架与 `notebook` 服务。
+独立的 **`@veren/notebook-app`** 包里（G2 拆包），它是唯一注册应用（目录项与页面）的面。
+本宿主完全不声明应用框架 inject（G2）：即使在框架缺席的 headless 部署里也照常激活；
+`tests/app.spec.ts` 钉死了这条契约（在没有 `apps` 服务的上下文上激活、不向应用目录登记、
+全程无注入等待告警；其中「工具注册表为空」的断言在可选全局面关闭时运行，因为全局面开启时
+确实会注册进 `ctx.tools`）。把记事本变成应用要装 `@veren/notebook-app`——该包硬注入应用
+框架与 `notebook` 服务。
 
 | 页面 | URL | 页面工具 |
 | --- | --- | --- |
@@ -117,8 +169,13 @@
 
 ## 已知边界
 
-- **预设被删了。** 卡片保留，不丢。Web 页面把归属显示为「预设已删除，笔记仍保留」，人仍可
-  查看或删除这些卡片。同名预设重新出现时，看到的还是同一只盒。
+- **没有绑人。** 每次工具调用都以 `notebook/no_person` 拒绝，并带上「先给本会话绑定一个人
+  再重试」的指引；页面会话如实陈述「归属未知」，不读任何盒。没有可由预设推出的归属可退回。
+- **迁移之后的历史职业盒。** 仍可读，但只读：写入以 `notebook/legacy-owner-read-only`
+  拒绝，认领到一个人是回到可写的唯一途径。如果目标人已持有同标题的卡，整次认领以
+  `notebook/claim-target-conflict` 拒绝并点名撞车的标题。
+- **人离开了名册。** 卡片保留，不丢。Web 页面把归属显示为「已不在名册，笔记仍保留」，
+  人仍可查看或删除这些卡片。同名的人重新出现时，看到的还是同一只盒。
 - **卡片很长。** 标题上限 200 字符，正文上限 100,000 字符。宿主以
   `notebook/body-too-long` 拒绝并说明实际长度；页面显示实时计数。
 - **空白卡片。** 标题必填，正文可以为空。只有空白的标题以 `notebook/title-required` 拒绝。
@@ -143,5 +200,6 @@ pnpm --dir plugins/notebook build
 
 ## 验证
 
-非工程师的点击步骤与已知边界见
-[docs/notebook-verification.cn.md](../../docs/notebook-verification.cn.md)。
+被钉住的行为都在本包的 `tests/` 规格里：卡片与链接规则、生命周期状态机、归属契约
+（`owner-contract.spec.ts`）、与 agent-person 的归属组合（`ownership-composition.spec.ts`），
+以及框架缺席时的激活面（`app.spec.ts`）。应用层的验收面在 `plugins/notebook-app/tests/`。

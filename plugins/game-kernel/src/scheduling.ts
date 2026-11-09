@@ -15,6 +15,7 @@ import type { RunReads } from './reads.ts'
 import { GoalSchema, RunEventSchema, RunSchema, type GoalEntity, type RunEntity } from './entities.ts'
 import { toRun } from './rows.ts'
 import { KernelError } from './states.ts'
+import { transactionWithin } from './kernel-transactions.ts'
 import { snapshotWorkspace } from './snapshot.ts'
 import type { RunFence, RunWrites } from './fencing.ts'
 import { fenceOf } from './fencing.ts'
@@ -52,7 +53,7 @@ export class RunScheduler {
    * @returns the leased run, or undefined when nothing is claimable.
    */
   async claimNextEligible(): Promise<RunRow | undefined> {
-    return await this.source.manager.transaction(async manager => {
+    return await transactionWithin(this.source, async manager => {
       const now = this.now()
       const runs = manager.getRepository(RunSchema)
       const goals = manager.getRepository(GoalSchema)
@@ -168,7 +169,7 @@ export class RunScheduler {
   private async recordPlan(
     runId: string, acceptance: readonly string[], plan: RunPlan, snapshot: WorkspaceSnapshot | undefined,
   ): Promise<RunRow> {
-    return await this.source.manager.transaction(async manager => {
+    return await transactionWithin(this.source, async manager => {
       const runs = manager.getRepository(RunSchema)
       const row = await runs.findOneBy({ id: runId })
       if (row === undefined) throw new KernelError('GAME_NOT_FOUND', `no run ${runId}`)

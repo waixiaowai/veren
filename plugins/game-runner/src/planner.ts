@@ -30,7 +30,7 @@ export interface PlannerOptions {
   /** Resolve one person's real plugin licences; absent means this deployment has no economy. 解析人物真实插件授权；缺失表示本部署没有经济。 */
   readonly licenses?: LicenseSource
   /** Resolve one exact run's snapshot; a live seat wins over the person's bought licences. 解析某个确切运行的快照；进行中的席位优先于该人的已购授权。 */
-  readonly snapshotOfRun?: (runId: string, personId: string) => Promise<LicenseSnapshot | undefined>
+  readonly snapshotOfRun?: (runId: string, personId: string, pin?: unknown) => Promise<LicenseSnapshot | undefined>
   /** Where a missing seam is reported, besides the structured failure. 除结构化失败之外，缺失接缝的上报位置。 */
   readonly logger?: (message: string) => void
 }
@@ -56,7 +56,7 @@ async function planFor(
   }
   const snapshot = options.snapshotOfRun === undefined
     ? await options.licenses?.(goal.createdBy)
-    : await options.snapshotOfRun(runId, goal.createdBy)
+    : await options.snapshotOfRun(runId, goal.createdBy, goal.metadata['pluginSeat'])
   if (snapshot === undefined) {
     options.logger?.(`game-runner: no plugin licence snapshot for ${goal.createdBy}; this run cannot be planned`)
     throw refuse('GAME_PLAN_UNAVAILABLE', `no plugin licence snapshot answers for ${goal.createdBy}`, {

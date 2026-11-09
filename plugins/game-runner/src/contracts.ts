@@ -58,6 +58,8 @@ export interface StartGoalInput {
   readonly budgetVc?: number
   readonly budgetTokens?: number
   readonly maxRuns?: number
+  /** The bounded-run seat pin, persisted in goal metadata before activation so a concurrent tick can never plan without it. 受限运行席位 pin，在激活前写入目标元数据，并发 tick 因此绝不会在缺 pin 时计划。 */
+  readonly pluginSeat?: Readonly<Record<string, unknown>>
 }
 
 /** What one start produced. 一次启动的结果。 */

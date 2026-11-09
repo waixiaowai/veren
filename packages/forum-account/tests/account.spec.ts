@@ -177,7 +177,7 @@ describe('assertWritable', () => {
   const base: Principal = {
     memberId: asMemberId('m1'), nickname: 'x', status: 'active', forbiddenUntil: 0,
     observedUntil: 0, roles: [], permissions: [], emailVerified: true, passwordSet: true,
-    person: { state: 'bound', personId: 'p_m1' as never, name: 'x' },
+    person: { state: 'bound', personId: 'p_m1' as never, name: 'x' }, authorId: 'p_m1' as never,
   }
 
   it('refuses a guest with 1', () => {

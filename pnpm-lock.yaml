@@ -2884,6 +2884,9 @@ importers:
       '@deepseek-ai/dsh-typert-protocol':
         specifier: 0.2.1-rc.2
         version: 0.2.1-rc.2(@deepseek-ai/cordis@4.0.5)
+      '@veren/agent-person':
+        specifier: workspace:^
+        version: link:../agent-person
       vitest:
         specifier: ^5.0.4
         version: 5.0.4(@types/node@26.6.5)(@vitest/coverage-v8@5.0.4)(jsdom@25.0.1)(vite@7.3.7(@types/node@26.6.5)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.15)(yaml@2.9.1))
@@ -2924,6 +2927,9 @@ importers:
 
   plugins/forum-bundle:
     dependencies:
+      '@veren/agent-person-bundle':
+        specifier: workspace:^
+        version: link:../agent-person-bundle
       '@veren/app-host-bundle':
         specifier: workspace:^
         version: link:../app-host-bundle
@@ -2994,6 +3000,9 @@ importers:
       '@veren/agent-person':
         specifier: workspace:^
         version: link:../agent-person
+      '@veren/agent-person-bundle':
+        specifier: workspace:^
+        version: link:../agent-person-bundle
       '@veren/game-character':
         specifier: workspace:^
         version: link:../game-character
@@ -3910,6 +3919,9 @@ importers:
       '@deepseek-ai/schemastery':
         specifier: ^3.18.4
         version: 3.18.4
+      '@veren/agent-person':
+        specifier: workspace:^
+        version: link:../agent-person
       '@veren/core':
         specifier: workspace:^
         version: link:../../packages/core
@@ -3953,6 +3965,9 @@ importers:
       '@deepseek-ai/schemastery':
         specifier: ^3.18.4
         version: 3.18.4
+      '@veren/agent-person':
+        specifier: workspace:^
+        version: link:../agent-person
       '@veren/notebook':
         specifier: workspace:^
         version: link:../notebook
@@ -3993,6 +4008,9 @@ importers:
 
   plugins/notebook-bundle:
     dependencies:
+      '@veren/agent-person-bundle':
+        specifier: workspace:^
+        version: link:../agent-person-bundle
       '@veren/app-host-bundle':
         specifier: workspace:^
         version: link:../app-host-bundle

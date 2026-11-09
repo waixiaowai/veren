@@ -33,17 +33,32 @@ lastUpdated: 2026-11-08
 | `POST /plugins/:name/versions` | private | 作者发布新版本（工具/技能/权限/兼容/已知问题/修改/问题/测试证据/token 成本/升级建议） |
 | `POST /plugins/:name/delist` | private | 停止新销售；存量授权不变 |
 | `POST /plugins/:name/upgrade` | private | 选择升级版本（`version`）：同主版本免费，跨主版本付费下单 |
-| `POST /plugins/:name/trials` | private | 创建受限试用，接真实运行端口；未接运行端口返回 `GAME_TRIAL_UNAVAILABLE`（不伪造 runId） |
+| `POST /plugins/:name/trials` | private | 创建受限试用，`version?` 可选：缺省为在售版本，显式版本必须是当前版本或本人（含工作室共享）已持有且已有快照的版本；未接运行端口返回 `GAME_TRIAL_UNAVAILABLE`（不伪造 runId） |
 | `GET /licenses` | private | 自己的插件授权（含 `scope` 与版本） |
 | `GET /orders` | private | 自己的订单 |
 | `POST /orders` | private | 购买指定版本授权（`offer`、`version`）：订单快照 + 买方扣款 + 作者收入 + 授权，同一事务 |
 | `GET /author/workbench` | private | 作者工作台：商品/版本/订单收入/试用/待处理反馈/测试案例/待认证声明 |
-| `POST /feedback` | private | 提交反馈（`offer`、`version`、`runId`、`kind`、`title`、`body`、`public`） |
+| `GET /studios/:id/licenses` | private·member | 工作室的插件授权共享列表（含 status/time） |
+| `GET /studios/:id/stock`、`/members`、`/decisions`、`/contracts` | private·member | 既有工作室读取面 |
+| `POST /feedback` | private | 提交反馈（`offer`、`version`、`runId`、`kind`、`title`、`body`、`public`）；必须绑定报告者自己的真实 run（内核事实校验） |
+| `GET /feedback?offer=<包名>` | public | 某商品的公开反馈列表；公开形状不含 `runId/trialId/工作区/日志` |
+| `GET /feedback/:id` | private | 读一条反馈（reporter / 该商品已认证作者 / operator；其他人 403） |
+| `POST /feedback/:id/share` | private | reporter 把反馈转公开；幂等（第二次返回已公开行，`shared_at` 不变） |
 | `POST /feedback/:id/ack` | private | 作者确认（`resolution?`） |
-| `POST /feedback/:id/resolve` | private | 作者解决；需存在该版本的 `pass` 测试案例 |
-| `POST /feedback/:id/close` | private | 关闭反馈 |
-| `POST /testcases` | private | 作者创建测试案例（`offer`、`version`、`steps`、`expected`、`feedbackId?`） |
-| `POST /testcases/:id/run` | private | 真实运行测试案例；`pass/fail` 只由运行回调写回 |
+| `POST /feedback/:id/resolve` | private | 作者解决；需存在**本反馈绑定**的、版本不低于反馈版本的 `pass` 测试案例，写入 `fixed_version` |
+| `POST /feedback/:id/close` | private | 关闭反馈（只写 `closed`，绝不等同 `resolved`、不写 `fixed_version`） |
+| `POST /testcases` | private | 作者创建测试案例（`offer`、`version`、`steps`、`expected`、`feedbackId?`、`assertions`；数组或 JSON 字符串；缺省落 `needs-review`） |
+| `POST /testcases/:id/run` | private | 真实运行测试案例；`pass/fail` 只由运行回调与断言结果写回；`needs-review` 不可运行 |
+
+### 2.1 Studio Licence Routes
+
+| 方法/路径（`/game/character/api` 下） | 访问 | 用途 |
+| --- | --- | --- |
+| `GET /studios/:id/licenses` | member | 共享授权列表 |
+| `POST /studios/:id/licenses` | private | 共享一个确切版本（`offer`、`version`）；actor 必须拥有该版本个人授权且是成员/所有者；重复共享幂等，已 revoked 组合 → `GAME_CONFLICT` |
+| `POST /studios/:id/licenses/:grantId/revoke` | private | 撤销共享（`granted_by` 或工作室所有者）；只改 status，历史保留 |
+| `POST /studios/:id/leave` | private | 本人离开工作室；离开后共享授权对新运行失效 |
+| `POST /studios/:id/members/:personId/remove` | private | 所有者移除成员（同样使共享授权对新运行失效） |
 
 ## 3. Read Routes Used By The Panel
 

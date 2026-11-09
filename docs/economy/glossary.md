@@ -38,7 +38,7 @@ lastUpdated: 2026-11-08
 
 | 术语 | 含义 |
 | --- | --- |
-| `planFor(input)` | 计划函数：基础工具 ∪ 已授权工具；职业步骤 ∪ 技能步骤；验收 ∪ 技能检查；预算 = `focus × TOKENS_PER_FOCUS × (1 + budgetBp/10000)` |
+| `planFor(input)` | 计划函数：基础工具 ∪ 已授权工具；职业步骤 ∪ 技能步骤；验收 ∪ 技能检查；预算 = `focus × TOKENS_PER_FOCUS × (1 + budgetBonusBp/10000)` |
 | `TOKENS_PER_FOCUS` | 每点专注授予 2000 token（`plugin-plan.ts` 常量） |
 | `PROFESSION_STEPS` | 各职业基线步骤表；未知职业走通用步骤 |
 | `fingerprint` | 计划的稳定指纹，步骤/工具/技能/检查排序无关 |

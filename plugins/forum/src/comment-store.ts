@@ -18,7 +18,7 @@
 
 import type { EntityManager } from '@veren/orm'
 import type { CommentTarget, ParentFacts } from '@veren/forum-discuss'
-import type { CommentId, MemberId, Timestamp } from '@veren/forum-domain'
+import type { ActorId, CommentId, Timestamp } from '@veren/forum-domain'
 
 /** The largest number of ancestors one climb may pass before it gives up. 一次向上攀爬在放弃前最多经过的祖先数。 */
 const WALK_LIMIT = 64
@@ -26,7 +26,7 @@ const WALK_LIMIT = 64
 /** What one comment write carries into the store. 一次评论写入带进存储的内容。 */
 export interface CommentInsert {
   readonly id: CommentId
-  readonly authorId: MemberId
+  readonly authorId: ActorId
   readonly target: CommentTarget
   readonly content: string
   readonly images: readonly string[]
@@ -97,12 +97,12 @@ export async function factsOf(manager: EntityManager, commentId: string): Promis
 export async function readOwner(
   manager: EntityManager,
   commentId: string,
-): Promise<{ readonly authorId: MemberId, readonly deleted: boolean } | undefined> {
+): Promise<{ readonly authorId: ActorId, readonly deleted: boolean } | undefined> {
   const row = await manager.findOne('Comment', { where: { id: commentId } as never })
   if (row === null || row === undefined) return undefined
   const stored = row as Record<string, unknown>
   return {
-    authorId: String(stored.author_id) as MemberId,
+    authorId: String(stored.author_id) as ActorId,
     deleted: Number(stored.status ?? 0) !== 0,
   }
 }

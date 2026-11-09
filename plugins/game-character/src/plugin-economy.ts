@@ -11,6 +11,7 @@
  */
 
 import { randomUUID } from 'node:crypto'
+import type { PackageSnapshot } from '@veren/game-domain'
 import type { Principal } from './principal.ts'
 import type { PluginFactsPort } from './plugin-facts.ts'
 import { EmptyPluginFacts } from './plugin-facts.ts'
@@ -35,6 +36,8 @@ import {
   type PluginRunKind, type TrialLimits, type TrialOutcome, type TrialRunnerInput, type TrialRunnerPort, type TrialView,
 } from './plugin-trials.ts'
 import { workbenchOf, type AuthorWorkbench } from './plugin-workbench.ts'
+import { refuse } from './errors.ts'
+import type { PluginSnapshotPort } from './plugin-snapshot-store.ts'
 import type { OfferPolicy } from './plugin-rules.ts'
 import type { AtomicWriter } from './tx.ts'
 
@@ -43,6 +46,8 @@ export interface PluginEconomyOptions {
   readonly facts?: PluginFactsPort
   readonly trialRunner?: TrialRunnerPort
   readonly runFacts?: RunFactPort
+  /** The snapshot port published versions are captured through. 已发布版本经其抓取的快照端口。 */
+  readonly snapshots?: PluginSnapshotPort
   readonly now?: () => number
   readonly newId?: (prefix: string) => string
 }
@@ -52,6 +57,7 @@ export class PluginEconomyBook {
   private factsValue: PluginFactsPort
   private trialRunnerValue: TrialRunnerPort | undefined
   private readonly runFactsValue: RunFactPort | undefined
+  private readonly snapshotsValue: PluginSnapshotPort | undefined
   private readonly writer: AtomicWriter
   private readonly now: () => number
   private readonly newId: (prefix: string) => string
@@ -65,6 +71,7 @@ export class PluginEconomyBook {
     this.factsValue = options.facts ?? new EmptyPluginFacts()
     this.trialRunnerValue = options.trialRunner
     this.runFactsValue = options.runFacts
+    this.snapshotsValue = options.snapshots
     this.now = options.now ?? Date.now
     this.newId = options.newId ?? (prefix => `${prefix}_${randomUUID()}`)
     // The runner reads these methods off the book and may call them detached from it, so the
@@ -78,6 +85,32 @@ export class PluginEconomyBook {
     this.reportTestCaseOutcome = this.reportTestCaseOutcome.bind(this)
     this.startTrial = this.startTrial.bind(this)
     this.startTestCaseRun = this.startTestCaseRun.bind(this)
+    this.ensureSnapshot = this.ensureSnapshot.bind(this)
+    this.snapshotOf = this.snapshotOf.bind(this)
+    this.snapshotsOf = this.snapshotsOf.bind(this)
+  }
+
+  /** Capture one published version, or return the immutable snapshot already stored. 抓取一个已发布版本，或返回已存的不可变快照。 */
+  async ensureSnapshot(offer: string, version: string): Promise<PackageSnapshot> {
+    return await this.snapshotPort().ensureSnapshot(offer, version, 'system')
+  }
+
+  /** Read one stored version snapshot, or undefined when it was never captured. 读一个已存版本快照；从未抓取时为空。 */
+  async snapshotOf(offer: string, version: string): Promise<PackageSnapshot | undefined> {
+    return await this.snapshotPort().snapshotOf(offer, version)
+  }
+
+  /** List the stored version snapshots of one offer. 列出一个商品的已存版本快照。 */
+  async snapshotsOf(offer: string): Promise<readonly PackageSnapshot[]> {
+    return await this.snapshotPort().snapshotsOf(offer)
+  }
+
+  /** The wired snapshot port; publishing and the runner seam must never invent one. 已接线的快照端口；发布与运行器接缝绝不自己编一个。 */
+  private snapshotPort(): PluginSnapshotPort {
+    if (this.snapshotsValue === undefined) {
+      throw refuse('GAME_SNAPSHOT_UNAVAILABLE', 'this deployment wired no snapshot port', { reason: 'snapshot-port-unwired' })
+    }
+    return this.snapshotsValue
   }
 
   /** Replace the host facts port, which is how the real adapter gets wired. 替换宿主事实端口——真实适配器就这样接线。 */
@@ -161,8 +194,8 @@ export class PluginEconomyBook {
   }
 
   /** Start one bounded trial run through the injected runner port. 通过注入的运行器端口启动一次受限试用。 */
-  async startTrial(personId: string, offerName: string, requestId: string): Promise<{ readonly trial: TrialView; readonly limits: TrialLimits }> {
-    return await startTrial(this.trialDeps(), personId, offerName, requestId)
+  async startTrial(personId: string, offerName: string, requestId: string, version = ''): Promise<{ readonly trial: TrialView; readonly limits: TrialLimits }> {
+    return await startTrial(this.trialDeps(), personId, offerName, requestId, version)
   }
 
   /** Record one terminal trial outcome the runner reported; safe to repeat. 记录运行器回报的试用终局结果；可重复调用。 */
@@ -227,7 +260,10 @@ export class PluginEconomyBook {
 
   /** The author-command dependencies. 作者命令的依赖。 */
   private authorDeps() {
-    return { writer: this.writer, now: this.now, newId: this.newId }
+    return {
+      writer: this.writer, now: this.now, newId: this.newId,
+      ...this.snapshotsValue === undefined ? {} : { snapshots: this.snapshotsValue },
+    }
   }
 
   /** The order dependencies. 订单的依赖。 */
@@ -237,7 +273,12 @@ export class PluginEconomyBook {
 
   /** The trial dependencies. 试用的依赖。 */
   private trialDeps() {
-    return { writer: this.writer, now: this.now, newId: this.newId, ...this.trialRunnerValue === undefined ? {} : { runner: this.trialRunnerValue } }
+    return {
+      writer: this.writer, now: this.now, newId: this.newId,
+      ...this.trialRunnerValue === undefined ? {} : { runner: this.trialRunnerValue },
+      ...this.snapshotsValue === undefined ? {} : { snapshots: this.snapshotsValue },
+      licensesOf: (personId: string) => this.licensesOf(personId),
+    }
   }
 
   /** The feedback dependencies. 反馈的依赖。 */

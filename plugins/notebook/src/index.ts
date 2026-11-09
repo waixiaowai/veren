@@ -1,34 +1,35 @@
 /**
- * Notebook: one private, durable card box per agent preset — the Zettelkasten
- * contract (docs/notebook-zettelkasten-design.cn.md) on the notebook domain.
+ * Notebook: one private, durable card box per agent person on the notebook
+ * domain.
  *
- * Every card is owned by the preset id of the Agent that wrote it; the title
- * is unique per owner and is the card's link address. Bodies carry `[[title]]`
- * links; the derived `links` cache is maintained by every write and answers
- * the backlink/hub queries — the box talking back. The same record set is
- * served to people through the `notebook` Remote namespace and to models
+ * Every card is owned by the agent person the writing session is bound to; the
+ * title is unique per owner and is the card's link address. Bodies carry
+ * `[[title]]` links; the derived `links` cache is maintained by every write and
+ * answers the backlink/hub queries — the box talking back. The same record set
+ * is served to people through the `notebook` Remote namespace and to models
  * through the tool builders this package exports — the builders are the one
  * model-facing implementation, and a mounter registers them; this package
- * registers nothing into `ctx.tools`. Tools never take an owner; they resolve
- * it from the live Agent on every call. The panel does take an owner because a
- * human is choosing whose notebook to read, which is the requested behaviour
- * rather than a hole. Storage failure degrades rather than throws. The
- * application layer — the only registration face — lives in the separate
- * `@veren/notebook-app` package (G2 package split), so this host injects no
- * application framework and activates wherever the host does.
+ * registers nothing into `ctx.tools`. Tools never take an owner; they resolve it
+ * from the live Agent on every call, through agent-person's `ownerOf`, and a
+ * session with no bound person is refused rather than degraded to a preset. The
+ * panel does take an owner because a human is choosing whose notebook to read,
+ * which is the requested behaviour rather than a hole. Storage failure degrades
+ * rather than throws. The application layer — the only registration face —
+ * lives in the separate `@veren/notebook-app` package (G2 package split), so
+ * this host injects no application framework and activates wherever the host
+ * does.
  *
- * 记事本：每个 agent 预设一只私密、持久的卡片盒——落在 notebook 域上的卡片笔记
- * 法契约（docs/notebook-zettelkasten-design.cn.md）。
+ * 记事本：每个智能体人一只私密、持久的卡片盒，落在 notebook 域上。
  *
- * 每张卡归属于写入它的 Agent 的预设 id；标题在归属内唯一，且就是卡片链接地址。
+ * 每张卡归属于写入会话所绑定的那个智能体人；标题在归属内唯一，且就是卡片链接地址。
  * 正文携带 `[[标题]]` 链接；派生的 `links` 缓存随每次写入维护，应答反链/枢纽查询
  * ——这是盒在回话。同一份记录集合既经 `notebook` 远端命名空间提供给人，也经本包
  * 导出的工具构建器提供给模型——构建器是唯一的面向模型实现，注册归挂载方；本包
  * 自己不向 `ctx.tools` 注册任何东西。工具从不接受归属参数，而是在每次调用时从活着
- * 的 Agent 解析；面板接受归属，因为人本来就要选择看谁的记事本，这是需求本身，不是
- * 漏洞。存储失败只降级不抛出。应用层——唯一的注册面——住在独立的
- * `@veren/notebook-app` 包里（G2 拆包），因此本宿主不 inject 应用框架，宿主激活即
- * 服务激活。
+ * 的 Agent 经 agent-person 的 `ownerOf` 解析；未绑人的会话被拒绝，绝不降级到预设。
+ * 面板接受归属，因为人本来就要选择看谁的记事本，这是需求本身，不是漏洞。存储失败
+ * 只降级不抛出。应用层——唯一的注册面——住在独立的 `@veren/notebook-app` 包里
+ * （G2 拆包），因此本宿主不 inject 应用框架，宿主激活即服务激活。
  *
  * @module @veren/notebook
  */
@@ -42,7 +43,9 @@ import type {
 } from './types.ts'
 import { NotebookStoreHandle } from './store.ts'
 import { registerNotebookGlobalTools } from './tools-global.ts'
+import { PERSON_OWNER_PREFIX, isPersonOwner, ownersOf } from './owner.ts'
 import { NotebookError } from './notes.ts'
+import { claimLegacyBox } from './claims.ts'
 import { boxGraphView } from './boxgraph.ts'
 import {
   backlinkViewOf, cachedBacklinks, hubView, linkCounts as countLinks, outgoingOf, staleView,
@@ -52,7 +55,7 @@ import { boxStats } from './stats.ts'
 import { applyCardCreate, applyCardRemove, applyCardUpdate } from './cards.ts'
 import { applyCardArchive, applyCardCapture, applyCardPromote } from './lifecycle.ts'
 import {
-  exportMarkdown, findCards, noteView, notesOf, ownersOf, requireOwner, requireOwned, requireWritableOwner, summariesOf,
+  exportMarkdown, findCards, noteView, notesOf, requireOwner, requireOwned, requireWritableOwner, summariesOf,
 } from './notes.ts'
 // Type-only: pulls the `ctx.agentPresets` service declaration into this face.
 import type {} from '@deepseek-ai/dsh-agent-preset-registry'
@@ -63,7 +66,7 @@ import { AGENT_PERSON_SERVICE } from '@veren/agent-person'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
-    /** Durable private card boxes, one per agent preset. */
+    /** Durable private card boxes, one per agent person. */
     notebook: NotebookService
   }
 }
@@ -528,7 +531,7 @@ export class NotebookService extends TypertRemoteService {
 export {
   EXCERPT_CHARS, EXPORT_SEPARATOR, FIND_LIMIT, MAX_BODY_CHARS, MAX_TITLE_CHARS, NotebookError,
   applyUpdate, buildNote, exportMarkdown, findCards, noteKey, noteSummary, noteView, notesOf,
-  ownersOf, requireOwner, requireOwned, titlesContaining,
+  requireOwner, requireOwned, requireWritableOwner, titlesContaining,
 } from './notes.ts'
 export { mintFleetingTitle } from './lifecycle.ts'
 export { ensureExpected, resolveLinksOrThrow, validateCapture, validateCreate, validateUpdate } from './validate.ts'
@@ -551,8 +554,10 @@ export { buildNotebookCaptureDefinition } from './tools.ts'
 export { buildNotebookBacklinksDefinition, buildNotebookFindDefinition, buildNotebookHubsDefinition, buildNotebookStatsDefinition } from './tools-graph.ts'
 export { buildNotebookArchiveDefinition, buildNotebookPromoteDefinition } from './tools-lifecycle.ts'
 export { GLOBAL_TOOL_NAMES, registerNotebookGlobalTools } from './tools-global.ts'
+export { claimLegacyBox } from './claims.ts'
+export type { BoxTables } from './claims.ts'
 export {
-  PERSON_OWNER_PREFIX, PRESET_OWNER_PREFIX, isLegacyOwner, isPersonOwner, ownerIdentity, ownerLabel,
+  PERSON_OWNER_PREFIX, PRESET_OWNER_PREFIX, isLegacyOwner, isPersonOwner, ownerIdentity, ownerLabel, ownersOf,
 } from './owner.ts'
 export type {
   BacklinkView, BoxGraphView, BoxIntakeView, BoxRateView, BoxStatsView, CanvasEdgeView, CanvasNodeView,

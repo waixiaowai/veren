@@ -28,6 +28,8 @@ lastUpdated: 2026-11-08
 ## 3. Isolation
 
 - 私有读默认附加 principal：`GET /licenses`、`GET /orders`、`GET /author/workbench`、`GET /plugins/drafts` 只返回调用者自己的行；作者工作台只聚合属于自己的商品/订单/试用/反馈。
+- 反馈读：`GET /feedback/:id` 仅 reporter、该商品已认证作者与 operator；`POST /feedback/:id/share` 仅 reporter（幂等）。公开列表 `GET /feedback?offer=<包名>` 使用不含 `runId/trialId/工作区/日志` 的公开形状。
+- 反馈写：上报前必须由内核事实证明 reporter 拥有该 run（`RunFactPort` 的 run/goal.createdBy/`run.pluginRun`/`run.pluginScope`）；伪造他人 run 一律拒绝。
 - 公开面只有 `GET /plugins`、`GET /plugins/:name`、`GET /catalog` 等只读投影；草稿绝不会出现在公开目录。
 - 越权统一返回 `GAME_FORBIDDEN`/`GAME_NOT_OWNER`，不泄漏目标是否存在。
 - 面板不提供"一个身份看所有账本"的旁路；跨主体统计若要做，必须另立只读聚合接口（当前未实现）。

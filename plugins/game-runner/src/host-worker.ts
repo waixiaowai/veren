@@ -24,6 +24,7 @@ import type {} from '@deepseek-ai/dsh-agent-default-model'
 import type {} from '@deepseek-ai/dsh-api-session-controller'
 import type { DispatchInput, DispatchResult, Worker } from '@veren/game-kernel'
 import { SessionResolver } from './recovery.ts'
+import { absoluteWorkspace } from './economy-seats.ts'
 import {
   applyLicenseScope, licenseSeamsOf, reportOutcome, trialExpiredHandler, PluginScopeError,
   type LicenseSeams, type PluginScopeRecord,
@@ -85,6 +86,8 @@ export class HostWorker implements Worker {
   private readonly resolver: SessionResolver
   /** License scope records by run id, so a run's real plugin facts stay inspectable. 按运行 id 记录的 license 作用域，供检查真实插件事实。 */
   private readonly pluginRecords = new Map<string, PluginScopeRecord>()
+  /** Live agent scopes by run id, so a test case can really execute its assertions after the session ends. 按运行 id 的存活 agent 作用域，测试案例因此能在会话结束后真正执行断言。 */
+  private readonly assertionScopes = new Map<string, { readonly agent: Agent; readonly workspace: string }>()
   /**
    * @param ctx - the host context carrying agents, sessions and the default model.
    * @param settings - workspace fallback and preset.
@@ -109,6 +112,9 @@ export class HostWorker implements Worker {
   async dispatch(input: DispatchInput): Promise<DispatchResult> {
     const person = await this.personOf(input)
     const resolved = await this.resolver.resolve(input, person?.primaryProfession)
+    this.assertionScopes.set(input.run.id, {
+      agent: resolved.agent, workspace: absoluteWorkspace(this.settings.cwd, input.goal.workspace),
+    })
     await this.bind(resolved.agent, input, person)
     try {
       const scope = await this.applyScope(input, resolved.agent)
@@ -124,6 +130,11 @@ export class HostWorker implements Worker {
       this.release(input.run.id)
       throw error
     }
+  }
+
+  /** The live agent scope of one run, while its assertions may still execute. 一次运行的存活 agent 作用域（断言仍可执行时）。 */
+  assertionScope(runId: string): { readonly agent: Agent; readonly workspace: string } | undefined {
+    return this.assertionScopes.get(runId)
   }
 
   /** The license scope record of one run, when this worker produced it. 本执行者产生的一次运行的 license 作用域记录。 */
@@ -157,11 +168,14 @@ export class HostWorker implements Worker {
     const personId = input.goal.createdBy
     let applied
     try {
-      const snapshot = await seams.snapshotOf(personId)
+      const snapshot = await this.licenseSnapshotFor(seams, input)
+      if (snapshot === undefined) {
+        throw new PluginScopeError('PLUGIN_NOT_LICENSED', `${personId} holds no plugin licence for run ${input.run.id}`, { personId, runId: input.run.id })
+      }
       if (snapshot === undefined) {
         throw new PluginScopeError('PLUGIN_NOT_LICENSED', `${personId} holds no plugin licence in this deployment`, { personId })
       }
-      applied = await applyLicenseScope(agent, snapshot, seams.facts, input.run.id, (seams.now ?? Date.now)(), seams.record)
+      applied = await applyLicenseScope(agent, snapshot, seams.facts, input.run.id, (seams.now ?? Date.now)(), seams.record, seams.snapshots)
     } catch (error: unknown) {
       const code = error instanceof PluginScopeError ? error.code : 'PLUGIN_NOT_INSTALLED'
       reportOutcome(seams, { status: 'refused', personId, runId: input.run.id, code, message: error instanceof Error ? error.message : String(error) })
@@ -171,6 +185,16 @@ export class HostWorker implements Worker {
     reportOutcome(seams, { status: 'installed', personId, record: applied.record })
     if (applied.trialDeadline !== undefined) this.push(input.run.id, 'trial-deadline', this.trialTimer(input.run.id, applied.trialDeadline))
     return { label: 'plugin-scope', dispose: applied.dispose }
+  }
+
+  /** Resolve one dispatch's licence snapshot from its own run pin first; the people-keyed source is only the last resort. 优先按本次运行自己的 pin 解析授权快照；按人来源仅作最后回退。 */
+  private async licenseSnapshotFor(seams: LicenseSeams, input: DispatchInput) {
+    const pin = input.goal.metadata['pluginSeat']
+    if (seams.snapshotOfRun !== undefined) {
+      const perRun = await seams.snapshotOfRun(input.run.id, input.goal.createdBy, pin)
+      if (perRun !== undefined) return perRun
+    }
+    return await seams.snapshotOf(input.goal.createdBy)
   }
 
   /** Arm the one timer that fails a trial run at its deadline; the disposer clears it. 布置试用到期判失败的唯一定时器；释放器清除它。 */
@@ -196,12 +220,14 @@ export class HostWorker implements Worker {
     const entries = this.resources.get(runId)
     if (entries === undefined) return false
     this.resources.delete(runId)
+    this.assertionScopes.delete(runId)
     for (const entry of entries.splice(0).reverse()) this.disposeQuietly(runId, entry)
     return true
   }
 
   /** Release every run's resources, newest run first. 释放全部运行资源，较新的运行先释放。 */
   releaseAll(): void {
+    this.assertionScopes.clear()
     for (const runId of [...this.resources.keys()].reverse()) this.release(runId)
   }
 

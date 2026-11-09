@@ -28,6 +28,7 @@ import NotebookService, {
   buildNotebookDeleteDefinition, buildNotebookFindDefinition, buildNotebookListDefinition,
   buildNotebookReadDefinition, buildNotebookRewriteDefinition, buildNotebookWriteDefinition, Config,
 } from '../src/index.ts'
+import { AGENT_PERSON_SERVICE } from '@veren/agent-person'
 import type { NotebookToolsPort } from '../src/types.ts'
 import type { NoteSummary, NoteView } from '../src/types.ts'
 
@@ -61,15 +62,20 @@ function drivable(definition: ToolDefinition): RegisteredTool {
 }
 
 /**
- * Mount the real storage stack and notebook service, then build all five tool
+ * Mount the real storage stack and notebook service, then build the tool
  * definitions against the service's own tools port.
  *
- * `composedPreset` reads the caller's preset off the Agent's own context, which
- * is exactly how the builders resolve ownership.
+ * `agent-person` is stubbed as the one ownership provider the tool face reads:
+ * the stub binds every `sess-<personId>` session to `person:<personId>`, so
+ * `execution('ada')` is the agent of the person `ada`. The preset registry is
+ * still provided because the domain's owner roster reads it for legacy boxes —
+ * no tool ever derives an owner from a preset.
  *
- * 挂载真实存储栈与记事本服务，再对着服务自己的工具端口构建全部五个工具定义。
+ * 挂载真实存储栈与记事本服务，再对着服务自己的工具端口构建工具定义。
  *
- * `composedPreset` 从 Agent 自己的 context 读取预设，这正是构建器解析归属的方式。
+ * `agent-person` 以桩身份充当工具面读取的唯一归属提供者：桩把每个 `sess-<personId>` 会话
+ * 绑到 `person:<personId>`，因此 `execution('ada')` 就是人 `ada` 的 agent。预设注册表仍
+ * 提供，因为域内的归属名册要读它为历史盒定型——没有任何工具从预设推出归属。
  */
 async function mount(): Promise<{
   ctx: Context
@@ -81,7 +87,16 @@ async function mount(): Promise<{
   ctx.provide('tools', { register: () => () => undefined })
   ctx.provide('agentPresets', {
     list: async () => [],
-    composedPreset: (agentContext: { preset?: string }) => agentContext.preset,
+    composedPreset: (agentContext: { preset?: string }) => agentContext?.preset,
+  })
+  ctx.provide(AGENT_PERSON_SERVICE, {
+    list: async () => [],
+    personOf: async (sessionId: string) => personOfSession(sessionId),
+    ownerOf: async (sessionId: string) => {
+      const person = personOfSession(sessionId)
+      if (person === null) throw new Error(`no person bound to ${sessionId}`)
+      return `person:${person.id}`
+    },
   })
   await ctx.plugin(Storage.default)
   await ctx.plugin(StorageJson, { root: tempRoot() })
@@ -108,18 +123,31 @@ async function mount(): Promise<{
   }
 }
 
+/** The person the stub binds to one session: `sess-<personId>` is that person's session. 桩绑给某会话的人。 */
+function personOfSession(sessionId: string): { readonly id: string; readonly name: string } | null {
+  if (!sessionId.startsWith(SESSION_PREFIX)) return null
+  const id = sessionId.slice(SESSION_PREFIX.length)
+  return id === '' ? null : { id, name: id }
+}
+
+/** Session-id prefix the stub binds to a person. 桩绑到人的会话 id 前缀。 */
+const SESSION_PREFIX = 'sess-'
+
 /**
  * The execution context one tool call carries.
  *
- * `agent` is the live Agent the owner is resolved from, so two calls with two
- * Agents act on two notebooks.
+ * `agent` is the live Agent the owner is resolved from: the person the session
+ * is bound to. Two calls with two Agents act on two people's notebooks.
  *
- * 一次工具调用携带的执行上下文。`agent` 是解析归属所依据的活 Agent，因此两个 Agent 的调用
- * 作用于两本记事本。
+ * 一次工具调用携带的执行上下文。`agent` 是解析归属所依据的活 Agent——会话所绑的人。
+ * 两个 Agent 的调用作用于两个人的记事本。
  */
-function execution(preset: string | undefined): { agent: unknown } {
+function execution(personId: string | undefined): { agent: unknown } {
   return {
-    agent: preset === undefined ? undefined : { ctx: { preset }, session: { header: { agentPreset: preset } } },
+    agent: personId === undefined ? undefined : {
+      ctx: {},
+      session: { header: { id: `${SESSION_PREFIX}${personId}` } },
+    },
   }
 }
 

@@ -44,20 +44,35 @@ node artifacts/game-browser/run-trial-acceptance.mjs # 试用+反馈真机流程
 
 版本演练用 `node scripts/game/demo-tool-version.mjs 0.2.0`（重建演示插件）；迁移审计用 `node scripts/game/migrate-legacy-licenses.mjs`（只发显式映射，其余 pending）。
 
+### 1.2 后续收尾验收（第十五轮，2026-11-09 真机）
+
+| # | 验收 | 真实证据（`artifacts/game-browser/`） |
+| --- | --- | --- |
+| 11 | 已授权运行从**不可变快照**装配 0.3.0，`run.pluginSnapshot` 记录内容哈希与 `entryLocator` | `old-license-run-0.3.0.json`：run `run_222844d5…`，`contentHash=286c27a2…`，`pluginScope.installed` 为 0.3.0 |
+| 12 | 试用可显式选版本 0.3.0 / 0.4.0，输出前缀分别为 `v3:` / `v4:` | `buyer-pinned-trial-old.json`（`trial_0dea1183…`）、`buyer-pinned-trial-new.json`（`trial_14135c55…`） |
+| 13 | 同一买家并发两个试用互不串号，各自 completed/passed | `concurrent-trials.json`：`run_b85a71af…`（0.3.0）与 `run_843d4d77…`（0.4.0），工作区/runId 不同 |
+| 14 | 测试案例可执行断言真实通过，逐条证据 | `trial-assertion-flow.json`：`testcase_dbebdcb4…` 的 `tool-result`+`file` 两条断言均 pass，run `run_579287a3…` completed |
+| 15 | 错误期望 → `fail`；无断言 → `needs-review` 且不可运行 | `testcase-assertion-negative.json`：`assertion[1] … fail`；manual 案例运行返回 `GAME_RULE_REFUSED` |
+| 16 | 反馈只能绑定自己的真实 run；伪造/他人/错版本被拒 | `feedback-ownership.json`：`feedback_a32202b6…` 本人上报 200；伪造 run `GAME_NOT_FOUND`；错版本 `GAME_INVALID_INPUT` |
+| 17 | 私有反馈仅 reporter/作者/operator 可读；share 幂等；公开视图无 runId | `feedback-ownership.json`：三类读者均 200；share 两次 200；`publicRow` 无 `runId` |
+| 18 | resolve 只认本反馈绑定的 pass 案例；无绑定案例 → 冲突 | `feedback-case-resolve.json`：`testcase_da338ce1…`（绑定 `feedback_9b4d43ea…`）→ `fixedVersion=0.3.0`；无绑定反馈 → `GAME_CONFLICT` + `neededVersion` |
+| 19 | 工作室共享授权：幂等共享、成员生效、撤销/离开后失效、历史不变 | `studio-sharing.json`：`studio_license_c2a2cd24…`、`sharedFrom`、revoke 后成员列表为空、leave 后为空、所有者授权不变 |
+| 20 | 面板多版本授权与作者工作台无 React duplicate key 警告 | `ui-key-audit.json`（`duplicateKeyWarnings: []`，多版本 0.2.0/0.1.0 行）、`key-audit-0{1..4}-*.png` |
+
 ## 2. Final Status
 
 | 系统 | 状态 | 说明 |
 | --- | --- | --- |
 | 人物 | 已交付 | `agent-person` 持久身份；出生即有基础工具；属性/熟练度/信用/钱包 |
 | 劳动 | 已交付 | 真实 Agent 执行；成果、成本、失败原因与运行指标 |
-| 工具 | 已交付 | 来自真实插件；购买后按授权版本装配并在运行时枚举证明 |
+| 工具 | 已交付 | 来自真实插件；购买后从不可变快照按授权版本装配，运行时枚举证明；`run.pluginSnapshot` 记录内容哈希 |
 | 技能 | 已交付（随授权版本） | 技能来自授权版本声明，进入计划步骤/预算/验收；**独立"学习技能"动作未实现** |
-| 作者 | 已交付 | 声明 + operator 认证；发布版本、定价、反馈处理、测试案例 |
-| 商店 | 已交付 | 安装事实 → 草稿 → 认证 → 公开；基础工具不出售 |
-| 反馈 | 已交付 | 反馈 + 测试案例 + 版本升级 + 免费升级链路 |
+| 作者 | 已交付 | 声明 + operator 认证；发布版本、定价、反馈处理、测试案例（可执行断言） |
+| 商店 | 已交付 | 安装事实 → 草稿 → 认证 → 公开；基础工具不出售；发布即抓快照 |
+| 反馈 | 已交付 | 反馈绑定真实 run；私有读与公开分享；案例-反馈绑定；close≠resolved |
 | 委托 | 沿用既有 | 委托/结算/工作室既有能力未重写 |
-| 工作室 | 沿用既有 | 成员、决议、合同 |
-| 稳定 | 已交付 | 幂等刷新/下单、重启一致、装配失败逆序清理、试用终局回写 |
+| 工作室 | 已交付 | 成员、决议、合同，以及插件授权共享/撤销/离开 |
+| 稳定 | 已交付 | 幂等刷新/下单、快照不可变、按 runId 席位并发不串号、重启恢复、装配失败逆序清理 |
 | 边界 | 已交付 | 无装备/材料/耐久；无自主进化；无自动安装或扩权 |
 
 ## 3. Remaining Gaps
@@ -69,5 +84,7 @@ node artifacts/game-browser/run-trial-acceptance.mjs # 试用+反馈真机流程
 5. 真人可用性阈值（完成率/错误数/SEQ）待测，见[可用性](./usability/)与[试运行](./usability-trial/)。
 6. 真实库 license 迁移 13 行 pending（无可诚实映射），保持不发放。
 7. 示例插件 `@veren/game-demo-tool` 是演示品，只证明链路，不提供真实生产能力。
+8. 试用**版本选择器**只在 API（`version` 字段），面板尚未提供；旧库 0.1.0/0.2.0 无快照，运行会返回 `PLUGIN_VERSION_UNAVAILABLE` + 升级提示。
+9. 每轮收尾的测试基线未在本页重复记录，以 `implementation.md` §26/§28 与各包实际命令输出为准。
 
 以上任一项不得在界面、文档或汇报中写成"已完成"。

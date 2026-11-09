@@ -1,14 +1,17 @@
 /**
  * Types shared by the notebook service, its tools, and the Web panel.
  *
- * A note's owner is always the preset id, never a session, a workspace, or a
- * human account. The owner is part of the storage key, so a caller that names
- * another preset's note id reaches a different row rather than that note.
+ * A note's owner is always an agent person (`person:<personId>`), never a
+ * session, a workspace, a preset, or a human account; a legacy profession
+ * spelling stays readable but is never written again. The owner is part of the
+ * storage key, so a caller that names another owner's note id reaches a
+ * different row rather than that note.
  *
  * 记事本服务、工具与 Web 面板共享的类型。
  *
- * 笔记的归属永远是预设 id，不是会话、不是工作区、也不是人类账号。归属是存储键的一部分，因此
- * 拿着别人笔记 id 的调用者只会落在一个不同的行上，而不是那条笔记。
+ * 笔记的归属永远是一个智能体人（`person:<personId>`），不是会话、不是工作区、不是预设、
+ * 也不是人类账号；历史职业拼法保持可读，但永不再写。归属是存储键的一部分，因此拿着别人
+ * 笔记 id 的调用者只会落在一个不同的行上，而不是那条笔记。
  *
  * @module @veren/notebook/types
  */
@@ -41,6 +44,10 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'notebook/archive-undistilled': Record<string, never>
     /** The calling session has no bound agent person, so no notebook owner exists. */
     'notebook/no_person': Record<string, never>
+    /** The box is a legacy profession-owned box, kept read-only; claim it to a person before writing. */
+    'notebook/legacy-owner-read-only': Record<string, never>
+    /** The claim cannot proceed: the target person already holds a card with a colliding title. */
+    'notebook/claim-target-conflict': Record<string, never>
   }
 }
 
@@ -75,7 +82,7 @@ export type NotebookErrorCode =
  */
 export type NoteKind = 'fleeting' | 'permanent' | 'project'
 
-/** One durable note row. `owner` is the preset id that owns it. */
+/** One durable note row. `owner` is the owner ref that owns it. */
 export interface NoteRecord {
   readonly id: string
   readonly owner: string
@@ -198,7 +205,7 @@ export interface NotePatch {
  * 记事本插件配置。
  */
 export interface NotebookConfig {
-  /** Mount the consult/write tool face into every session of every preset. 把咨询/写入工具面挂进每个预设的任意会话。 */
+  /** Mount the consult/write tool face into every session of every person. 把咨询/写入工具面挂进每个人的任意会话。 */
   readonly globalTools: { readonly enabled: boolean }
   /** The fleeting card's freshness window, in days; optional — the service clamps and defaults it to 2. 闪念卡的保鲜窗（天）；可省——服务端钳制并默认取 2。 */
   readonly freshness?: { readonly fleetingWindowDays: number }

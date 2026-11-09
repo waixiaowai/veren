@@ -78,6 +78,17 @@ const PACKAGES = [
   { dir: 'packages/forum-console', name: '@veren/forum-console' },
   { dir: 'packages/forum-bootstrap', name: '@veren/forum-bootstrap' },
   { dir: 'packages/forum-http', name: '@veren/forum-http' },
+  // The forum now composes the agent-person roster as its author identity, so
+  // those rows must be packed too and precede `forum` (its patch depends on
+  // @veren/agent-person-bundle, whose own rows are reconciled before the
+  // forum's). Packing them here keeps every `workspace:` range pointing at a
+  // tarball this run produced instead of a registry version that never existed.
+  // 论坛现在把智能体人名册组合进来作为作者身份，因此这些行也必须一起打包、且排在 `forum` 之前（forum 的 patch
+  // 依赖 @veren/agent-person-bundle，而它自己的行会先于论坛行被 reconciliation）。在此打包使每个 `workspace:`
+  // 范围都指向本次产出的 tarball，而不是指向一个从未存在过的 registry 版本。
+  { dir: 'plugins/agent-person', name: '@veren/agent-person' },
+  { dir: 'plugins/agent-person-ui', name: '@veren/agent-person-ui' },
+  { dir: 'plugins/agent-person-bundle', name: '@veren/agent-person-bundle' },
   { dir: 'plugins/forum', name: '@veren/forum' },
   { dir: 'plugins/forum-app', name: '@veren/forum-app' },
   { dir: 'plugins/forum-ui', name: '@veren/forum-ui' },

@@ -1,9 +1,11 @@
 /**
- * Studio tables: the studio, its membership, its spending decisions, the capability
- * assets shared into it and its escrowed contracts. The material/equipment shared-stock table
- * was retired in Phase C2 and stays in existing databases as read-only history.
+ * Studio tables: the studio, its membership, its spending decisions, its shared plugin
+ * licences and its escrowed contracts. The material/equipment shared-stock table was retired
+ * in Phase C2 and stays in existing databases as read-only history, as does the old
+ * capability-asset table that the licence-sharing model replaced.
  *
- * 工作室表：工作室、成员资格、共享库存、公共支出决议、共享进它的能力资产，以及它的托管合同。
+ * 工作室表：工作室、成员资格、公共支出决议、共享插件授权与托管合同。材料/装备共享库存表已在 Phase C2 退役，
+ * 与共享模型取代的旧能力资产表一样，作为只读历史留在既有数据库中。
  *
  * @module @veren/game-character/entities/studio
  */
@@ -120,23 +122,43 @@ export const StudioDecisionSchema = new EntitySchema<StudioDecisionEntity>({
   indices: [],
 })
 
-/** One capability asset shared into one studio. 一项被共享到工作室的能力资产。 */
-export interface StudioCapabilityEntity {
+/** One studio licence grant: a member shared one exact plugin version with the studio. 一行工作室授权共享：成员把一个精确插件版本共享给工作室。 */
+export interface StudioLicenseEntity {
+  readonly id: string
   readonly studio_id: string
-  readonly asset_id: string
-  readonly curator: string
+  readonly offer_name: string
+  readonly version: string
+  /** The personal licence the grant was shared from. 该共享来源的个人授权。 */
+  readonly source_license_id: string
+  /** The person who shared it. 发起共享的人。 */
+  readonly granted_by: string
+  /** active / revoked; a revoked grant is history and never comes back by itself. active / revoked；已撤销是历史，不会自行复活。 */
+  readonly status: string
   readonly create_time: number
+  readonly update_time: number
 }
 
-/** The `game_studio_capabilities` table. `game_studio_capabilities` 表。 */
-export const StudioCapabilitySchema = new EntitySchema<StudioCapabilityEntity>({
-  name: 'GameStudioCapability',
-  tableName: 'game_studio_capabilities',
+/**
+ * The `game_studio_license` table: one grant per (studio, offer, version). The unique
+ * index is the last guard behind the idempotent share command.
+ * `game_studio_license` 表：每个（工作室、商品、版本）一行；唯一索引是幂等共享命令背后的最后一道防线。
+ */
+export const StudioLicenseSchema = new EntitySchema<StudioLicenseEntity>({
+  name: 'GameStudioLicense',
+  tableName: 'game_studio_license',
   columns: {
-    studio_id: { type: 'varchar', length: 64, primary: true },
-    asset_id: { type: 'varchar', length: 64, primary: true },
-    curator: { type: 'varchar', length: 64 },
+    id: { type: 'varchar', length: 64, primary: true },
+    studio_id: { type: 'varchar', length: 64 },
+    offer_name: { type: 'varchar', length: 200 },
+    version: { type: 'varchar', length: 64 },
+    source_license_id: { type: 'varchar', length: 64 },
+    granted_by: { type: 'varchar', length: 64 },
+    status: { type: 'varchar', length: 16, default: 'active' },
     create_time: { type: 'bigint', default: 0 },
+    update_time: { type: 'bigint', default: 0 },
   },
   indices: [],
+  uniques: [
+    { name: 'game_studio_license_combo_uq', columns: ['studio_id', 'offer_name', 'version'], unique: true },
+  ],
 })

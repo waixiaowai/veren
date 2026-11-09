@@ -126,8 +126,8 @@ describe('框架缺席仍能激活 / activates without the framework', () => {
     // full capability face even with no framework present.
     // 即使框架缺席，构建器的任何挂载方（或端口的直接读者）拿到的能力面都是完整的。
     const port = ctx.notebook.toolsPort()
-    const created = await port.create('ada', 'headless', 'still works')
-    const listed = await port.list('ada')
+    const created = await port.create('person:agent_ada', 'headless', 'still works')
+    const listed = await port.list('person:agent_ada')
     expect(listed.map(note => note.id)).toEqual([created.id])
 
     await fiber.dispose()

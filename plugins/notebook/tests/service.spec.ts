@@ -94,6 +94,14 @@ async function seedV1Medium(root: string): Promise<void> {
   await domain.close()
 }
 
+/** 两个人的规范归属引用：写入只认人归属。 / The canonical owner refs of two people: writes accept person owners only. */
+const PERSON = 'person:agent_ada'
+const PERSON_ADA = 'person:agent_ada'
+const PERSON_BOB = 'person:agent_bob'
+
+/** 历史职业盒的归属（人之前的契约所写）：可读、不可写。 / A legacy profession owner written before people ownership: readable, not writable. */
+const LEGACY_OWNER = 'ada'
+
 describe('notebook service on real storage / 真实存储上的记事本服务', () => {
   it('I2: one FIFO chain lands exactly one of two same-title concurrent creates', async () => {
     const ctx = new Context()
@@ -102,8 +110,8 @@ describe('notebook service on real storage / 真实存储上的记事本服务',
     const port = ctx.notebook.toolsPort()
 
     const attempts = await Promise.allSettled([
-      port.create('ada', 'Colliding title 碰撞标题', 'first writer'),
-      port.create('ada', 'Colliding title 碰撞标题', 'second writer'),
+      port.create(PERSON, 'Colliding title 碰撞标题', 'first writer'),
+      port.create(PERSON, 'Colliding title 碰撞标题', 'second writer'),
     ])
     const fulfilled = attempts.filter(entry => entry.status === 'fulfilled')
     const refused = attempts.filter(entry => entry.status === 'rejected')
@@ -113,7 +121,7 @@ describe('notebook service on real storage / 真实存储上的记事本服务',
     expect(reason).toBeInstanceOf(NotebookError)
     expect((reason as NotebookError).code).toBe('notebook/title-conflict')
     // 幸存的那张卡带上写链顺序里先落库的正文。/ The surviving card carries the first body in chain order.
-    expect((await port.list('ada')).map(row => row.title)).toEqual(['Colliding title 碰撞标题'])
+    expect((await port.list(PERSON)).map(row => row.title)).toEqual(['Colliding title 碰撞标题'])
 
     await fiber.dispose()
   })
@@ -128,16 +136,22 @@ describe('notebook service on real storage / 真实存储上的记事本服务',
     const port = ctx.notebook.toolsPort()
 
     // 行零丢失：两条 v1 记录按原字段可读。/ No row lost: both v1 records read with their fields intact.
-    const rows = await port.list('ada')
+    const rows = await port.list(LEGACY_OWNER)
     expect(rows.map(row => row.title).sort()).toEqual(['升级步骤', '迁移原则'])
-    const principle = (await port.read('ada', 'legacy-1')).body
+    const principle = (await port.read(LEGACY_OWNER, 'legacy-1')).body
     expect(principle).toBe('存量行必须原样幸存')
 
     // 重建后的缓存让旧正文里的链接成为真语义：反链可查、被引用即拒删。
     // The rebuilt cache turns legacy body links into real semantics: backlinks resolve, referenced delete refuses.
-    const backlinks = await port.backlinks('ada', 'legacy-1')
+    const backlinks = await port.backlinks(LEGACY_OWNER, 'legacy-1')
     expect(backlinks.map(row => row.sourceId)).toEqual(['legacy-2'])
-    await expect(port.remove('ada', 'legacy-1')).rejects.toMatchObject({ code: 'notebook/card-referenced' })
+    // 历史盒只读：写路径（含删除）在读到卡片引用之前就已经拒绝——这正是「存量只读、零迁移」
+    // 的可执行证据。被引用拒删的语义由 person 盒的 cards.spec / lifecycle.spec 覆盖。
+    // A legacy box is read-only: every write path — delete included — refuses before
+    // the reference check, which is the executable evidence for "legacy rows stay
+    // read-only, zero migration". referential refusal is covered on person boxes by
+    // cards.spec / lifecycle.spec.
+    await expect(port.remove(LEGACY_OWNER, 'legacy-1')).rejects.toMatchObject({ code: 'notebook/legacy-owner-read-only' })
 
     await fiber.dispose()
   })
@@ -148,12 +162,12 @@ describe('notebook service on real storage / 真实存储上的记事本服务',
     const fiber = await ctx.plugin(NotebookService, { globalTools: { enabled: false } })
     const port = ctx.notebook.toolsPort()
 
-    await port.create('ada', 'Ada card', 'ada body')
-    await port.create('bob', 'Bob card', 'bob body')
+    await port.create(PERSON_ADA, 'Ada card', 'ada body')
+    await port.create(PERSON_BOB, 'Bob card', 'bob body')
 
-    const rows = await port.list('ada')
+    const rows = await port.list(PERSON_ADA)
     expect(rows.map(row => (row as NoteSummary).title)).toEqual(['Ada card'])
-    expect((await port.list('bob')).map(row => row.title)).toEqual(['Bob card'])
+    expect((await port.list(PERSON_BOB)).map(row => row.title)).toEqual(['Bob card'])
 
     await fiber.dispose()
   })

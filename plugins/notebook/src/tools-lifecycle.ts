@@ -44,7 +44,7 @@ const ARCHIVE_SCHEMA = {
 export function buildNotebookPromoteDefinition(ctx: Context, port: () => NotebookToolsPort): ToolDefinition {
   return defineTool({
     name: 'promote_note',
-    description: 'Promote one fleeting card of the caller preset\u2019s card box into a PERMANENT card \u2014 the '
+    description: 'Promote one fleeting card of the caller person\u2019s card box into a PERMANENT card \u2014 the '
       + 'compounding step of the method. At this moment the full write-time discipline applies: the title becomes '
       + 'a complete phrase (the current one is kept when omitted), the body\u2019s [[links]] must all resolve '
       + '(the refusal lists near-miss titles), and the card joins the link graph. Refused with kind-mismatch on a '
@@ -71,7 +71,7 @@ export function buildNotebookPromoteDefinition(ctx: Context, port: () => Noteboo
 export function buildNotebookArchiveDefinition(ctx: Context, port: () => NotebookToolsPort): ToolDefinition {
   return defineTool({
     name: 'archive_note',
-    description: 'Archive one PROJECT card of the caller preset\u2019s card box \u2014 close the project the '
+    description: 'Archive one PROJECT card of the caller person\u2019s card box \u2014 close the project the '
       + 'Ahrens way: the insights must have migrated FIRST, so distilledInto must name the id(s) of the permanent '
       + 'card(s) that absorbed the value; the project card is then deleted for good. Refused with '
       + 'archive-undistilled while the evidence is empty, missing, or points at non-permanent cards, with '

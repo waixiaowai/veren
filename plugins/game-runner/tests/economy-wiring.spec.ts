@@ -23,12 +23,21 @@ import {
 import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { absoluteWorkspace, boundedGoalOf, EconomyBridge, type BridgeKernel } from '../src/economy-bridge.ts'
+import { absoluteWorkspace, EconomyBridge, type BridgeKernel } from '../src/economy-bridge.ts'
+import { boundedGoalOf } from '../src/economy-goals.ts'
 import { installLicenseSeams, licenseSeamsOf, type PluginFactsPort } from '../src/license-scope.ts'
+import { bootHost, FakeCharacterService, FakeLoaderService, wait } from './host.ts'
 import { plannerOf } from '../src/planner.ts'
 
 /** The runner cwd the bounded-run cases resolve relative workspaces against. 受限运行用例解析相对工作区所用的运行器 cwd。 */
 const TEST_CWD = join(tmpdir(), 'game-runner-economy-tests')
+
+/** The tool runtime one test-case assertion really calls. 测试案例断言真正调用的工具运行时。 */
+const toolsStub = {
+  execute: async (input: { readonly calls: readonly { readonly name: string }[] }) => ({
+    results: [{ result: { isError: false, content: [{ type: 'text', text: `${input.calls[0]?.name ?? ''} ok v2:demo` }] } }],
+  }),
+}
 
 afterEach(() => {
   installLicenseSeams(undefined)
@@ -70,6 +79,15 @@ function trialInput(kind: 'trial' | 'testcase'): EconomyTrialInput {
   }
 }
 
+/** One trial request at an explicit version and workspace. 明确版本与工作区的试用请求。 */
+function trialAt(trialId: string, version: string): EconomyTrialInput {
+  return {
+    ...trialInput('trial'), trialId, version,
+    workspace: `trials/person-a/${trialId}`,
+    versionSpec: { version, tools: [{ name: 'license_probe' }], skills: [], tokenCost: 50 },
+  }
+}
+
 /** A kernel stub with one run row and a fact store. 带一行运行与事实存储的内核桩。 */
 function kernelOf(kind: 'trial' | 'testcase', runKey: string, initial = 'completed') {
   const recorded: { readonly kind: string; readonly payload: string }[] = []
@@ -81,7 +99,10 @@ function kernelOf(kind: 'trial' | 'testcase', runKey: string, initial = 'complet
       state, attempt: 1, createTime: 1_000, sessionId: 'session-1', goalId: 'goal-1',
       evidence: ['out.md'], lastError: '',
     }),
-    lastFact: async () => JSON.parse(fact) as Readonly<Record<string, unknown>>,
+    lastFact: async (_runId, factKind) => {
+      const stored = [...recorded].reverse().find(item => item.kind === factKind)
+      return JSON.parse(stored?.payload ?? fact) as Readonly<Record<string, unknown>>
+    },
     recordFact: async (_runId, factKind, payload) => { recorded.push({ kind: factKind, payload }) },
     fail: async () => { state = 'failed'; return { id: 'run-1' } as RunRow },
     goal: async () => undefined,
@@ -91,13 +112,24 @@ function kernelOf(kind: 'trial' | 'testcase', runKey: string, initial = 'complet
 }
 
 /** The runner-side inputs one bridge case needs. 一个桥接用例需要的运行器侧输入。 */
-function bridgeOf(surface: CharacterEconomy, kernel: BridgeKernel, goals: BridgeStartInput[] = []) {
+function bridgeOf(surface: CharacterEconomy, kernel: BridgeKernel, goals: BridgeStartInput[] = [], alive: { value: boolean } = { value: true }) {
   const attached = new EconomyBridge({
     characterOf: () => characterStub(surface), facts: noFacts, snapshot: snapshotStub(), kernel,
-    startGoal: async input => { goals.push(input); return { runId: 'run-1', goalId: 'goal-1' } },
+    startGoal: async (input, bindSeat) => {
+      goals.push(input)
+      const runId = `run-${String(goals.length)}`
+      bindSeat?.(runId)
+      return { runId, goalId: `goal-${String(goals.length)}` }
+    },
     containedVerify: async () => true,
     joinedVerify: async () => ({ passed: true, evidence: ['out.md'] }),
     release: () => {}, replay: async () => 0, cwd: TEST_CWD,
+    assertionScope: () => alive.value
+      ? {
+        agent: { ctx: { get: (key: string) => key === 'tools' ? toolsStub : undefined } } as never,
+        workspace: TEST_CWD,
+      }
+      : undefined,
     ctx: { sessions: { get: () => undefined } } as never,
     log: () => {},
   })
@@ -152,6 +184,147 @@ describe('phase A economy wiring', () => {
       }, run: {} as never, workspace: '',
     })
     expect(plan.plan.assets?.map(asset => asset.id)).toEqual(['@test/probe'])
+  })
+
+  it("folds a buyer's upgraded licences to the highest version per package", async () => {
+    const versions = ['0.1.0', '0.2.0', '0.3.0', '0.4.0', '0.4.0']
+    const surface: CharacterEconomy = {
+      plugins: {
+        licensesOf: async () => versions.map(version => ({
+          offerName: '@test/probe', version,
+          scope: { tools: [{ name: 'license_probe' }] },
+        })),
+      },
+    }
+    const snapshot = await licenseSnapshotOf(
+      { character: characterStub(surface), surface, trialSeatOf: () => undefined },
+      'person-a',
+    )
+    /** One licence row survives, always the highest version. 只保留一条授权行，且总是最高版本。 */
+    expect(snapshot?.licenses).toHaveLength(1)
+    expect(snapshot?.licenses[0]).toMatchObject({ packageName: '@test/probe', version: '0.4.0' })
+    const plan = await plannerOf([], { licenses: async () => snapshot }).plan({
+      goal: {
+        id: 'goal-1', title: 'g', description: 'd', acceptance: [], budgetVc: 0, budgetTokens: 0,
+        stopConditions: { maxRuns: 0, maxConsecutiveFailures: 3 }, status: 'active', revision: 1,
+        createdBy: 'person-a', workspace: '', metadata: {}, createTime: 0, updateTime: 0,
+      }, run: {} as never, workspace: '',
+    })
+    expect(plan.plan.assets?.map(asset => asset.label)).toEqual(['@test/probe@0.4.0'])
+  })
+
+  it('executes test-case assertions before the scope is released, then reports completed', async () => {
+    const alive = { value: true }
+    const reported: EconomyTestCaseOutcome[] = []
+    const { kernel } = kernelOf('testcase', 'case-1')
+    const bridge = bridgeOf({ plugins: { reportTestCaseOutcome: outcome => { reported.push(outcome) } } }, kernel, [], alive)
+    await bridge.startTrial({
+      ...trialInput('testcase'),
+      assertions: [{ kind: 'tool-result', tool: 'demo_assemble', args: { topic: 'market' }, expect: { contains: 'v2:' } }],
+    })
+    /** The verification path reports while the run scope is alive, exactly like beforeRelease. 验收路径在运行作用域存活时回报，与 beforeRelease 一致。 */
+    await bridge.reportPreRelease('run-1', true)
+    expect(reported).toHaveLength(1)
+    expect(reported[0]).toMatchObject({ testCaseId: 'case-1', passed: true, status: 'completed' })
+    expect(reported[0]?.evidence?.some(line => line.includes('assertion[1] tool-result demo_assemble: pass'))).toBe(true)
+    alive.value = false
+    await bridge.verifyContained('run-1')
+    /** A repeat path after release never writes a second outcome. 释放后的重复路径绝不写第二次结论。 */
+    expect(reported).toHaveLength(1)
+  })
+
+  it('fails a test case loud when its scope was already released instead of passing it silently', async () => {
+    const alive = { value: false }
+    const reported: EconomyTestCaseOutcome[] = []
+    const { kernel } = kernelOf('testcase', 'case-1')
+    const bridge = bridgeOf({ plugins: { reportTestCaseOutcome: outcome => { reported.push(outcome) } } }, kernel, [], alive)
+    await bridge.startTrial({
+      ...trialInput('testcase'),
+      assertions: [{ kind: 'tool-result', tool: 'demo_assemble', args: { topic: 'market' }, expect: { contains: 'v2:' } }],
+    })
+    await bridge.reportPreRelease('run-1', true)
+    expect(reported[0]).toMatchObject({ testCaseId: 'case-1', passed: false, status: 'failed' })
+    expect(reported[0]?.evidence?.some(line => line.includes('scope is no longer alive'))).toBe(true)
+  })
+
+  it('plans two concurrent bounded runs from their own pins before any seat exists', async () => {
+    const goals: BridgeStartInput[] = []
+    const bridge = bridgeOf({}, kernelOf('trial', 'trial-1').kernel, goals)
+    await Promise.all([
+      bridge.startTrial(trialAt('trial-1', '0.3.0')),
+      bridge.startTrial(trialAt('trial-2', '0.4.0')),
+    ])
+    /** Concurrent starts finish in either order; each seat must carry its own version. 并发启动完成顺序不定；每个席位必须携带自己的版本。 */
+    const pinned = new Map(goals.map(goal => [String(goal.pluginSeat?.['runKey'] ?? ''), goal.pluginSeat]))
+    expect(pinned.get('trial-1')?.['version']).toBe('0.3.0')
+    expect(pinned.get('trial-2')?.['version']).toBe('0.4.0')
+
+    /** No seat is registered yet (the concurrent pump may already be planning); the pins must decide. 尚未登记席位（并发泵可能已在计划）；必须由 pin 决定。 */
+    const surface: CharacterEconomy = {
+      plugins: {
+        licensesOf: async () => [{ offerName: '@test/probe', version: '0.4.0', scope: { tools: [{ name: 'license_probe' }] } }],
+      },
+    }
+    const wiring = {
+      character: characterStub(surface), surface, trialSeatOf: () => undefined,
+      seatOfRun: () => undefined, log: (): void => {},
+    }
+    const first = await licenseSnapshotOf(wiring, 'person-a', 'run-1', JSON.stringify(pinned.get('trial-1')))
+    const second = await licenseSnapshotOf(wiring, 'person-a', 'run-2', JSON.stringify(pinned.get('trial-2')))
+    expect(first?.licenses.map(item => item.version)).toEqual(['0.3.0'])
+    expect(second?.licenses.map(item => item.version)).toEqual(['0.4.0'])
+
+    const planner = plannerOf([], {
+      snapshotOfRun: async (runId, personId, pin) => await licenseSnapshotOf(wiring, personId, undefined, pin),
+    })
+    const plan = async (runId: string, pin: unknown, trialId: string) => await planner.plan({
+      goal: {
+        id: 'goal-1', title: 'g', description: 'd', acceptance: [], budgetVc: 0, budgetTokens: 0,
+        stopConditions: { maxRuns: 0, maxConsecutiveFailures: 3 }, status: 'active', revision: 1,
+        createdBy: 'person-a', workspace: join(TEST_CWD, `trials/person-a/${trialId}`),
+        metadata: { pluginSeat: JSON.stringify(pin) }, createTime: 0, updateTime: 0,
+      }, run: { id: runId } as never, workspace: '',
+    })
+    expect((await plan('run-1', pinned.get('trial-1'), 'trial-1')).plan.assets?.map(asset => asset.label)).toEqual(['@test/probe@0.3.0'])
+    expect((await plan('run-2', pinned.get('trial-2'), 'trial-2')).plan.assets?.map(asset => asset.label)).toEqual(['@test/probe@0.4.0'])
+  })
+
+  it('carries the seat pin through the economy startGoal adapter into goal metadata and the plan', async () => {
+    const host = await bootHost({ withoutCharacter: true })
+    try {
+      /** Load the Loader first, then the character, so the economy attaches and installs its per-run snapshot seam. 先加载 Loader 再加载角色，经济因此完成接线并安装按 run 的快照接缝。 */
+      await host.ctx.plugin(FakeLoaderService).await()
+      await host.ctx.plugin(FakeCharacterService, host.state).await()
+      await wait(30)
+      const runner = host.state.trialRunner
+      expect(runner).toBeDefined()
+      const started = await runner?.startTrial(trialAt('trial-pin', '0.3.0'))
+      expect(started).toBeDefined()
+      const goal = await host.kernel.goal(started?.goalId ?? '')
+      const pin = JSON.parse(String(goal?.metadata['pluginSeat'] ?? '{}')) as Readonly<Record<string, unknown>>
+      expect(pin).toMatchObject({ kind: 'trial', runKey: 'trial-pin', personId: 'person-a', version: '0.3.0' })
+      expect(pin['license']).toMatchObject({ packageName: '@test/probe', version: '0.3.0' })
+      const run = await host.kernel.run(started?.runId ?? '')
+      expect(run?.plan?.assets?.map(asset => asset.label)).toEqual(['@test/probe@0.3.0'])
+    } finally {
+      await host.cleanup()
+    }
+  })
+
+  it('logs an explicit fallback when a bounded run seat pin cannot be rebuilt', async () => {
+    const logs: string[] = []
+    const surface: CharacterEconomy = {
+      plugins: {
+        licensesOf: async () => [{ offerName: '@test/probe', version: '0.4.0', scope: { tools: [{ name: 'license_probe' }] } }],
+      },
+    }
+    const brokenPin = { kind: 'trial', runKey: 'trial-9', personId: 'person-a', offerName: '@test/probe', version: '0.3.0' }
+    const snapshot = await licenseSnapshotOf(
+      { character: characterStub(surface), surface, trialSeatOf: () => undefined, seatOfRun: () => undefined, log: message => { logs.push(message) } },
+      'person-a', 'run-9', JSON.stringify(brokenPin),
+    )
+    expect(snapshot?.licenses.map(item => item.version)).toEqual(['0.4.0'])
+    expect(logs[0]).toMatch(/seat pin could not be rebuilt; falling back to the person's bought licences/)
   })
 
   it('does not install seams when the character surface is incomplete, and says what is missing', () => {
@@ -209,16 +382,29 @@ describe('phase A economy wiring', () => {
     expect(reported[0]).toMatchObject({ trialId: 'trial-1', runId: 'run-1', status: 'completed', evidence: ['out.md'] })
   })
 
-  it('reports a test case as passed or failed with the real evidence', async () => {
+  it('reports a test case as passed only when its real assertions pass', async () => {
+    const reported: EconomyTestCaseOutcome[] = []
+    const { kernel } = kernelOf('testcase', 'case-1')
+    const bridge = bridgeOf({ reportTestCaseOutcome: outcome => { reported.push(outcome) } }, kernel)
+    await bridge.startTrial({
+      ...trialInput('testcase'),
+      assertions: [{ kind: 'tool-result', tool: 'demo_assemble', args: { topic: 'demo' }, expect: { contains: 'v2:' } }],
+    })
+    await bridge.verifyContained('run-1')
+    expect(reported[0]).toMatchObject({ testCaseId: 'case-1', runId: 'run-1', passed: true, status: 'completed' })
+    expect(reported[0]?.evidence?.some(line => line.includes('assertion[1] tool-result demo_assemble: pass'))).toBe(true)
+    await bridge.verifyContained('run-1')
+    /** A repeat path never writes the same terminal outcome twice. 重复路径绝不把同一终局结果写两次。 */
+    expect(reported).toHaveLength(1)
+  })
+
+  it('never passes a test case that declares no executable assertion', async () => {
     const reported: EconomyTestCaseOutcome[] = []
     const { kernel } = kernelOf('testcase', 'case-1')
     const bridge = bridgeOf({ reportTestCaseOutcome: outcome => { reported.push(outcome) } }, kernel)
     await bridge.startTrial(trialInput('testcase'))
     await bridge.verifyContained('run-1')
-    expect(reported[0]).toEqual({ testCaseId: 'case-1', runId: 'run-1', passed: true, status: 'completed', evidence: ['out.md'] })
-    await bridge.verifyContained('run-1')
-    /** A repeat path never writes the same terminal outcome twice. 重复路径绝不把同一终局结果写两次。 */
-    expect(reported).toHaveLength(1)
+    expect(reported[0]).toMatchObject({ testCaseId: 'case-1', passed: false, status: 'needs-review' })
   })
 
   it('resolves a relative workspace under the runner cwd, keeps absolute ones and falls back when empty', () => {

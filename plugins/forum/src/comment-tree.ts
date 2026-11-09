@@ -60,9 +60,12 @@ interface TreeNode {
  * @param rows - the stored comment rows, already filtered to published.
  * @returns the top-level replies, oldest first, each with its own tree.
  */
-export function commentTreeOf(rows: readonly CommentRow[]): readonly CommentView[] {
+export function commentTreeOf(
+  rows: readonly CommentRow[],
+  authorLabel: (authorId: string) => string = id => id,
+): readonly CommentView[] {
   const nodes = new Map<string, TreeNode>()
-  for (const row of rows) nodes.set(String(row.id), nodeOf(row))
+  for (const row of rows) nodes.set(String(row.id), nodeOf(row, authorLabel))
   const roots = attachChildren(rows, nodes)
   const visited = new Set<string>()
   walk([...roots], visited)
@@ -174,10 +177,11 @@ function viewOf(node: TreeNode, path: ReadonlySet<string>): CommentView {
  * @param row - the stored row.
  * @returns the node.
  */
-function nodeOf(row: CommentRow): TreeNode {
+function nodeOf(row: CommentRow, authorLabel: (authorId: string) => string): TreeNode {
+  const authorId = String(row.author_id)
   return {
     id: String(row.id),
-    author: String(row.author_id),
+    author: authorLabel(authorId),
     body: String(row.content),
     createdAt: Number(row.create_time ?? 0),
     likeCount: Number(row.like_count ?? 0),

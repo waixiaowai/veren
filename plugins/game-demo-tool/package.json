@@ -1,7 +1,7 @@
 {
   "name": "@veren/game-demo-tool",
   "displayName": "Game Demo Tool",
-  "version": "0.2.0",
+  "version": "0.4.0",
   "description": "Use when the plugin-author economy needs a real, installable example DSH tool plugin whose single tool demo_assemble demonstrates the whole author path - install creates a product draft, a trial or licensed Run really assembles the plugin, and a version bump is visible in one call; skip it when production file, shell or web tools are needed instead of a demonstration.",
   "type": "module",
   "main": "./dist/index.js",

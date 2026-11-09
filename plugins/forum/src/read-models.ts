@@ -27,6 +27,33 @@ import { commentTreeOf, type CommentRow } from './comment-tree.ts'
 /** The published status code. 已发布状态码。 */
 const PUBLISHED = 0
 
+/** One author's display facts. 一位作者的展示资料。 */
+export interface AuthorFacts {
+  readonly name: string
+  readonly avatarUrl?: string
+}
+
+/**
+ * The author directory, keyed by person id.
+ *
+ * Built once per read from the agent-person roster. An id absent from it is a
+ * legacy row written before the integration; it stays readable by falling back
+ * to the raw id.
+ * 作者目录，以人 id 为键。每次读取从智能体人名册构建一次。目录里缺失的 id 是集成前写入的旧行；它靠回落到原始 id
+ * 保持可读。
+ */
+export type AuthorDirectory = Readonly<Record<string, AuthorFacts>>
+
+/**
+ * Resolve an author id to the name a reader sees.
+ * @param authorId - the stored author id, now a person id.
+ * @param directory - the roster projection, built by the service.
+ * @returns the display name, or the raw id when the roster has no entry.
+ */
+export function authorLabelOf(authorId: string, directory: AuthorDirectory): string {
+  return directory[authorId]?.name ?? authorId
+}
+
 /** One stored topic row, as the ORM returns it. 一条存储的话题行，按 ORM 返回的形状。 */
 export interface TopicRow {
   readonly id: string
@@ -80,7 +107,11 @@ export function isPublished(row: { readonly status?: unknown }): boolean {
  * @param tags - the topic's tag names.
  * @returns the list row.
  */
-export function topicSummaryOf(row: TopicRow, tags: readonly string[] = []): TopicSummaryView {
+export function topicSummaryOf(
+  row: TopicRow,
+  tags: readonly string[] = [],
+  directory: AuthorDirectory = {},
+): TopicSummaryView {
   return {
     id: String(row.id),
     title: String(row.title),
@@ -89,7 +120,7 @@ export function topicSummaryOf(row: TopicRow, tags: readonly string[] = []): Top
     // truncating, at the same length as the search snippet.
     snippet: snippetOf(String(row.content ?? '')),
     kind: asKind(row.kind),
-    author: String(row.author_id),
+    author: authorLabelOf(String(row.author_id), directory),
     categoryId: String(row.category_id),
     tags,
     pinned: Boolean(row.sticky),
@@ -123,12 +154,13 @@ export function topicDetailOf(
   row: TopicRow,
   comments: readonly CommentRow[],
   tags: readonly string[] = [],
+  directory: AuthorDirectory = {},
 ): TopicDetailView {
   return {
-    topic: topicSummaryOf(row, tags),
+    topic: topicSummaryOf(row, tags, directory),
     body: String(row.content ?? ''),
     hideContent: String(row.hide_content ?? ''),
-    comments: commentTreeOf(comments),
+    comments: commentTreeOf(comments, id => authorLabelOf(id, directory)),
   }
 }
 
@@ -137,12 +169,12 @@ export function topicDetailOf(
  * @param row - the stored article row.
  * @returns the article row.
  */
-export function articleSummaryOf(row: ArticleRow): ArticleSummaryView {
+export function articleSummaryOf(row: ArticleRow, directory: AuthorDirectory = {}): ArticleSummaryView {
   return {
     id: String(row.id),
     title: String(row.title),
     summary: String(row.summary ?? ''),
-    author: String(row.author_id),
+    author: authorLabelOf(String(row.author_id), directory),
     viewCount: Number(row.view_count ?? 0),
     replyCount: Number(row.comment_count ?? 0),
     createdAt: Number(row.create_time ?? 0),

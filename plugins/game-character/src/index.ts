@@ -50,6 +50,13 @@ export type { ContractInput, ContractRow, DecisionRow, StudioRow } from './studi
 export { RunMetricBook } from './metrics.ts'
 export type { MetricSummaryRow, RunMetricInput, RunMetricRow } from './metrics.ts'
 export { PluginEconomyBook } from './plugin-economy.ts'
+export { PluginSnapshotBook, contentHashesOf, snapshotRecordOf } from './plugin-snapshot-store.ts'
+export type { PluginSnapshotPort, PluginSnapshotStoreDeps } from './plugin-snapshot-store.ts'
+export { HostSnapshotSource } from './plugin-snapshot-source.ts'
+export { capturePackage, factsOfSnapshot, materialize, scanPackage } from './plugin-snapshot-capture.ts'
+export type { ScannedPackage, SnapshotCapture, SnapshotCaptureSettings, SnapshotSource } from './plugin-snapshot-capture.ts'
+export { ensureModuleRoot, profileNodeModulesOf } from './plugin-snapshot-modules.ts'
+export { snapshotBookOf, snapshotDirOf } from './plugin-snapshot-wiring.ts'
 export type {
   AuthorWorkbench, ClaimView, FeedbackAction, FeedbackInput, FeedbackView, LicenseGrant, OfferPolicy, OfferView,
   OrderView, PluginCard, PluginDetail, PluginPurchaseResult, PluginRunKind, RefreshReport, TestCaseInput, TestCaseOutcome,
@@ -63,7 +70,7 @@ export type {
   OfferVersionSpec, PluginCompatibilityFact, PluginFactsEntry, PluginFactsPort, PluginFactsSnapshot,
   PluginPermissionFact, PluginSkillFact, PluginToolFact,
 } from './plugin-facts.ts'
-export { feedbackViewOf } from './plugin-feedback.ts'
+export { feedbackViewOf } from './plugin-feedback-model.ts'
 export { privateFeedbackOf, publicFeedbackOf, publicFeedbackViewOf, shareFeedback } from './plugin-feedback-access.ts'
 export type { FeedbackReader, PublicFeedbackView } from './plugin-feedback-access.ts'
 export { KernelRunFacts } from './run-facts.ts'
@@ -79,7 +86,8 @@ export { BASE_TOOL_NAMES, isBaseHostPackage, isSellablePackageName, upgradeIsFre
 export type { OfferStatus } from './plugin-rules.ts'
 export { GameWallet, SYSTEM_ACCOUNTS } from './wallet.ts'
 export type { WalletTransfer, WalletView } from './wallet.ts'
-export { CHARACTER_ENTITIES, CharacterSchema, CreditEventSchema, JournalSchema, QuestStateSchema } from './entities.ts'
+export { CHARACTER_ENTITIES, CharacterSchema, CreditEventSchema, JournalSchema, PluginSnapshotSchema, QuestStateSchema } from './entities.ts'
+export { repairLegacySchema, SchemaRepairError } from './schema-migration.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {

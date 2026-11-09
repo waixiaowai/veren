@@ -1,9 +1,9 @@
 {
   "name": "@veren/notebook",
   "displayName": "Notebook",
-  "version": "4.0.0-rc.3",
+  "version": "4.0.0-rc.4",
   "icon": "./icon.svg",
-  "description": "Use when a DSH deployment needs the notebook domain itself: one private durable card box per agent preset where cards carry [[title]] links to each other, served to people over the notebook Remote namespace and to models through exported tool builders that a mounter registers; this package registers no tools itself - install @veren/notebook-app to expose the box under /apps/notebook with notebook__* page tools including the box's talking-back face (list_backlinks, list_hubs). Skip it when agents need no private scratchpad.",
+  "description": "Use when a DSH deployment needs the notebook domain itself: durable private card boxes owned by agent persons (one box per person, ownership resolved through the agent-person service), where cards link to each other by [[title]] and the box is served to people over the notebook Remote namespace and to models through exported tool builders a mounter registers; this package does not register the page-scoped application face (it can register an optional global consult/write face) - install @veren/notebook-app to expose the box under /apps/notebook with notebook__* page tools including the box's talking-back face (list_backlinks, list_hubs). Skip it when agents need no private card box.",
   "type": "module",
   "main": "./dist/index.js",
   "exports": {
@@ -33,13 +33,16 @@
     "@deepseek-ai/cordis": "^4.0.5",
     "@deepseek-ai/dsh-storage-domain": ">=0.2.1-rc.2 <0.3.0",
     "@deepseek-ai/dsh-tools": ">=0.2.1-rc.2 <0.3.0",
-    "@deepseek-ai/dsh-typert-protocol": ">=0.2.1-rc.2 <0.3.0"
+    "@deepseek-ai/dsh-typert-protocol": ">=0.2.1-rc.2 <0.3.0",
+    "@veren/agent-person": "workspace:^"
   },
   "dependencies": {
+    "@veren/agent-person": "workspace:^",
     "@veren/core": "workspace:^",
     "@deepseek-ai/schemastery": "^3.18.4"
   },
   "devDependencies": {
+    "@veren/agent-person": "workspace:^",
     "@veren/core": "workspace:^",
     "@deepseek-ai/cordis": "^4.0.5",
     "@deepseek-ai/dsh-agent": "0.2.1-rc.2",

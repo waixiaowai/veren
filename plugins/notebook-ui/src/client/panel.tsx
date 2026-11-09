@@ -50,16 +50,56 @@ export function NotebookPanel(props: NotebookPanelProps) {
   return <NotebookBody state={state} t={props.t} actions={props} />
 }
 
+/** The person boxes one legacy box may be claimed to: declared persons only. 历史盒可认领到的人：仍登册的人。 */
+function claimCandidates(owners: BodyProps['state']['owners']): ReadonlyArray<{ readonly id: string; readonly label: string }> {
+  return owners
+    .filter(one => one.declared && (one.kind ?? 'legacy') === 'person')
+    .map(one => ({ id: personIdOf(one.id), label: one.name ?? one.id }))
+}
+
+/** 从 `person:<id>` 归属引用里取人 id；不是人归属时按原样返回。
+ * / The person id inside a `person:<id>` owner ref; a non-person ref passes through. */
+function personIdOf(owner: string): string {
+  return owner.startsWith('person:') ? owner.slice('person:'.length) : owner
+}
+
+/**
+ * 认领控件的派生：只在选中历史（只读）盒、且存在可认领的人时给出；否则 `undefined`。
+ * / The claim control's derivation: supplied only for a selected legacy (read-only)
+ * box while some person can receive it; otherwise `undefined`.
+ */
+function useClaimControl(
+  state: BodyProps['state'],
+  t: BodyProps['t'],
+  busy: boolean,
+  onClaim: (personId: string) => void,
+): NonNullable<NotebookHeaderProps['claim']> | undefined {
+  // 认领目标只在本页内存里：它是交互状态，不属于任何业务对象。
+  // The claim target lives in this page's memory only: it is interaction state, not business data.
+  const [claimTarget, setClaimTarget] = useState('')
+  const selected = state.owners.find(one => one.id === state.owner)
+  const candidates = claimCandidates(state.owners)
+  const legacySelected = selected !== undefined && (selected.kind ?? 'legacy') === 'legacy'
+  if (!legacySelected || busy || candidates.length === 0) return undefined
+  return {
+    label: t('claimLabel'), hint: t('claimHint'), actionLabel: t('claimAction'),
+    candidates, target: claimTarget, onChooseTarget: setClaimTarget,
+    onClaim: () => { if (claimTarget !== '') onClaim(claimTarget) },
+  }
+}
+
 /** The page header, derived from the framework seat, the view, and the actions. 由框架席位、视图与动作派生的页面头部。 */
-function NotebookPageHeader({ state, t, actions, busy, onChooseOwner, onStartNew, mode }: {
+function NotebookPageHeader({ state, t, actions, busy, onChooseOwner, onStartNew, onClaim, mode }: {
   readonly state: BodyProps['state']
   readonly t: BodyProps['t']
   readonly actions: BodyProps['actions']
   readonly busy: boolean
   readonly onChooseOwner: (owner: string) => void
   readonly onStartNew: () => void
+  readonly onClaim: (personId: string) => void
   readonly mode?: NonNullable<NotebookHeaderProps['mode']> | undefined
 }) {
+  const claim = useClaimControl(state, t, busy, onClaim)
   return (
     <NotebookHeader
       heading={t('panel')}
@@ -67,6 +107,7 @@ function NotebookPageHeader({ state, t, actions, busy, onChooseOwner, onStartNew
       ownerLabel={t('owner')}
       ownerHint={t('ownerHint')}
       removedLabel={t('removed')}
+      legacyMark={t('legacyMark')}
       refreshLabel={t('refresh')}
       newLabel={t('newNote')}
       exportLabel={t('exportLabel')}
@@ -77,6 +118,7 @@ function NotebookPageHeader({ state, t, actions, busy, onChooseOwner, onStartNew
       onRefresh={() => { actions.onRefresh() }}
       onStartNew={onStartNew}
       onExport={(owner) => { void actions.onExport(owner) }}
+      claim={claim}
       mode={mode}
     />
   )
@@ -217,6 +259,8 @@ function useAuthoringMode(mode: 'canvas' | 'list', setMode: (mode: 'canvas' | 'l
   readonly chooseOwner: (owner: string) => void
   readonly changeMode: (next: 'canvas' | 'list') => void
   readonly save: () => void
+  /** 认领历史盒到一个人；成功后视图切到那个人的盒。  / Claim a legacy box to one person; the view then shows that person's box. */
+  readonly claimTo: (personId: string) => void
 } {
   const returnToCanvas = useRef(false)
   const startNew = (): void => {
@@ -239,7 +283,25 @@ function useAuthoringMode(mode: 'canvas' | 'list', setMode: (mode: 'canvas' | 'l
       setMode('canvas')
     })
   }
-  return { startNew, chooseOwner, changeMode, save }
+  // 认领成功即离开历史盒：视图跟随到卡片新的主人的盒。
+  // A successful claim leaves the legacy box: the view follows the cards to their new owner.
+  const claimTo = (personId: string): void => {
+    returnToCanvas.current = false
+    void view.claimTo(personId)
+  }
+  return { startNew, chooseOwner, changeMode, save, claimTo }
+}
+
+/** 视图模式切换的派生：宽屏才有切换，窄屏由布局自己让位。
+ * / The view-mode toggle's derivation: wide screens get the toggle, narrow ones yield in layout. */
+function modeProps(
+  wide: boolean,
+  mode: 'canvas' | 'list',
+  t: BodyProps['t'],
+  onChange: (next: 'canvas' | 'list') => void,
+): NonNullable<NotebookHeaderProps['mode']> | undefined {
+  if (!wide) return undefined
+  return { value: mode, canvasLabel: t('modeCanvas'), listLabel: t('modeList'), onChange }
 }
 
 /** The page body: it holds the view state, so only it re-renders on selection. */
@@ -256,14 +318,8 @@ function NotebookBody({ state, t, actions }: BodyProps) {
         busy={view.busy}
         onChooseOwner={authoring.chooseOwner}
         onStartNew={authoring.startNew}
-        mode={wide
-          ? {
-            value: mode,
-            canvasLabel: t('modeCanvas'),
-            listLabel: t('modeList'),
-            onChange: authoring.changeMode,
-          }
-          : undefined}
+        onClaim={authoring.claimTo}
+        mode={modeProps(wide, mode, t, authoring.changeMode)}
       />
       {state.status === 'error' && (
         <NotebookErrorBanner failedLabel={t('failed')} error={state.error} retryLabel={t('retry')} onRefresh={() => { actions.onRefresh() }} />

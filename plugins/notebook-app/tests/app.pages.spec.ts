@@ -138,17 +138,17 @@ describe('§3.10 页面信息组织：首页必须把该给的信息给全 / the
     expect(unknown.followups[0]).toContain('归属未知')
 
     // 空列表 → 空态如实送达 / an empty notebook → the empty state delivered honestly
-    const empty = fakeAgent('ada')
+    const empty = fakeAgent('agent_ada')
     defineComponentPage(ListPage, ListMeta).live.mount({}, empty.agent)
     await vi.waitFor(() => expect(empty.followups).toHaveLength(1))
     expect(empty.followups[0]).toContain('还是空的')
 
     // 写一条真笔记 → 同一预设的首页首屏消息能看到它；别人的看不到
     // / write a real note → the same preset's first-screen message lists it
-    const exec = execution('ada')
+    const exec = execution('agent_ada')
     const toolOf = (name: string): AppTool => createAppTools(ctx, () => ctx.notebook.toolsPort()).find((tool) => tool.name === `notebook__${name}`)!
     const created = toolValue<{ note: NoteView }>(await toolOf('write_note').execute({ title: 'Plan', body: 'x' }, exec))
-    const listed = fakeAgent('ada')
+    const listed = fakeAgent('agent_ada')
     defineComponentPage(ListPage, ListMeta).live.mount({}, listed.agent)
     await vi.waitFor(() => expect(listed.followups).toHaveLength(1))
     expect(listed.followups[0]).toContain(created.note.id)
@@ -165,18 +165,18 @@ describe('§3.10 页面信息组织：首页必须把该给的信息给全 / the
         return rows.find((row) => row.state === 'live' && row.sessionId === sessionId)?.url
       },
     }))
-    const exec = execution('ada')
+    const exec = execution('agent_ada')
     const toolOf = (name: string): AppTool => createAppTools(ctx, () => ctx.notebook.toolsPort()).find((tool) => tool.name === `notebook__${name}`)!
     const created = toolValue<{ note: NoteView }>(await toolOf('write_note').execute({ title: 'Plan', body: 'x' }, exec))
 
     // 归属一致：首屏消息带全文 / matching owner: the message carries the full text
-    const found = fakeAgent('ada')
+    const found = fakeAgent('agent_ada')
     defineComponentPage(NotePage, NoteMeta).live.mount({ noteId: created.note.id }, found.agent)
     await vi.waitFor(() => expect(found.followups).toHaveLength(1))
     expect(found.followups[0]).toContain('Plan')
 
     // 归属不匹配 = 笔记不存在（存储按预设隔离）/ a mismatched owner = the note does not exist (preset-scoped storage)
-    const stranger = fakeAgent('bob')
+    const stranger = fakeAgent('agent_bob')
     defineComponentPage(NotePage, NoteMeta).live.mount({ noteId: created.note.id }, stranger.agent)
     await vi.waitFor(() => expect(stranger.followups).toHaveLength(1))
     expect(stranger.followups[0]).toContain('不存在或归属未知')
@@ -194,7 +194,7 @@ describe('页面 = 信息 + 工具，缺一不可 / a page is its information pl
         return rows.find((row) => row.state === 'live' && row.sessionId === sessionId)?.url
       },
     }))
-    const { agent } = fakeAgent('ada')
+    const { agent } = fakeAgent('agent_ada')
     const body = defineComponentPage(ListPage, ListMeta).live.mount({}, agent)
     // 正文是静态框：宿主不等首屏，数据由组件体经 followup 送达——框绝不留白。
     // / the body is the static frame: the host waits for no first screen; data

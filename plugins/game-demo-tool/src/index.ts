@@ -29,7 +29,7 @@ export const name = 'game-demo-tool'
  * 本构建交付的行为版本。作者 A 发布下一版时，`scripts/game/demo-tool-version.mjs` 只改这一行
  * （与 package.json），然后重建 dist。
  */
-export const BEHAVIOR_VERSION = '0.2.0'
+export const BEHAVIOR_VERSION = '0.4.0'
 
 /** The plugin config shape: no tunables yet. 插件配置形状：暂无可调项。 */
 export interface Config {}

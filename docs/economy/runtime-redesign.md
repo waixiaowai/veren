@@ -48,9 +48,9 @@ lastUpdated: 2026-11-08
 | Worker（host-worker） | 通过宿主创建/恢复 Agent，投递工作并持久确认 | 不自报执行成功 |
 | Observer | 从会话事件、工具结果与 token 投影收集事实 | 不接受模型自报 token/验收 |
 | Verifier | 执行确定性检查；开放判断标待人工/独立复核 | 不让被评 Agent 自审 |
-| Economy | 为真实运行提供预算、授权与装配 | 不驱动 Agent，不代替作者发布 |
+| Economy | 为真实运行提供预算、授权、**快照装配**、席位与断言 | 不驱动 Agent，不代替作者发布 |
 
-Goal 与 Run 是唯一调度真相；事件只用于唤醒，数据库始终可重建队列，内存定时器丢失不丢工作。**没有**"Learner"自动改写能力：插件升级是作者明确的生产活动，不是自动进化。
+Goal 与 Run 是唯一调度真相；事件只用于唤醒，数据库始终可重建队列，内存定时器丢失不丢工作。**没有**"Learner"自动改写能力：插件升级是作者明确的生产活动，不是自动进化。内核写入经单数据源事务队列串行化（`installTransactionGuard` / `transactionWithin`，嵌套事务以 `GAME_NESTED_TRANSACTION` 拒绝）；该队列只覆盖 kernel 自己的数据源，character 的独立库不在同一队列。
 
 ## 5. Run Lifecycle
 
@@ -60,17 +60,18 @@ queued → leased → dispatched → observing → verifying → completed
 completed → revising（有剩余预算与明确改进假设时才可能再次排队）
 ```
 
-状态闭集：`queued`、`leased`、`dispatched`、`observing`、`verifying`、`completed`、`revising`、`waiting`、`retryable`、`stopped`、`failed`。每次转移带 `goalId`、`runId`、修订、幂等键、时间与原因；领取使用持久租约与单写者，同一时刻只有一个 Worker 能推进该 Run。新尝试使用新消息幂等键，不重复验收或扣款。
+状态闭集：`queued`、`leased`、`dispatched`、`observing`、`verifying`、`completed`、`revising`、`waiting`、`retryable`、`stopped`、`failed`。每次转移带 `goalId`、`runId`、修订、幂等键、时间与原因；领取使用持久租约与单写者，同一时刻只有一个 Worker 能推进该 Run。新尝试使用新消息幂等键，不重复验收或扣款。受限运行（试用/测试案例）的席位以 **runId** 为主键，goal metadata 的 `pluginSeat` 固定本次运行的授权/上限/工作区；终局只释放该 run，同人并发两个运行互不串号。
 
-## 6. License 计划与装配
+## 6. License 计划、快照装配与断言
 
-1. **计划**：`preset 基础工具 ∪ 已授权插件工具`；步骤 = 职业步骤 ∪ 技能步骤；验收 = 委托验收 ∪ 技能检查；预算 = `focus × TOKENS_PER_FOCUS × (1 + budgetBp/10000)`，试用再取 `min(预算, 试用 token 上限)`；`fingerprint` 与顺序无关。
+1. **计划**：`preset 基础工具 ∪ 已授权插件工具`；步骤 = 职业步骤 ∪ 技能步骤；验收 = 委托验收 ∪ 技能检查；预算 = `focus × TOKENS_PER_FOCUS × (1 + budgetBonusBp/10000)`，试用再取 `min(预算, 试用 token 上限)`；`fingerprint` 与顺序无关。计划读 runId 对应的席位，其次个人（含工作室共享）授权。
 2. **无授权事实即 fail loud**：没有 license 接缝或没有授权快照时抛 `GAME_PLAN_UNAVAILABLE`（带 `no-plugin-economy` / `no-licence-snapshot` 原因）；只有显式 `allowDefaultPlan` 的内部组合才允许保守计划。
-3. **装配**：按授权**确切版本**装进该 agent 的 cordis 作用域，装后枚举 `tools.schemas()` 证明声明的工具真实出现，把事实记为 `run.pluginScope`；失败逆序清理。
-4. **失败码**：`PLUGIN_NOT_INSTALLED`、`PLUGIN_NOT_LICENSED`、`PLUGIN_VERSION_INCOMPATIBLE`、`PLUGIN_PERMISSION_DENIED`、`PLUGIN_TOOL_NOT_REGISTERED`。
-5. **试用**：受限工作区 `trials/<person>/<trialId>`、token/分钟上限、工具白名单（移除外部写入/凭据/发布类），绝不自动转正式授权；到期以 `failWithDelivery` 判失败并回写证据。
-6. **测试案例**：作者专属，真实运行后回写 pass/fail；`pass` 在完成时，`fail` 在失败时，停止/不可判时回到 `draft`。
-7. **释放**：Run 完成/失败/停止/卸载都逆序卸载本次装配，不留全局残留。
+3. **快照优先**：装配先向 character 要**确切发布版本**的不可变快照（`game_plugin_snapshot`），逐文件校验哈希与模块声明的 `metadata.version`，再从快照 `entryLocator`（绝对 file URL）import——**禁止对已授权包用裸说明符**；快照副本的 `node_modules` 只是加载基础设施链接，不进入被哈希的字节集合。
+4. **装配与事实**：装进该 agent 的 cordis 作用域后枚举 `tools.schemas()` 证明声明工具真实出现；成功落 `run.pluginFacts`（含 `verified/contentHash/entryLocator`）与 `run.pluginSnapshot {packageName, version, contentHash, entryLocator, verified:true}`，并记 `run.pluginScope`；失败逆序清理。
+5. **失败码（八个）**：`PLUGIN_NOT_INSTALLED`、`PLUGIN_NOT_LICENSED`、`PLUGIN_VERSION_INCOMPATIBLE`、`PLUGIN_VERSION_UNAVAILABLE`、`PLUGIN_VERSION_MISMATCH`、`PLUGIN_VERSION_CONFLICT`、`PLUGIN_PERMISSION_DENIED`、`PLUGIN_TOOL_NOT_REGISTERED`。旧版本无快照 → `PLUGIN_VERSION_UNAVAILABLE` + `upgradeAvailable:'true'`；字节/模块版本不符 → `PLUGIN_VERSION_MISMATCH`；同版本内容变化 → `PLUGIN_VERSION_CONFLICT`。
+6. **试用**：受限工作区 `trials/<person>/<trialId>`、token/分钟上限、工具白名单（移除外部写入/凭据/发布类），绝不自动转正式授权；`version?` 只允许当前版本或本人已持有且已有快照的版本；到期以 `failWithDelivery` 判失败并回写证据。
+7. **测试案例与断言**：案例固定使用**案例自己的版本**（需该版本快照）；运行完成且笔记验收通过后，在 license 作用域卸载前执行 `assertions_json` 的断言（`tool-result` 真实调工具 / `file` 读受限工作区 / `host-fact` 读内核事实），逐条写证据；全部通过 → `pass`，任一失败 → `fail`，无断言 → `needs-review`（不可运行、不可 resolve）。`close` 只关闭，绝不等于 `resolved`。
+8. **释放**：断言执行完后，Run 完成/失败/停止/卸载都逆序卸载本次装配，不留全局残留。
 
 ## 7. Host Integration
 
@@ -81,7 +82,9 @@ completed → revising（有剩余预算与明确改进假设时才可能再次�
 ## 8. Evidence
 
 - 试用 run `run_84a2806c…` 与升级后 run `run_687188fa…` 均 `completed attempt 1`，`run.pluginScope.installed` 记录真实包/版本/工具；`pluginFacts` 记录 `moduleLoaded:true` 与 `baseUrl`。
-- 验收总表：`plugins/game-kernel`、`game-runner`、`game-character`、`game-ui`、`game-domain` 测试与游戏门禁见 `implementation.md` §25（424 passed / 2 skipped）。
+- 快照装配：`old-license-run-0.3.0.json` 的 `run.pluginSnapshot` 记录 0.3.0 `contentHash` 与 `entryLocator`，run 事实序列包含 `run.pluginSnapshot`/`run.pluginScope`；`concurrent-trials.json` 记录 0.4.0 `contentHash` 与两个并发 run 各自 completed。
+- 断言与席位：`trial-assertion-flow.json`（两条断言 pass）、`testcase-assertion-negative.json`（错误期望 → fail；manual → needs-review 且运行被 `GAME_RULE_REFUSED` 拒绝）；`buyer-pinned-trial-old.json`/`new.json` 证明 0.3.0 与 0.4.0 的受试版本各自运行。
+- 验收总表：`plugins/game-kernel`、`game-runner`、`game-character`、`game-ui`、`game-domain` 测试与游戏门禁见 `implementation.md` §25/§28。
 - 诊断路由 `GET /game/api/plugin-facts?package=<pkg>` 供 operator 复核进程内事实。
 
 ## 9. Security Corrections
@@ -105,10 +108,15 @@ completed → revising（有剩余预算与明确改进假设时才可能再次�
 | RT-02 | 投递后/执行中/验证前重启宿主 | 同一 Run 恢复，无重复目标/验收/扣款 |
 | RT-03 | 无目标、等待批准、达到停止条件 | 无新模型调用、无后台空转，下一步明确 |
 | RT-04 | 模型报告"全部通过、0 token"但日志相反 | 不通过、不晋升、不结算，保存实际证据 |
-| RT-05 | 购买插件后真实装配 | `run.pluginScope` 记录确切版本与工具，`pluginFacts` 可复核 |
-| RT-06 | 未授权/不兼容/未注册工具 | 五个稳定码之一拒绝，逆序清理，不留假能力 |
-| RT-07 | 试用/测试案例到期或失败 | 终局回写（passed/failed/stopped），不悬挂 `running` |
+| RT-05 | 购买插件后真实装配 | `run.pluginSnapshot`（contentHash/entryLocator/verified）与 `run.pluginScope` 记录确切版本与工具，`pluginFacts` 可复核 |
+| RT-06 | 未授权/不兼容/未注册/无快照 | 八个稳定码之一拒绝，逆序清理，不留假能力；旧版本无快照给升级提示 |
+| RT-07 | 试用/测试案例到期或失败 | 终局回写（passed/failed/stopped/needs-review），不悬挂 `running`；断言逐条留证据 |
 | RT-08 | 同一 `requestId` 重复下单/刷新 | 返回原结果，不二次扣款/发钱/造商品 |
+| RT-09 | 反馈绑定伪造 run / 他人 run / 错版本 | `GAME_NOT_FOUND`/`GAME_NOT_OWNER`/`GAME_INVALID_INPUT` 拒绝；私有读只给 reporter/作者/operator；公开视图无 runId |
+| RT-10 | resolve 无本反馈绑定 pass 案例 / close | `GAME_CONFLICT`（带 neededVersion）；close 只写 closed，不写 resolved/fixed_version |
+| RT-11 | 案例断言真实通过/失败/无断言 | pass 逐条证据；fail 指出失败断言；manual 案例 needs-review 不可运行不可 resolve |
+| RT-12 | 同人并发两个试用 + 重启 | 两个 runId/工作区互不串号，终局只释放各自席位；重启从 `run.pluginRun` 重建 |
+| RT-13 | 工作室共享 → 撤销/离开 | 新运行 `run.pluginScope` 含/不含共享包准确变化；历史 run 事实不变；重复共享幂等 |
 
 RT-00 与 RT-01 是最高优先级；真实机证据见 `implementation.md` 与 `artifacts/game-browser/`。
 

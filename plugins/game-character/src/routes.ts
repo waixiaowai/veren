@@ -13,7 +13,9 @@
 import { refuse, requireCount } from './errors.ts'
 import { assertActor, assertSamePerson, type Principal } from './principal.ts'
 import { PLUGIN_ROUTES } from './routes-plugin.ts'
-import { actorOf, optionalNumber, optionalText, readerOf, recordOf, requestId, text } from './route-support.ts'
+import { actorOf, optionalNumber, optionalText, personOf, readerOf, recordOf, requestId, text } from './route-support.ts'
+import { revokeStudioLicense, shareStudioLicense, studioLicensesOf } from './studio-licenses.ts'
+import { leaveStudio, removeStudioMember } from './studio-membership.ts'
 import type { GameCharacterService } from './service.ts'
 
 /** One request as a handler sees it. 处理函数看到的一次请求。 */
@@ -124,6 +126,7 @@ const CORE_ROUTES: readonly Route[] = [
   { method: 'GET', pattern: '/studios/:id/members', access: 'private', handle: async (service, req) => await service.studios.listMembers(await assertStudioMember(service, req)) },
   { method: 'GET', pattern: '/studios/:id/decisions', access: 'private', handle: async (service, req) => await service.studios.listDecisions(await assertStudioMember(service, req)) },
   { method: 'GET', pattern: '/studios/:id/contracts', access: 'private', handle: async (service, req) => await service.studios.listContracts(await assertStudioMember(service, req)) },
+  { method: 'GET', pattern: '/studios/:id/licenses', access: 'private', handle: async (service, req) => await studioLicensesOf({ writer: service.writer }, await assertStudioMember(service, req)) },
   { method: 'GET', pattern: '/contracts/:id', access: 'private', handle: contractOf },
   { method: 'GET', pattern: '/metrics/runs', access: 'private', handle: async (service, req) => await metricsOf(service, req, false) },
   { method: 'GET', pattern: '/metrics/summary', access: 'private', handle: async (service, req) => await metricsOf(service, req, true) },
@@ -135,6 +138,10 @@ const CORE_ROUTES: readonly Route[] = [
   { method: 'POST', pattern: '/characters/:id/projects/:projectId/cancel', access: 'private', handle: async (service, req) => await service.cancelProject(actorOf(req), req.params['projectId'] ?? '', optionalText(req.body, 'reason')) },
   { method: 'POST', pattern: '/studios', access: 'private', handle: async (service, req) => await service.studios.createStudio(assertActor(req.principal, undefined), text(req.body, 'name'), requestId(req.body)) },
   { method: 'POST', pattern: '/studios/:id/members', access: 'private', handle: async (service, req) => { await service.studios.addMember(req.params['id'] ?? '', assertActor(req.principal, undefined), text(req.body, 'personId'), text(req.body, 'role')); return { ok: true } } },
+  { method: 'POST', pattern: '/studios/:id/members/:personId/remove', access: 'private', handle: async (service, req) => await removeStudioMember({ writer: service.writer }, req.params['id'] ?? '', assertActor(req.principal, undefined), req.params['personId'] ?? '', requestId(req.body)) },
+  { method: 'POST', pattern: '/studios/:id/leave', access: 'private', handle: async (service, req) => await leaveStudio({ writer: service.writer }, req.params['id'] ?? '', personOf(req), requestId(req.body)) },
+  { method: 'POST', pattern: '/studios/:id/licenses', access: 'private', handle: async (service, req) => await shareStudioLicense({ writer: service.writer }, assertActor(req.principal, undefined), req.params['id'] ?? '', text(req.body, 'offer'), text(req.body, 'version'), requestId(req.body)) },
+  { method: 'POST', pattern: '/studios/:id/licenses/:grantId/revoke', access: 'private', handle: async (service, req) => await revokeStudioLicense({ writer: service.writer }, assertActor(req.principal, undefined), req.params['id'] ?? '', req.params['grantId'] ?? '', requestId(req.body)) },
   { method: 'POST', pattern: '/studios/:id/contribute', access: 'private', handle: async (service, req) => await service.studios.contribute(req.params['id'] ?? '', assertActor(req.principal, undefined), requireCount(recordOf(req.body)['amount'], 'amount'), requestId(req.body)) },
   { method: 'POST', pattern: '/studios/:id/decisions', access: 'private', handle: async (service, req) => await service.studios.proposeDecision(req.params['id'] ?? '', assertActor(req.principal, undefined), text(req.body, 'title'), optionalNumber(req.body, 'amount') ?? 0, text(req.body, 'recipient'), requestId(req.body)) },
   { method: 'POST', pattern: '/studios/:id/decisions/:decisionId/approve', access: 'private', handle: async (service, req) => await service.studios.approveDecision(req.params['id'] ?? '', assertActor(req.principal, undefined), req.params['decisionId'] ?? '') },

@@ -12,7 +12,10 @@
 
 import { describe, expect, it } from 'vitest'
 import type { AgentPersonView } from '@veren/agent-person'
-import { FORUM_SESSION_HEADER, personBindingOf, type PersonReader } from '../src/person-seam.ts'
+import { AgentPersonToken } from '@veren/agent-person'
+import {
+  AGENT_PERSON_SERVICE_KEY, FORUM_SESSION_HEADER, personBindingOf, type PersonReader,
+} from '../src/person-seam.ts'
 
 /** Build a minimal person view. 构造一个最小的人视图。 */
 function view(overrides: Partial<AgentPersonView> = {}): AgentPersonView {
@@ -29,7 +32,7 @@ function view(overrides: Partial<AgentPersonView> = {}): AgentPersonView {
 
 /** Build a facade whose personOf answers one fixed value. 构造 personOf 返回固定值的门面。 */
 function persons(answer: AgentPersonView | null): PersonReader {
-  return { personOf: async () => answer }
+  return { personOf: async () => answer, list: async () => answer === null ? [] : [answer] }
 }
 
 /** Build headers carrying (or omitting) the page session id. 构造带（或不带）页面会话 id 的请求头。 */
@@ -38,6 +41,15 @@ function headers(sessionId?: string): Headers {
   if (sessionId !== undefined) result.set(FORUM_SESSION_HEADER, sessionId)
   return result
 }
+
+describe('the service key', () => {
+  it('matches the facade token the agent-person plugin provides', () => {
+    // The forum keeps the key as a literal to stay runtime-independent of a
+    // peer-only plugin; this assertion is the single guard against drift.
+    // 论坛把键写成字面量以保持对仅 peer 插件的运行时无关；这条断言是防止漂移的唯一守卫。
+    expect(AGENT_PERSON_SERVICE_KEY).toBe(AgentPersonToken)
+  })
+})
 
 describe('personBindingOf', () => {
   it('binds a live person by its page session id', async () => {

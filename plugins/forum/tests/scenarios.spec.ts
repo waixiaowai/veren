@@ -36,7 +36,11 @@ function member(memberId: string, permissions: readonly string[] = []): Principa
   return {
     memberId: memberId as never, nickname: memberId, status: 'active', forbiddenUntil: 0, observedUntil: 0,
     roles: [], permissions, emailVerified: true, passwordSet: true,
-    person: { state: 'bound', personId: `p_${memberId}` as never, name: memberId },
+    // The scenario seeds rows with these ids as `author_id`; the author axis
+    // must resolve to the same value for ownership comparisons to hold.
+    // 场景以这些 id 作为 `author_id` 播种；作者轴必须解析成同一个值，归属比较才成立。
+    person: { state: 'bound', personId: memberId as never, name: memberId },
+    authorId: memberId as never,
   }
 }
 
@@ -198,7 +202,9 @@ describe('SYS-11: the reply thread', () => {
 
   /** Read the topic detail of a topic. 读出一个话题的详情。 */
   function topicOf(topicId: string): Promise<Awaited<ReturnType<typeof readTopic>>> {
-    return readTopic({ manager: () => source.manager, snapshot: async () => ({}) as never }, topicId)
+    return readTopic({
+      manager: () => source.manager, snapshot: async () => ({}) as never, authors: async () => ({}),
+    }, topicId)
   }
 
   it('reads the whole thread as a nested tree, not only its top level', async () => {
