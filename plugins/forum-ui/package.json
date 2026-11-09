@@ -1,7 +1,7 @@
 {
   "name": "@veren/forum-ui",
   "displayName": "Forum UI",
-  "version": "3.0.0",
+  "version": "3.0.0-rc.1",
   "icon": "./icon.svg",
   "description": "Use when the forum must be usable by a person rather than by a model: it adds the forum sidebar entry and a full site page to the DeepSeek Harness Web GUI, built from the design's own layers (design tokens with light and dark sets, basic components, composite layout and list skeletons, business components for the reply tree, the inbox and the console table, and thin page wrappers), with every string in a typed bilingual dictionary and every colour, space and duration taken from a token; skip it for headless, ACP or SDK profiles, where @veren/forum already covers every operation over HTTP and the Remote namespace.",
   "type": "module",

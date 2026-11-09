@@ -1,7 +1,7 @@
 {
   "name": "@veren/forum-bundle",
   "displayName": "Forum Bundle",
-  "version": "3.0.0",
+  "version": "3.0.0-rc.1",
   "icon": "./icon.svg",
   "description": "Use when a DSH profile needs the whole forum stack installed and composed in one step: it is a configuration-only bundle whose patch inserts the host service, the application pages and the Web page in dependency order, it declares @veren/app-host-bundle as a dependency so the application framework's loader rows stay owned by that single bundle (never double-inserted when several application bundles coexist), and its member plugins ship as plain dependencies without bundle declarations of their own; skip it when you want only the host service, or prefer composing these plugins row by row in your own patch.",
   "type": "module",

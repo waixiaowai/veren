@@ -9,7 +9,7 @@
  */
 
 import type { PersonPanelSnapshot } from './panel.tsx'
-import type { PersonRemoteApi, PersonView } from './remote.ts'
+import type { PersonRemoteApi } from './remote.ts'
 
 /** The minimal observable face the panel binds. 面板绑定的最小可观察面。 */
 export interface PersonsObservable {
@@ -51,6 +51,35 @@ export async function configuredProfessions(
 }
 
 /**
+ * Read the roster and the deployment's professions into one snapshot.
+ *
+ * Both reads run together: the profession roster is not the critical path, and
+ * its failure must not take the person roster down. A failed person read turns
+ * the snapshot into the error state instead of an empty roster, so the panel
+ * can tell "nobody yet" from "could not load".
+ * 把名册与部署配置的职业读成一份快照。
+ *
+ * 两份读取并行：职业名册不是关键路径，它的失败不能拖垮人名册。人读取失败会把快照变成错误态而不是空名册，
+ * 因此面板能区分「还没有人」与「读不出来」。
+ * @param api - the mounted namespace. 挂载的命名空间。
+ * @param configured - the deployment's professions. 部署配置的职业。
+ * @returns the snapshot.
+ */
+async function loadSnapshot(
+  api: PersonRemoteApi,
+  configured: () => Promise<readonly string[]>,
+): Promise<PersonPanelSnapshot> {
+  const [settled, configuredProfessions] = await Promise.all([
+    api.list({ request: {} }).catch((error: unknown) => ({ ok: false as const, error: { message: String(error) } })),
+    configured(),
+  ])
+  if (!settled.ok) {
+    return { persons: [], configuredProfessions, status: 'error', error: settled.error.message }
+  }
+  return { persons: settled.value, configuredProfessions, status: 'ready', error: '' }
+}
+
+/**
  * Build the source. The first read starts immediately; the snapshot identity
  * stays stable between changes (rule 5 of the observable discipline).
  * 构建源。首次读取立即开始；快照身份在变化之间保持稳定（可观察纪律第 5 条）。
@@ -70,22 +99,7 @@ export function createPersonsSource(
     snapshot = next
     for (const listener of listeners) listener()
   }
-  const refresh = async (): Promise<void> => {
-    // 两份读取并行：职业名册不是关键路径，失败也不能拖垮人名册。
-    // Both reads run together: the profession roster is not the critical path,
-    // and its failure must not take the person roster down.
-    const [settled, configuredProfessions] = await Promise.all([
-      api.list({ request: {} }).catch((error: unknown) => ({
-        ok: false as const,
-        error: { message: String(error) },
-      })),
-      configured(),
-    ])
-    const persons: readonly PersonView[] = settled.ok ? settled.value : []
-    publish(settled.ok
-      ? { persons, configuredProfessions, status: 'ready', error: '' }
-      : { persons, configuredProfessions, status: 'error', error: settled.error.message })
-  }
+  const refresh = async (): Promise<void> => { publish(await loadSnapshot(api, configured)) }
   void refresh()
   return {
     source: {

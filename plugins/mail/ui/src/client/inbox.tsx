@@ -26,6 +26,7 @@ import {
   type InboxFilter,
 } from './format.ts'
 import type { MailPanelInjected, MailSnapshot, MessageView } from './remote.ts'
+import { MessageRow } from './message-row.tsx'
 
 /** Everything the inbox needs: the data, the copy, and the actions. / 收件箱所需：数据、文案与动作。 */
 export interface InboxViewProps {
@@ -84,39 +85,70 @@ export function InboxView(props: InboxViewProps): React.JSX.Element {
         selectedCount={selected.length}
         unreadCount={unread.length}
         allShownChosen={shown.length > 0 && selected.length === shown.length}
-        onToggleAll={() => {
-          setChosen(shown.every((message) => chosen.has(message.messageId))
-            ? new Set()
-            : new Set(shown.map((message) => message.messageId)))
-        }}
-        onMarkSelected={() => {
-          actions.onMarkRead(selected.map((message) => message.messageId))
-          setChosen(new Set())
-        }}
-        onMarkAll={() => {
-          actions.onMarkRead()
-          setChosen(new Set())
-        }}
+        {...bulkHandlersOf(shown, chosen, setChosen, selected, actions)}
       />
-      {shown.length === 0
-        ? <EmptyState title={t('filterEmpty')} sub={t('filterEmptySub')} />
-        : (
-            <ul className="mail-list">
-              {shown.map((message) => (
-                <MessageRow
-                  key={message.messageId}
-                  message={message}
-                  t={t}
-                  onMark={actions.onMark}
-                  onOpenSession={actions.onOpenSession}
-                  chosen={chosen.has(message.messageId)}
-                  onToggle={() => { setChosen((current) => toggleIn(current, message.messageId)) }}
-                  now={Date.now()}
-                />
-              ))}
-            </ul>
-          )}
+      <InboxList
+        shown={shown}
+        t={t}
+        chosen={chosen}
+        actions={actions}
+        onToggle={id => { setChosen((current) => toggleIn(current, id)) }}
+      />
     </div>
+  )
+}
+
+/** The three bulk callbacks, kept out of the view so its JSX stays a layout. 三个批量回调，移出视图使它的 JSX 保持为布局。 */
+function bulkHandlersOf(
+  shown: readonly MessageView[],
+  chosen: ReadonlySet<string>,
+  setChosen: (next: ReadonlySet<string>) => void,
+  selected: readonly MessageView[],
+  actions: InboxViewProps['actions'],
+): Pick<BulkBarProps, 'onToggleAll' | 'onMarkSelected' | 'onMarkAll'> {
+  return {
+    onToggleAll: () => {
+      setChosen(shown.every((message) => chosen.has(message.messageId))
+        ? new Set()
+        : new Set(shown.map((message) => message.messageId)))
+    },
+    onMarkSelected: () => {
+      actions.onMarkRead(selected.map((message) => message.messageId))
+      setChosen(new Set())
+    },
+    onMarkAll: () => {
+      actions.onMarkRead()
+      setChosen(new Set())
+    },
+  }
+}
+
+/** The filtered rows, or the filtered-empty state when nothing survives the chips. 筛选后的行；无一行通过时给出筛选空态。 */
+function InboxList(props: {
+  readonly shown: readonly MessageView[]
+  readonly t: (key: MailKey) => string
+  readonly chosen: ReadonlySet<string>
+  readonly actions: InboxViewProps['actions']
+  readonly onToggle: (id: string) => void
+}): React.JSX.Element {
+  if (props.shown.length === 0) {
+    return <EmptyState title={props.t('filterEmpty')} sub={props.t('filterEmptySub')} />
+  }
+  return (
+    <ul className="mail-list">
+      {props.shown.map((message) => (
+        <MessageRow
+          key={message.messageId}
+          message={message}
+          t={props.t}
+          onMark={props.actions.onMark}
+          onOpenSession={props.actions.onOpenSession}
+          chosen={props.chosen.has(message.messageId)}
+          onToggle={() => { props.onToggle(message.messageId) }}
+          now={Date.now()}
+        />
+      ))}
+    </ul>
   )
 }
 
@@ -146,7 +178,7 @@ function toggleIn(current: ReadonlySet<string>, id: string): ReadonlySet<string>
  * @param props - the bar's props / 栏属性
  * @returns the bar / 栏
  */
-function BulkBar(props: {
+export interface BulkBarProps {
   readonly t: (key: MailKey) => string
   readonly shownCount: number
   readonly selectedCount: number
@@ -155,21 +187,13 @@ function BulkBar(props: {
   readonly onToggleAll: () => void
   readonly onMarkSelected: () => void
   readonly onMarkAll: () => void
-}): React.JSX.Element {
-  const { t, shownCount, selectedCount, unreadCount, allShownChosen, onToggleAll, onMarkSelected, onMarkAll } = props
+}
+
+/** The two bulk reads: mark the picked rows, or mark everything unread. 两个批量已读：标记选中的行，或标记全部未读。 */
+function BulkActions(props: BulkBarProps): React.JSX.Element {
+  const { t, selectedCount, unreadCount, onMarkSelected, onMarkAll } = props
   return (
-    <div className="mail-bulk">
-      <label className="mail-bulk-select">
-        <input
-          type="checkbox"
-          checked={allShownChosen}
-          disabled={shownCount === 0}
-          onChange={onToggleAll}
-          aria-label={t('selectAll')}
-        />
-        <span>{t('selectAll')}</span>
-      </label>
-      <span className="mail-bulk-spacer" />
+    <>
       <button
         type="button"
         className="mail-action"
@@ -186,6 +210,26 @@ function BulkBar(props: {
       >
         {t('markAllRead')}
       </button>
+    </>
+  )
+}
+
+function BulkBar(props: BulkBarProps): React.JSX.Element {
+  const { t, shownCount, allShownChosen, onToggleAll } = props
+  return (
+    <div className="mail-bulk">
+      <label className="mail-bulk-select">
+        <input
+          type="checkbox"
+          checked={allShownChosen}
+          disabled={shownCount === 0}
+          onChange={onToggleAll}
+          aria-label={t('selectAll')}
+        />
+        <span>{t('selectAll')}</span>
+      </label>
+      <span className="mail-bulk-spacer" />
+      <BulkActions {...props} />
     </div>
   )
 }
@@ -220,107 +264,6 @@ function FilterTabs(props: {
         </button>
       ))}
     </div>
-  )
-}
-
-/**
- * One inbox message. An unread row shows the dot, the heavier subject, and
- * the quiet badge; everything else stays silent.
- *
- * 一条收件箱消息。未读行显示圆点、更重的标题与一枚安静徽标；其余一切保持沉默。
- *
- * @param props - the row's props / 行属性
- * @returns the row / 行
- */
-function MessageRow(props: {
-  readonly message: MessageView
-  readonly t: (key: MailKey) => string
-  readonly onMark: MailPanelInjected['onMark']
-  readonly onOpenSession: MailPanelInjected['onOpenSession']
-  /** Whether the reader has picked this row. / 读者是否选中了这一行。 */
-  readonly chosen: boolean
-  /** Flip this row's selection. / 翻转这一行的选中状态。 */
-  readonly onToggle: () => void
-  /** Rendering time, injected so the relative label stays pure. / 渲染时刻，注入以保持相对时间标签纯净。 */
-  readonly now: number
-}): React.JSX.Element {
-  const { message, t, onMark, onOpenSession, chosen, onToggle, now } = props
-  const time = relativeTimeLabel(message.createdAt, now)
-  const unread = !message.read && !message.archived
-  const delivery = deliveryBadgeOf(message)
-  return (
-    <li className={unread ? 'mail-item mail-item-unread' : 'mail-item'}>
-      <input
-        type="checkbox"
-        className="mail-item-check"
-        checked={chosen}
-        onChange={onToggle}
-        aria-label={t('selectRow')}
-      />
-      <div className="mail-item-body">
-        <div className="mail-item-top">
-          {unread && <span className="mail-unread-dot" aria-hidden="true" />}
-          <p className="mail-item-subject">{message.subject ?? message.content}</p>
-          {unread && <span className="mail-badge mail-badge-quiet">{t('unread')}</span>}
-          {message.archived && <span className="mail-badge mail-badge-quiet">{t('archived')}</span>}
-          {delivery !== undefined && <span className={`mail-badge mail-badge-${delivery.tone}`}>{t(delivery.key)}</span>}
-        </div>
-        {message.subject !== undefined && <p className="mail-item-content">{message.content}</p>}
-        <div className="mail-item-meta">
-          <span className="mail-item-channel">{t(channelKeyOf(message.channel))}</span>
-          <span className="mail-item-time">{fillCount(t(time.key), time.n)}</span>
-          <span className="mail-item-spacer" />
-          <RowActions message={message} t={t} onMark={onMark} onOpenSession={onOpenSession} />
-        </div>
-      </div>
-    </li>
-  )
-}
-
-/**
- * The visible-state actions, living in the meta line's reserved right slot:
- * they occupy layout space, so nothing is ever covered. A message that names
- * its source session earns the "open session" jump ahead of the rest.
- *
- * 可见状态操作，住在 meta 行右侧的保留槽位：它们占据布局空间，因此永远不会遮住任何内容。
- * 指明来源会话的消息，把「打开会话」跳转排在其余操作之前。
- *
- * @param props - the actions' props / 操作属性
- * @returns the actions / 操作
- */
-function RowActions(props: {
-  readonly message: MessageView
-  readonly t: (key: MailKey) => string
-  readonly onMark: MailPanelInjected['onMark']
-  readonly onOpenSession: MailPanelInjected['onOpenSession']
-}): React.JSX.Element {
-  const { message, t, onMark, onOpenSession } = props
-  return (
-    <span className="mail-item-actions">
-      {message.sourceSessionId !== undefined && (
-        <button
-          type="button"
-          className="mail-action"
-          onClick={() => onOpenSession(message.sourceSessionId as string)}
-        >
-          {t('openSession')}
-        </button>
-      )}
-      <button
-        type="button"
-        className="mail-action"
-        onClick={() => onMark(message.messageId, message.read ? 'unread' : 'read')}
-      >
-        {message.read ? t('markUnread') : t('markRead')}
-      </button>
-      <button
-        type="button"
-        className="mail-action"
-        onClick={() => onMark(message.messageId, message.archived ? 'unarchive' : 'archive')}
-      >
-        {message.archived ? t('unarchive') : t('archive')}
-      </button>
-    </span>
   )
 }
 

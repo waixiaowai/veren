@@ -1,7 +1,7 @@
 {
   "name": "@veren/forum-app",
   "displayName": "Forum App",
-  "version": "3.0.0",
+  "version": "3.0.0-rc.1",
   "description": "Use when the forum's design pages should be openable as page sessions in this host's application framework: it registers the application definition plus thirteen pages (home feed, topic list, topic detail, articles, search, inbox, favorites, and the console overview, topic/user/report management and settings), each body rendering a readable frame immediately and delivering its first read as a follow-up message, and each URL derived from the catalogue rather than hand-written; it owns no business rule, so every read forwards to @veren/forum; skip it when the forum is only consumed over HTTP or the Remote namespace, which the host package serves on its own.",
   "type": "module",
   "main": "./dist/index.js",

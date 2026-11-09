@@ -28,9 +28,18 @@ const COMPONENT_FILES = [
   'plugins/forum-ui/src/client/business.tsx',
 ]
 
-/** The files whose callers must feed those props. 其调用方必须喂这些属性的文件。 */
+/**
+ * The files whose callers must feed those props.
+ *
+ * `panel-branches.tsx` is here because the screen switch moved there: `index.tsx`
+ * now only registers the slots, so a page is rendered from the branch table.
+ * 其调用方必须喂这些属性的文件。
+ *
+ * `panel-branches.tsx` 在这里，因为屏幕分发搬到了那里：`index.tsx` 现在只做槽位注册，页面由分支表渲染。
+ */
 const CALLERS = [
   'plugins/forum-ui/src/client/index.tsx',
+  'plugins/forum-ui/src/client/panel-branches.tsx',
   'plugins/forum-ui/src/client/pages.tsx',
   'plugins/forum-ui/src/client/business.tsx',
 ]

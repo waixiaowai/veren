@@ -1,7 +1,7 @@
 {
   "name": "@veren/forum",
   "displayName": "Forum",
-  "version": "3.0.0",
+  "version": "3.0.0-rc.1",
   "icon": "./icon.svg",
   "description": "Use when a DSH deployment needs a self-hosted community site: it is the root host package that assembles the sixteen domain packages (account, publish, discuss, trust, growth, engage, notify, discover, media, console, config, access, bootstrap, plus the shared domain, store and http layers), opens the site's database through @veren/orm on the same DataSource that @veren/auth-core uses, and serves the whole design as HTTP endpoints and a Remote namespace; it implements no rule of its own, so a capability is always owned by exactly one package; skip it when you only need one of the modules in isolation, in which case depend on that @veren/forum-* package directly.",
   "type": "module",

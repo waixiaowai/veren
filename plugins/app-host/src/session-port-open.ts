@@ -79,27 +79,66 @@ export async function openPageSession(ctx: Context, handles: AgentHandles, sessi
     meta: { cwd: workspace?.path ?? process.cwd(), agentPreset: 'standard' },
   })
   handles.hold(sessionId, handle)
-  // 页面归属：agent-person 可用就把本页会话绑到该职业的默认人（explicit 闸门语义，
-  // 页面会话此刻还没有任何 turn）。绑不上只留痕，绝不阻断开页。
-  // / Page ownership: when agent-person is present, bind this page session to the
-  // profession's default person (explicit-gate semantics; a page session has no
-  // turn yet). A failed bind only logs and never aborts the open.
-  const persons = ctx.get('agent-person') as { defaultFor?: (professionId: string) => Promise<{ id: string } | null>; bind?: (sessionId: string, personId: string, professionId?: string) => Promise<unknown> } | undefined
-  if (persons?.defaultFor !== undefined && persons.bind !== undefined) {
-    try {
-      const person = await persons.defaultFor('standard')
-      if (person !== null) await persons.bind(sessionId, person.id, 'standard')
-    } catch (error: unknown) {
-      ctx.logger.warn(`app-host: page session ${sessionId} could not bind a person: ${String(error)}`)
-    }
-  }
+  await bindPageOwner(ctx, sessionId)
   // 页面作用域屏蔽（见 JSDoc）：随 agent fiber 生灭 / page-scope masking (see JSDoc): dies with the fiber
   handle.agent.ctx.tools.restrict({ deny: ['app_open', 'app_list', 'app_pages'] })
-  if (workspace !== undefined) {
-    // 归属失败不阻断开页（会话已建好），但必须留痕 / a failed attach logs but never aborts the open
-    await workspace.attachSession(sid(sessionId)).catch((error: unknown) => {
-      ctx.logger.warn(`app-host: page session ${sessionId} could not join workspace "${workspace.id}": ${String(error)}`)
-    })
-  }
+  await joinPageWorkspace(ctx, sessionId, workspace)
   ctx.sessions.get(sid(sessionId))?.append('session/title', { title, messageSeqs: [], source: { kind: 'user' } })
+}
+
+/**
+ * The agent-person shape this module reads, kept narrow on purpose.
+ *
+ * The forum reads its author identity from this same binding, so the seam is
+ * intentionally a structural subset rather than an import of the plugin.
+ * 本模块读取的智能体人形状，刻意保持很窄。论坛的作者身份从同一条绑定读取，因此这个接缝刻意写成结构子集，
+ * 而不是导入那个插件。
+ */
+interface PageOwner {
+  readonly defaultFor?: (professionId: string) => Promise<{ readonly id: string } | null>
+  readonly bind?: (sessionId: string, personId: string, professionId?: string) => Promise<unknown>
+}
+
+/**
+ * Bind one page session to the profession's default person.
+ *
+ * Runs after the agent exists (so a bind cannot race the turn boundary) and
+ * before the page is announced. A failed bind only logs: an identity problem
+ * must never take the page away from its user.
+ * 把页面会话绑定到该职业的默认人。在 agent 已建好之后运行（因此绑定不会与回合边界竞争），并在页面宣告之前完成。
+ * 绑定失败只留痕：身份问题绝不能把页面从用户手里拿走。
+ * @param ctx - 宿主上下文 / the host context.
+ * @param sessionId - 页面实例的会话 id / the page instance's session id.
+ */
+async function bindPageOwner(ctx: Context, sessionId: string): Promise<void> {
+  const persons = ctx.get('agent-person') as PageOwner | undefined
+  if (persons?.defaultFor === undefined || persons.bind === undefined) return
+  try {
+    const person = await persons.defaultFor('standard')
+    if (person !== null) await persons.bind(sessionId, person.id, 'standard')
+  } catch (error: unknown) {
+    ctx.logger.warn(`app-host: page session ${sessionId} could not bind a person: ${String(error)}`)
+  }
+}
+
+/**
+ * Attach the page session to the workspace whose cwd it was opened with.
+ *
+ * A failure logs but never aborts the open: the session already exists, and a
+ * missing candidate-table entry costs sidebar placement, not the page itself.
+ * 把页面会话加入它打开时所用 cwd 的工作区。失败只留痕而不中止开页：会话已存在，候选表缺一条只影响侧栏归位，
+ * 不影响页面本身。
+ * @param ctx - 宿主上下文 / the host context.
+ * @param sessionId - 页面实例的会话 id / the page instance's session id.
+ * @param workspace - the resolved workspace, when any / 已解析的工作区（若有）.
+ */
+async function joinPageWorkspace(
+  ctx: Context,
+  sessionId: string,
+  workspace: Awaited<ReturnType<typeof pageSessionWorkspace>>,
+): Promise<void> {
+  if (workspace === undefined) return
+  await workspace.attachSession(sid(sessionId)).catch((error: unknown) => {
+    ctx.logger.warn(`app-host: page session ${sessionId} could not join workspace "${workspace.id}": ${String(error)}`)
+  })
 }

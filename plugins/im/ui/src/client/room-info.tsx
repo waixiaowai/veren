@@ -107,6 +107,33 @@ function RoomFacts(props: {
  * 已入座成员列表，一名参与者一行。群聊的每一行（除查看者自己的座位）都有移除动作；私聊
  * 没有任何移除入口，因为它的两个座位就是房间本身。
  */
+/** One seat: avatar, label, and the remove action when the viewer may take it. 一个座位：头像、标签，以及查看者可执行时的移除动作。 */
+function SeatedMemberRow(props: {
+  readonly id: string
+  readonly label: string
+  readonly removable: boolean
+  readonly removeLabel: string
+  readonly onRemove: () => void
+}): React.JSX.Element {
+  return (
+    <li className="im-member">
+      <Avatar name={props.label} kind={props.id.startsWith('agent:') ? 'agent' : 'human'} size="sm" glyph />
+      <span>{props.label}</span>
+      {props.removable && (
+        <button
+          type="button"
+          className="im-member-remove"
+          title={props.removeLabel}
+          aria-label={props.removeLabel}
+          onClick={props.onRemove}
+        >
+          ×
+        </button>
+      )}
+    </li>
+  )
+}
+
 function SeatedMembers(props: {
   readonly room: Room
   readonly t: (key: ImKey) => string
@@ -121,21 +148,14 @@ function SeatedMembers(props: {
     <div className="im-member-block">
       <ul className="im-member-list" role="list">
         {room.members.map(id => (
-          <li key={id} className="im-member">
-            <Avatar name={participantLabel(id, people, t, participants)} kind={id.startsWith('agent:') ? 'agent' : 'human'} size="sm" glyph />
-            <span>{participantLabel(id, people, t, participants)}</span>
-            {room.kind === 'group' && id !== viewerId && (
-              <button
-                type="button"
-                className="im-member-remove"
-                title={t('removeMember')}
-                aria-label={t('removeMember')}
-                onClick={() => { setRemoving(id) }}
-              >
-                ×
-              </button>
-            )}
-          </li>
+          <SeatedMemberRow
+            key={id}
+            id={id}
+            label={participantLabel(id, people, t, participants)}
+            removable={room.kind === 'group' && id !== viewerId}
+            removeLabel={t('removeMember')}
+            onRemove={() => { setRemoving(id) }}
+          />
         ))}
       </ul>
       {removing !== undefined && (

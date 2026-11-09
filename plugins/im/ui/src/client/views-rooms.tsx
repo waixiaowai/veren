@@ -79,6 +79,43 @@ function RoomsEmpty({ props }: { props: RoomsViewProps }): React.JSX.Element {
  * The three-pane workspace: the room list, the chat area and the info rail.
  * 三栏工作区：房间列表、聊天区与会话信息栏。
  */
+/**
+ * The chat column: the conversation, plus the info rail when it is open.
+ * 聊天列：对话本身，以及打开时的会话信息栏。
+ */
+function RoomsChatArea(props: {
+  readonly props: RoomsViewProps
+  readonly room: Room | undefined
+  readonly railOpen: boolean
+}): React.JSX.Element {
+  const { props, room, railOpen } = props
+  return (
+    <div className="im-chat-area">
+      <RoomsMain
+        state={props.state}
+        t={props.t}
+        people={props.people}
+        participants={props.participants}
+        activities={props.activities}
+        onSend={props.onSend}
+        onRefresh={props.onRefresh}
+        onSetRoomWorkspace={props.onSetRoomWorkspace}
+      />
+      {railOpen && room !== undefined && (
+        <RoomInfo
+          room={room}
+          t={props.t}
+          people={props.people}
+          participants={props.participants}
+          workspace={roomWorkspaceOf(room, props.state.workspaces, props.state.defaultWorkspacePath, props.t('workspaceDefault'))}
+          onInvite={props.onInvite}
+          onRemoveMember={props.onRemoveMember}
+        />
+      )}
+    </div>
+  )
+}
+
 function RoomsWorkspace({ props }: { props: RoomsViewProps }): React.JSX.Element {
   const panes = usePanes()
   const room = props.state.rooms.find(candidate => candidate.id === props.state.openRoomId)
@@ -102,37 +139,9 @@ function RoomsWorkspace({ props }: { props: RoomsViewProps }): React.JSX.Element
           onCreateRoom={props.onCreateRoom}
         />
       )}
-      <div className="im-chat-area">
-        <RoomsMain
-          state={props.state}
-          t={props.t}
-          people={props.people}
-          participants={props.participants}
-          activities={props.activities}
-          onSend={props.onSend}
-          onRefresh={props.onRefresh}
-          onSetRoomWorkspace={props.onSetRoomWorkspace}
-        />
-        {railOpen && room !== undefined && (
-          <RoomInfo
-            room={room}
-            t={props.t}
-            people={props.people}
-            participants={props.participants}
-            workspace={roomWorkspaceOf(room, props.state.workspaces, props.state.defaultWorkspacePath, props.t('workspaceDefault'))}
-            onInvite={props.onInvite}
-            onRemoveMember={props.onRemoveMember}
-          />
-        )}
-      </div>
+      <RoomsChatArea props={props} room={room} railOpen={railOpen} />
       {!panes.stacked && (
-        <WorkspaceEdges
-          panes={panes}
-          t={props.t}
-          sideOpen={sideOpen}
-          railOpen={railOpen}
-          hasRoom={room !== undefined}
-        />
+        <WorkspaceEdges panes={panes} t={props.t} sideOpen={sideOpen} railOpen={railOpen} hasRoom={room !== undefined} />
       )}
     </div>
   )
@@ -145,16 +154,14 @@ function RoomsWorkspace({ props }: { props: RoomsViewProps }): React.JSX.Element
  * 两条可拖动边以及长在边上的折叠按钮。按钮居中压在窗格接缝上，与分隔条画的是同一条缝，因此
  * 把手永远不会盖住标题、小标题或消息列。
  */
-function WorkspaceEdges(props: {
+/** The left seam: its divider (while open) and the fold button that always rides there. 左接缝：打开时的分隔条，以及常驻的折叠按钮。 */
+function SideEdge(props: {
   readonly panes: ReturnType<typeof usePanes>
   readonly t: (key: ImKey) => string
   readonly sideOpen: boolean
-  readonly railOpen: boolean
-  readonly hasRoom: boolean
 }): React.JSX.Element {
-  const { panes, t, sideOpen, railOpen, hasRoom } = props
+  const { panes, t, sideOpen } = props
   const side = panes.widths.side
-  const rail = panes.widths.rail
   return (
     <>
       {sideOpen && (
@@ -175,28 +182,54 @@ function WorkspaceEdges(props: {
         placement={{ left: sideOpen ? `${side}px` : '0' }}
         onClick={panes.toggleSide}
       />
-      {hasRoom && (
-        <>
-          {railOpen && (
-            <PaneDivider
-              label={t('resizeRail')}
-              width={rail}
-              min={RAIL_MIN}
-              max={RAIL_MAX}
-              placement={{ left: `calc(100% - ${rail}px)` }}
-              onWidth={clientX => panes.setWidth('rail', clientX)}
-              onDone={clientX => panes.setWidth('rail', clientX)}
-            />
-          )}
-          <PaneCollapseButton
-            label={railOpen ? t('collapseRail') : t('expandRail')}
-            collapsed={!railOpen}
-            fold="right"
-            placement={{ left: railOpen ? `calc(100% - ${rail}px)` : '100%' }}
-            onClick={panes.toggleRail}
-          />
-        </>
+    </>
+  )
+}
+
+/** The right seam, drawn only while a room is open. 仅在打开房间时绘制的右接缝。 */
+function RailEdge(props: {
+  readonly panes: ReturnType<typeof usePanes>
+  readonly t: (key: ImKey) => string
+  readonly railOpen: boolean
+}): React.JSX.Element {
+  const { panes, t, railOpen } = props
+  const rail = panes.widths.rail
+  return (
+    <>
+      {railOpen && (
+        <PaneDivider
+          label={t('resizeRail')}
+          width={rail}
+          min={RAIL_MIN}
+          max={RAIL_MAX}
+          placement={{ left: `calc(100% - ${rail}px)` }}
+          onWidth={clientX => panes.setWidth('rail', clientX)}
+          onDone={clientX => panes.setWidth('rail', clientX)}
+        />
       )}
+      <PaneCollapseButton
+        label={railOpen ? t('collapseRail') : t('expandRail')}
+        collapsed={!railOpen}
+        fold="right"
+        placement={{ left: railOpen ? `calc(100% - ${rail}px)` : '100%' }}
+        onClick={panes.toggleRail}
+      />
+    </>
+  )
+}
+
+function WorkspaceEdges(props: {
+  readonly panes: ReturnType<typeof usePanes>
+  readonly t: (key: ImKey) => string
+  readonly sideOpen: boolean
+  readonly railOpen: boolean
+  readonly hasRoom: boolean
+}): React.JSX.Element {
+  const { panes, t, sideOpen, railOpen, hasRoom } = props
+  return (
+    <>
+      <SideEdge panes={panes} t={t} sideOpen={sideOpen} />
+      {hasRoom && <RailEdge panes={panes} t={t} railOpen={railOpen} />}
     </>
   )
 }

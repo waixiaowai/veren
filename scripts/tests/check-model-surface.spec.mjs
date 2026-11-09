@@ -116,15 +116,17 @@ describe('check-model-surface', () => {
       .toEqual([['list_items'], ['remove_item'], ['task_take', 'task_fail'], ['set_rates']])
   })
 
-  it('真实仓冒烟锚：21 页 / 7 应用 / 挂载零未决', async () => {
+  it('真实仓冒烟锚：28 页 / 8 应用 / 挂载零未决', async () => {
     const surface = await buildModelSurface(ROOT)
     // 论坛注册 14 页，但它的 meta 全由 metaOf(…) 生成，提取器读不到其中的 name，因此只认出部分。
 // 这个数字是「审计看得见多少」，不是「仓库有多少页」——两者相差的部分记在 KNOWN_DRIFTS 的 entry@forum 一行。
+// 2026-11-09: postiz 应用落地后增至 28 页 / 8 应用（差额 7 页全部来自 postiz）。
 // forum registers 14 pages, but every meta comes from metaOf(…), whose name the extractor cannot
 // read, so only some are recognised. This number is "what the audit sees", not "how many exist";
-// the gap is recorded in KNOWN_DRIFTS under entry@forum.
-expect(surface.pages.length).toBe(21)
-    expect([...surface.apps.keys()].sort()).toEqual(['crawler', 'forum', 'notebook', 'person-agent', 'sub2api-admin', 'task-workbench', 'zhihu-ops'])
+// the gap is recorded in KNOWN_DRIFTS under entry@forum. Since postiz landed it is 28 pages / 8 apps
+// (all 7 extra pages are postiz's).
+expect(surface.pages.length).toBe(28)
+    expect([...surface.apps.keys()].sort()).toEqual(['crawler', 'forum', 'notebook', 'person-agent', 'postiz', 'sub2api-admin', 'task-workbench', 'zhihu-ops'])
     expect(normalizeMounts(surface).length).toBe(0)
     const workbench = surface.pages.find((page) => page.key === 'task-workbench/detail')
     expect(workbench.mountedFull).toContain('task_workbench__take_page_task')

@@ -37,8 +37,11 @@ const PLANTS = [
     gate: 'scripts/check-command-casts.mjs',
   },
   {
+    // The awaited-fetch refusal check moved with the reply write path: the
+    // `live.ts` split put every mutating fetch into `live-reply.ts`.
+    // 审查「把拒绝当成功」的那处已随回复写入路径迁移：`live.ts` 拆分后所有变更请求都在 `live-reply.ts`。
     name: 'fetch-status',
-    file: 'plugins/forum-ui/src/client/live.ts',
+    file: 'plugins/forum-ui/src/client/live-reply.ts',
     from: /if \(!response\.ok\) \{/,
     to: 'if (false) {',
     gate: 'scripts/check-fetch-status.mjs',
@@ -107,8 +110,12 @@ const PLANTS = [
     gate: 'scripts/check-four-states.mjs',
   },
   {
+    // The page-props anchor follows the screen switch: `index.tsx` is now only
+    // the registration ceremony, and `panel-branches.tsx` is where a screen
+    // receives its callbacks.
+    // 页面属性锚点跟随屏幕分发：`index.tsx` 现在只剩注册仪式，屏幕接收回调的地方是 `panel-branches.tsx`。
     name: 'page-props',
-    file: 'plugins/forum-ui/src/client/index.tsx',
+    file: 'plugins/forum-ui/src/client/panel-branches.tsx',
     from: /^ {6}onOpenInbox=\{live\.onOpenInbox\}\r?\n/m,
     to: '',
     gate: 'scripts/check-page-props.mjs',

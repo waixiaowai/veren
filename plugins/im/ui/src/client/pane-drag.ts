@@ -43,22 +43,39 @@ export interface PaneDragHandlers {
  * 在分隔条上跟随一次指针拖动。每次移动以及松开时都重新读取指针位置，因此即使指针跑过了
  * 事件（快速甩动、掉帧），窗格也始终跟着把手走。
  */
-export function usePaneDrag(options: PaneDragOptions): PaneDragHandlers {
-  const [dragging, setDragging] = useState(false)
-  const latest = useRef(options)
-  latest.current = options
-  const active = useRef(false)
+/** The refs one drag mutates, passed explicitly so the handlers stay free functions. 一次拖动会修改的 ref，显式传入使处理函数保持为自由函数。 */
+interface DragRefs {
+  readonly latest: React.MutableRefObject<PaneDragOptions>
+  readonly active: React.MutableRefObject<boolean>
+  readonly setDragging: (dragging: boolean) => void
+}
 
-  const stop = useCallback((clientX: number, commit: boolean): void => {
-    if (!active.current) return
-    active.current = false
-    setDragging(false)
-    if (commit) latest.current.onDone?.(clientX)
-  }, [])
+/**
+ * Settle one drag: clear the flag and report the final position when asked.
+ * @param refs - the drag's refs.
+ * @param clientX - where the pointer (or key press) ended.
+ * @param commit - whether to fire `onDone`.
+ */
+function stopDrag(refs: DragRefs, clientX: number, commit: boolean): void {
+  if (!refs.active.current) return
+  refs.active.current = false
+  refs.setDragging(false)
+  if (commit) refs.latest.current.onDone?.(clientX)
+}
 
+/**
+ * Follow the pointer for the whole window while a drag is live.
+ *
+ * The options travel as an argument rather than through a module-level slot, so
+ * several dividers on one page never share a handler.
+ * 拖动存活期间在整个窗口上跟随指针。参数以实参传入而不是走模块级槽位，因此同一页面上的多个分隔条绝不共用处理函数。
+ * @param stop - the settle handler the listeners call on release.
+ * @param refs - the drag's refs.
+ */
+function usePointerTracking(stop: (clientX: number, commit: boolean) => void, refs: DragRefs): void {
   useEffect(() => {
     const move = (event: PointerEvent): void => {
-      if (active.current) latest.current.onWidth(event.clientX)
+      if (refs.active.current) refs.latest.current.onWidth(event.clientX)
     }
     const up = (event: PointerEvent): void => { stop(event.clientX, false) }
     window.addEventListener('pointermove', move)
@@ -69,37 +86,65 @@ export function usePaneDrag(options: PaneDragOptions): PaneDragHandlers {
       window.removeEventListener('pointerup', up)
       window.removeEventListener('pointercancel', up)
     }
-  }, [stop])
+  }, [stop, refs])
+}
 
-  const onPointerDown = useCallback((event: React.PointerEvent<HTMLElement>): void => {
+/**
+ * The pointer-down handler: take the pane on the primary button only.
+ * @param refs - the drag's refs.
+ * @returns the React handler.
+ */
+function pointerDownOf(refs: DragRefs): (event: React.PointerEvent<HTMLElement>) => void {
+  return (event: React.PointerEvent<HTMLElement>): void => {
     if (event.button !== 0) return
     event.preventDefault()
-    active.current = true
-    setDragging(true)
-    latest.current.onWidth(event.clientX)
-  }, [])
+    refs.active.current = true
+    refs.setDragging(true)
+    refs.latest.current.onWidth(event.clientX)
+  }
+}
 
-  const onKeyDown = useCallback((event: React.KeyboardEvent<HTMLElement>): void => {
-    const step = latest.current.step ?? 16
-    const from = edgeOf(event.currentTarget)
-    if (event.key === 'ArrowLeft') {
-      event.preventDefault()
-      resize(from - step)
-    } else if (event.key === 'ArrowRight') {
-      event.preventDefault()
-      resize(from + step)
-    } else if (event.key === 'Home' || event.key === 'End') {
-      event.preventDefault()
-      latest.current.onWidth(from)
-      latest.current.onDone?.(from)
-    }
+/**
+ * Translate one key press into the width it stands for.
+ *
+ * Separator semantics: arrows step, Home/End jump to the edge. The drag maths
+ * therefore runs unchanged for pointer and keyboard.
+ * 把一次按键翻译成它代表的宽度。分隔条语义：方向键步进、Home/End 跳到边缘。指针与键盘因此共用同一套拖动换算。
+ * @param event - the key event.
+ * @param latest - the live options.
+ */
+function keyboardResize(event: React.KeyboardEvent<HTMLElement>, latest: React.MutableRefObject<PaneDragOptions>): void {
+  const step = latest.current.step ?? 16
+  const from = edgeOf(event.currentTarget)
+  const resize = (clientX: number): void => {
+    latest.current.onWidth(clientX)
+    latest.current.onDone?.(clientX)
+  }
+  if (event.key === 'Home' || event.key === 'End') {
+    event.preventDefault()
+    resize(from)
+    return
+  }
+  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+  event.preventDefault()
+  resize(event.key === 'ArrowLeft' ? from - step : from + step)
+}
 
-    function resize(clientX: number): void {
-      latest.current.onWidth(clientX)
-      latest.current.onDone?.(clientX)
-    }
-  }, [])
-
+/**
+ * Follow one pointer drag on a divider.
+ * @param options - the live options.
+ * @returns the handlers the divider binds.
+ */
+export function usePaneDrag(options: PaneDragOptions): PaneDragHandlers {
+  const [dragging, setDragging] = useState(false)
+  const latest = useRef(options)
+  latest.current = options
+  const active = useRef(false)
+  const refs: DragRefs = { latest, active, setDragging }
+  const stop = useCallback((clientX: number, commit: boolean): void => { stopDrag(refs, clientX, commit) }, [])
+  usePointerTracking(stop, refs)
+  const onPointerDown = useCallback(pointerDownOf(refs), [])
+  const onKeyDown = useCallback((event: React.KeyboardEvent<HTMLElement>): void => { keyboardResize(event, latest) }, [])
   return { dragging, onPointerDown, onKeyDown }
 }
 
