@@ -4,8 +4,8 @@
     "zh": "Veren DSH 插件市场"
   },
   "description": {
-    "en": "Profile bundles published by the Veren project: startup autostart, Sub2API operations, the application framework, Person Agent, forum, notebook, admin console, Web login gate, CMS bridge, and session fork.",
-    "zh": "Veren 项目发布的 profile 组合包：启动自启动、Sub2API 运营、应用框架、管家 Person Agent、论坛、笔记本、管理台、Web 登录门禁、CMS 桥接与会话分叉。"
+    "en": "Profile bundles published by the Veren project: startup autostart, Sub2API operations, the application framework, Person Agent, forum, notebook, admin console, Web login gate, CMS bridge, session fork, and dev tunnels.",
+    "zh": "Veren 项目发布的 profile 组合包：启动自启动、Sub2API 运营、应用框架、管家 Person Agent、论坛、笔记本、管理台、Web 登录门禁、CMS 桥接、会话分叉与开发隧道。"
   },
   "metadata": {
     "categories": {
@@ -437,6 +437,32 @@
         "analytics",
         "排期",
         "发布"
+      ]
+    },
+    "@veren/devlink": {
+      "title": {
+        "en": "Dev tunnels",
+        "zh": "开发隧道"
+      },
+      "description": {
+        "en": "Publishes a local development server on a public HTTPS subdomain through your frp server, with no hand-installed client: the plugin downloads and SHA256-verifies the frpc for the running platform on first use, devlink_setup saves the endpoint and token once, and publish/list/stop manage independent links. Skip it when no frp server with a wildcard domain is available.",
+        "zh": "把本机开发服务器通过你的 frp 服务器发布为公网 HTTPS 子域，不用手工装客户端：首次使用自动下载并 SHA256 校验当前平台的 frpc，devlink_setup 一次保存服务器地址与 token，publish/list/stop 管理独立链路。没有 frp 服务器与通配符域名时不要安装。"
+      },
+      "category": "integration",
+      "labels": [
+        "official"
+      ],
+      "keywords": [
+        "devlink",
+        "tunnel",
+        "frp",
+        "https",
+        "port",
+        "preview",
+        "auto-install",
+        "setup",
+        "隧道",
+        "内网穿透"
       ]
     }
   }

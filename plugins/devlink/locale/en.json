@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Dev tunnels",
+    "description": "Publishes a local port on a public HTTPS subdomain through an frp server, downloads its own frpc client for this platform, and keeps the server endpoint and token from a one-time setup.",
+    "detail": "docs/DETAIL.md"
+  }
+}

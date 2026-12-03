@@ -1,0 +1,11 @@
+# 开发隧道插件的 profile overlay。
+# Profile overlay for the devlink plugin.
+#
+# 一行插入即注册三个模型工具（devlink_publish / devlink_list /
+# devlink_stop）；配置写在 config 块里，键与默认值见 docs/DETAIL.md。
+# One inserted row registers the three model tools (devlink_publish /
+# devlink_list / devlink_stop); configuration lives in the config block and
+# the keys and defaults are documented in docs/DETAIL.md.
+- insert:
+    - id: devlink
+      name: '@veren/devlink'

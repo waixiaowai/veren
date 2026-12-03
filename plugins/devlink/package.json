@@ -1,0 +1,57 @@
+{
+  "name": "@veren/devlink",
+  "version": "1.1.0",
+  "description": "Use when a DSH profile needs to expose a local development server on a public HTTPS subdomain through an frp server: three Host tools publish, list, and stop independent tunnel links, the plugin downloads and SHA256-verifies the frpc client for the running platform on first use, and devlink_setup saves the server endpoint and token once instead of a hand-written client config; skip it when there is no frp server with a wildcard domain to route the subdomains.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": "./dist/index.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "dist",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "README.cn.md"
+  ],
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "tsc -p tsconfig.json",
+    "prepack": "pnpm run build"
+  },
+  "engines": {
+    "dsh": ">=0.2.1-rc.2 <0.3.0"
+  },
+  "keywords": [
+    "devlink",
+    "tunnel",
+    "frp",
+    "https",
+    "port",
+    "preview",
+    "auto-install",
+    "隧道",
+    "内网穿透"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/waixiaowai/veren.git",
+    "directory": "plugins/devlink"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.5",
+    "typescript": "^5.9.3"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

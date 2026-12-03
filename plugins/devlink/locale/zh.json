@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "开发隧道",
+    "description": "把本地端口通过 frp 发布为公网 HTTPS 子域；首次使用自动下载当前平台的 frpc，并通过一次 setup 保存服务器地址与 token。",
+    "detail": "docs/DETAIL.md"
+  }
+}
